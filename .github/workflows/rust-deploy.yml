@@ -25,9 +25,67 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  # Tests e2e Playwright — bloquants : aucun déploiement ne démarre si KO
+  e2e:
+    name: Tests e2e (Playwright)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install e2e dependencies
+        working-directory: e2e
+        run: npm ci
+
+      - name: Install Playwright chromium
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: Start app stack (db + api + web)
+        env:
+          # Secret bidon pour la CI : aucune donnée réelle n'est impliquée
+          PALET__JWT_SECRET: ci-e2e-only-secret
+        run: docker compose up -d --build
+
+      - name: Wait for API and web to be ready
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3000/health >/dev/null && curl -sf http://localhost:8080 >/dev/null; then
+              echo "Stack ready"
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose ps
+          docker compose logs --tail=50
+          exit 1
+
+      - name: Run e2e tests
+        working-directory: e2e
+        env:
+          E2E_BASE_URL: http://localhost:8080
+        run: npx playwright test
+
+      - name: Upload e2e test results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-results
+          path: e2e/test-results/
+          retention-days: 7
+
   # Deploy to staging
   deploy-staging:
     name: Deploy to Staging
+    needs: e2e
     if: ${{ github.event.inputs.environment == 'staging' || github.event.inputs.environment == '' }}
     runs-on: ubuntu-latest
     environment:
@@ -93,6 +151,7 @@ jobs:
   # Deploy to production
   deploy-production:
     name: Deploy to Production
+    needs: e2e
     if: ${{ github.event.inputs.environment == 'production' }}
     runs-on: ubuntu-latest
     environment:

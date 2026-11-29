@@ -48,3 +48,11 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
+
+  # Suite e2e Playwright (Node.js) dans e2e/
+  - package-ecosystem: "npm"
+    directory: "/e2e"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
