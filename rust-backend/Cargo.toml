@@ -10,7 +10,10 @@ description = "Backend API for Palet Vendéen - Rust implementation"
 async-trait = "0.1.92"
 
 # Web framework
-actix-web = "4.17.0"
+# default-features = false + liste explicite = default sans "cookies" :
+# le crate `cookie` 0.16 (RUSTSEC-2026-0594, non patché en 0.16.x) n'est alors
+# plus dans l'arbre de dépendances, et le backend n'utilise pas actix_web::cookie.
+actix-web = { version = "4.17.0", default-features = false, features = ["macros", "compress-brotli", "compress-gzip", "compress-zstd", "http2", "unicode", "compat", "ws"] }
 actix-cors = "0.7.2"
 
 # Database (features "migrate" + "macros" pour sqlx::migrate! sur ./migrations)
