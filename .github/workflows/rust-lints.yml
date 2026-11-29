@@ -180,6 +180,7 @@ jobs:
 
       - name: Run security audit
         run: |
+          # `--deny` only accepts warnings/unmaintained/unsound/yanked in current
+          # cargo-audit; vulnerabilities already exit non-zero by default.
           cargo audit --deny warnings
-          cargo audit --deny vulnerabilities
 
