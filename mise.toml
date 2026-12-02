@@ -1,0 +1,26 @@
+# mise — versions des outils du projet Palet Vendéen.
+# Technos détectées depuis le dépôt :
+#   - Rust stable (+ rustfmt, clippy, target wasm32-unknown-unknown) -> `rust-toolchain`
+#   - dioxus-cli 0.7.10 (`dx`, live reload du frontend)              -> `scripts/dev.sh`
+#   - Node.js 22 (suite e2e Playwright)                               -> `e2e/` + CI GitHub Actions
+#   - Docker + plugin compose v2, PostgreSQL 17                       -> `docker-compose.yml`
+#
+# Mise en place :  mise install   (installe/active tous les outils déclarés)
+# Doc : https://mise.jdx.dev/getting-started.html
+
+[tools]
+# Rust stable — les composants (rustfmt, clippy) et la target
+# wasm32-unknown-unknown sont déclarés dans `rust-toolchain` à la racine,
+# géré par rustup installé via mise.
+rust = "stable"
+# Node.js 22 — dépendance de la suite e2e Playwright (e2e/package.json)
+# et version utilisée par la CI (.github/workflows/rust-ci.yml, rust-deploy.yml).
+node = "22"
+# Dioxus CLI 0.7 (`dx`) — sert le frontend en live reload (scripts/dev.sh,
+# Dioxus.toml), aligné sur Dioxus 0.7.10 du workspace.
+"cargo:dioxus-cli" = "0.7.10"
+
+# Docker (moteur + plugin compose v2) et PostgreSQL 17 restent des dépendances
+# système : docker-compose.yml les utilise via les images postgres:17,
+# rust:slim, nginx:alpine. Installez Docker via https://docs.docker.com/get-docker/
+# (mise ne versionne pas le démon Docker ici).
