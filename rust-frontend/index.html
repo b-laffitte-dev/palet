@@ -9,11 +9,15 @@
 <body>
     <div id="main"></div>
     <script type="module">
-        // Production (nginx + wasm-pack): load the bundle from ./pkg.
+        // Production (nginx + wasm-pack): load the bundle from /pkg.
+        // Chemin ABSOLU : depuis une route profonde (/recherche/x,
+        // /championnats/:id), un chemin relatif ./pkg/... résoudrait vers
+        // /recherche/pkg/... (renvoyé en text/html par le fallback SPA) et
+        // l'app ne démarrerait jamais (page blanche).
         // Under `dx serve`, the CLI injects its own loader for /wasm/...,
-        // so a missing ./pkg here simply means "nothing to do".
+        // so a missing /pkg here simply means "nothing to do".
         try {
-            const { default: init } = await import('./pkg/palet_frontend.js');
+            const { default: init } = await import('/pkg/palet_frontend.js');
             await init();
         } catch (_) { /* dev server (dx) provides its own loader */ }
     </script>
