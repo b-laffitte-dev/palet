@@ -5,3 +5,4 @@ dist/
 .env.deploy
 *.local
 .DS_Store
+rust-frontend/pkg/

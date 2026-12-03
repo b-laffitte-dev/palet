@@ -1,0 +1,19 @@
+# syntax=docker/dockerfile:1
+# Image web pour les tests e2e : AUCUNE compilation ici.
+# Le pkg WASM est un livrable du job de build CI (passé via le cache Rust).
+# Contexte de build attendu :
+#   dist/web/pkg/        (wasm-bindgen --target web : palet_frontend.js + .wasm)
+#   dist/web/index.html
+#   dist/web/public/     (styles, assets)
+#   dist/web/nginx.conf
+FROM nginx:1.29-alpine
+
+COPY pkg /usr/share/nginx/html/pkg
+COPY index.html /usr/share/nginx/html/index.html
+COPY public/ /usr/share/nginx/html/
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+# COPY conserve les permissions du contexte (fichiers en 600 sur certains
+# checkout) : le worker nginx tourne en user "nginx", il faut a+rX comme
+# dans l'image de prod.
+RUN chmod -R a+rX /usr/share/nginx/html

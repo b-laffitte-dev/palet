@@ -55,6 +55,7 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt, clippy
+          targets: x86_64-unknown-linux-musl
 
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
@@ -64,7 +65,9 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libpq-dev
+          # libpq-dev : build sqlx côté hôte (tests) ; musl-tools : musl-gcc,
+          # linker du livrable statique (même cible que l'image Docker de prod)
+          sudo apt-get install -y libpq-dev musl-tools
 
       - name: Check formatting
         working-directory: rust-backend
@@ -88,6 +91,27 @@ jobs:
           PALET__DATABASE_URL: postgres://palet:palet@localhost:5432/palet
           PALET__ENVIRONMENT: test
         run: cargo test -- --nocapture
+
+      # Livrable e2e : binaire release statique musl (identique à l'image de
+      # prod, déployable dans un conteneur alpine/scratch). Le cache Rust
+      # (Swatinem/rust-cache) rend cette compilation incrémentale ; le binaire
+      # est ensuite passé au job e2e via une entrée de cache dédiée.
+      - name: Build backend deliverable (musl static)
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+          CC_x86_64_unknown_linux_musl: musl-gcc
+        run: |
+          cargo build --release --locked --target x86_64-unknown-linux-musl --bin palet-backend
+          strip target/x86_64-unknown-linux-musl/release/palet-backend
+          ls -lh target/x86_64-unknown-linux-musl/release/palet-backend
+
+      - name: Save backend deliverable to the Rust cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            target/x86_64-unknown-linux-musl/release/palet-backend
+            rust-backend/config
+          key: rust-livrable-api-${{ runner.os }}-${{ github.sha }}
 
   # Test shared library
   shared:
@@ -159,15 +183,43 @@ jobs:
         working-directory: rust-frontend
         run: cargo check --target wasm32-unknown-unknown
 
-      - name: Build WASM (full link)
+      - name: Build WASM deliverable (release, full link)
         working-directory: rust-frontend
-        run: cargo build --target wasm32-unknown-unknown
+        run: cargo build --release --target wasm32-unknown-unknown
 
-  # Tests e2e Playwright contre la stack dockerisée (db + api + web),
-  # bloquants avant le déploiement dev (docker-dev) sur main.
+      # Livrable e2e : pkg wasm-bindgen (palet_frontend.js + .wasm), produit
+      # avec un CLI wasm-bindgen dont la version est lue dans Cargo.lock
+      # (wasm-bindgen refuse toute divergence crate/CLI).
+      - name: Install wasm-bindgen CLI (version from Cargo.lock)
+        run: |
+          WB_VERSION="$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)"
+          echo "wasm-bindgen crate version: ${WB_VERSION}"
+          curl -fsSL "https://github.com/rustwasm/wasm-bindgen/releases/download/${WB_VERSION}/wasm-bindgen-${WB_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+            | sudo tar xz -C /usr/local/bin --strip-components=1
+          wasm-bindgen --version
+
+      - name: Generate web pkg (wasm-bindgen)
+        run: |
+          wasm-bindgen --target web \
+            --out-dir rust-frontend/pkg --out-name palet_frontend \
+            target/wasm32-unknown-unknown/release/palet_frontend.wasm
+          ls -lh rust-frontend/pkg
+
+      - name: Save frontend deliverable to the Rust cache
+        uses: actions/cache@v4
+        with:
+          path: rust-frontend/pkg
+          key: rust-livrable-web-${{ runner.os }}-${{ github.sha }}
+
+  # Tests e2e Playwright contre la stack dockerisée (db + api + web).
+  # Le job consomme les livrables compilés par les jobs de build (binaire musl
+  # + pkg WASM), restaurés depuis les caches Rust : les images e2e sont
+  # assemblées à partir de ces livrables, sans aucune recompilation.
+  # Bloquant avant le déploiement dev (docker-dev) sur main.
   e2e:
     name: Tests e2e (Playwright)
     runs-on: ubuntu-latest
+    needs: [backend, shared, frontend]
 
     steps:
       - name: Checkout repository
@@ -188,11 +240,41 @@ jobs:
         working-directory: e2e
         run: npx playwright install --with-deps chromium
 
-      - name: Start app stack (db + api + web)
+      - name: Restore backend deliverable from the Rust cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            target/x86_64-unknown-linux-musl/release/palet-backend
+            rust-backend/config
+          key: rust-livrable-api-${{ runner.os }}-${{ github.sha }}
+
+      - name: Restore frontend deliverable from the Rust cache
+        uses: actions/cache@v4
+        with:
+          path: rust-frontend/pkg
+          key: rust-livrable-web-${{ runner.os }}-${{ github.sha }}
+
+      - name: Build runtime images from the deliverables (no recompile)
+        run: |
+          test -x target/x86_64-unknown-linux-musl/release/palet-backend
+          test -f rust-frontend/pkg/palet_frontend.js
+          test -f rust-frontend/pkg/palet_frontend_bg.wasm
+          mkdir -p dist/backend dist/web
+          cp target/x86_64-unknown-linux-musl/release/palet-backend dist/backend/
+          cp -r rust-backend/config dist/backend/config
+          cp -r rust-frontend/pkg dist/web/pkg
+          cp rust-frontend/index.html dist/web/
+          cp -r rust-frontend/public dist/web/public
+          cp rust-frontend/nginx.conf dist/web/
+          docker build -f e2e/docker/Dockerfile.api -t palet-api:latest dist/backend
+          docker build -f e2e/docker/Dockerfile.web -t palet-web:latest dist/web
+          docker images | grep palet
+
+      - name: Start app stack (db + prebuilt api/web images)
         env:
           # Secret bidon pour la CI : aucune donnée réelle n'est impliquée
           PALET__JWT_SECRET: ci-e2e-only-secret
-        run: docker compose up -d --build
+        run: docker compose up -d --no-build
 
       - name: Wait for API and web to be ready
         run: |

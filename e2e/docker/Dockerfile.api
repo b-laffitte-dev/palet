@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+# Image API pour les tests e2e : AUCUNE compilation ici.
+# Le binaire musl statique est un livrable du job de build CI (passé via le
+# cache Rust), copié tel quel avec sa config. Contexte de build attendu :
+#   dist/backend/palet-backend   (binaire release musl, strippé)
+#   dist/backend/config/         (rust-backend/config)
+FROM alpine:3.24
+
+RUN apk add --no-cache ca-certificates \
+    && addgroup -S app && adduser -S app -G app
+
+COPY palet-backend /app/palet-backend
+COPY config /app/config
+
+WORKDIR /app
+USER app
+
+EXPOSE 3000
+ENV RUST_LOG=info
+
+# busybox est inclus dans alpine : healthcheck identique à l'image de prod.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 \
+    CMD ["/bin/busybox", "wget", "-q", "-O-", "http://127.0.0.1:3000/health"]
+
+ENTRYPOINT ["/app/palet-backend"]
