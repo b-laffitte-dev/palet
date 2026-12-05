@@ -62,6 +62,12 @@ RUN --mount=type=cache,target=/app/target \
     --mount=type=cache,target=/usr/local/cargo/registry/index \
     cd rust-frontend && wasm-pack build --release --target web --out-name palet_frontend --out-dir ./pkg
 
+# Noms de fichiers content-hashés pour /pkg/ (servi en "immutable" par
+# nginx.conf) : chaque build a des URLs uniques, donc aucun cache
+# navigateur/proxy ne peut mélanger la glue JS d'un build avec le wasm
+# d'un autre ("__wasm_bindgen_func_elem_XXXX is not a function").
+RUN bash rust-frontend/scripts/hash-pkg.sh rust-frontend/pkg rust-frontend/index.html
+
 # ── Docroot préparé DANS le builder ─────────────────────────────────────────
 #  - pré-compression gzip ici → les .gz partagent la MÊME layer que les
 #    originaux (un RUN gzip dans le runtime aurait créé une layer qui

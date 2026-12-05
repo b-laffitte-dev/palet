@@ -18,6 +18,7 @@ Markdown.
 | [rust-idioms](rust-idioms/SKILL.md) | En écrivant du Rust : ownership, gestion d'erreurs, clippy, idiomes du langage |
 | [dioxus-patterns](dioxus-patterns/SKILL.md) | En écrivant des composants Dioxus 0.7 : signals, props, hooks, rsx, routing, tests |
 | [responsive-mobile](responsive-mobile/SKILL.md) | En stylisant une page : mobile-first, touch, safe areas, breakpoints, perfs mobile |
+| [e2e-evolution](e2e-evolution/SKILL.md) | À chaque évolution de l'app : garder la suite E2E Playwright (`e2e/`) à jour (routes, rôles RBAC, endpoints, seed) |
 
 ## Activation automatique (signaux faibles)
 
@@ -35,6 +36,7 @@ peuvent s'activer simultanément.
 | [rust-idioms](rust-idioms/SKILL.md) | rust, ownership, unwrap, panic, Result, clippy, « compile pas », itérateur, borrow checker |
 | [dioxus-patterns](dioxus-patterns/SKILL.md) | composant, rsx, signal, props, hook, route, page, UI, frontend, bouton, formulaire, « ajoute une page » |
 | [responsive-mobile](responsive-mobile/SKILL.md) | mobile, téléphone, css, style, responsive, breakpoint, tactile, encoche, iPhone, Android, « ça déborde », « trop petit » |
+| [e2e-evolution](e2e-evolution/SKILL.md) | e2e, playwright, « tests e2e KO », évolution, nouvelle route/page/rôle, RBAC, nouvel endpoint, migration, seed |
 
 Conventions : un dossier par skill, un seul `SKILL.md` par dossier, frontmatter
 `name` + `description` + `triggers`, le contenu est en français, les extraits

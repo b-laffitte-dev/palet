@@ -27,6 +27,11 @@ test('GET /notifications sans session -> 401 (protégé par auth)', async ({ req
   expect(res.status()).toBe(401);
 });
 
+test('GET /admin/users sans session -> 401 (RBAC super admin)', async ({ request }) => {
+  const res = await request.get(`${API}/admin/users`);
+  expect(res.status()).toBe(401);
+});
+
 for (const ep of listEndpoints) {
   test(`GET ${ep} repond 200 avec ApiResponse`, async ({ request }) => {
     const res = await request.get(`${API}${ep}`);

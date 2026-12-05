@@ -53,11 +53,14 @@ test('inscription via le formulaire -> compte créé et connecté', async ({ pag
   await page.getByLabel(/Confirmer/i).fill('Password123!');
   await page.getByRole('button', { name: /Créer mon compte/i }).click();
   await page.waitForURL(/\/$/, { timeout: 15_000 });
-  // le compte existe côté API
+  // le compte existe côté API, avec le rôle par défaut 'fan' (hiérarchie RBAC :
+  // l'inscription crée un fan, le rôle joueur est attribué via l'admin)
   const login = await request.post(`${API}/auth/login`, {
     data: { email, password: 'Password123!' },
   });
   expect(login.ok(), `login API après inscription UI: ${await login.text()}`).toBeTruthy();
+  const loginJson: any = await login.json();
+  expect(loginJson.data.user.role).toBe('fan');
 });
 
 test('inscription avec mots de passe différents -> erreur de validation', async ({ page }) => {

@@ -259,6 +259,9 @@ jobs:
           test -x target/x86_64-unknown-linux-musl/release/palet-backend
           test -f rust-frontend/pkg/palet_frontend.js
           test -f rust-frontend/pkg/palet_frontend_bg.wasm
+          # Noms content-hashés + index.html réécrit, comme dans le Dockerfile
+          # de prod : les tests e2e valident le chemin réellement servi.
+          bash rust-frontend/scripts/hash-pkg.sh rust-frontend/pkg rust-frontend/index.html
           mkdir -p dist/backend dist/web
           cp target/x86_64-unknown-linux-musl/release/palet-backend dist/backend/
           cp -r rust-backend/config dist/backend/config

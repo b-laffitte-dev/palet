@@ -10,6 +10,9 @@
     <div id="main"></div>
     <script type="module">
         // Production (nginx + wasm-pack): load the bundle from /pkg.
+        // Le nom palet_frontend.js ci-dessous est un placeholder : au build
+        // (Dockerfile / CI), rust-frontend/scripts/hash-pkg.sh le remplace par
+        // le nom content-hashé palet_frontend-<hash>.js (servi en immutable).
         // Chemin ABSOLU : depuis une route profonde (/recherche/x,
         // /championnats/:id), un chemin relatif ./pkg/... résoudrait vers
         // /recherche/pkg/... (renvoyé en text/html par le fallback SPA) et

@@ -183,6 +183,9 @@ async function expectPageSansErreur(page: Page, route: string, sess: Session | n
   expect(apiFailed, `${route} : requêtes API ayant échoué`).toEqual([]);
 }
 
+// Routes accessibles à tout compte connecté (rôle fan+). Les routes à accès
+// restreint (/mon-club = club+, /arbitrage = federation+, /admin = super admin)
+// sont couvertes par tests/rbac.spec.ts avec des sessions par rôle.
 const staticRoutes = [
   '/',
   '/championnats',
@@ -194,8 +197,6 @@ const staticRoutes = [
   '/connexion',
   '/inscription',
   '/mon-compte',
-  '/mon-club',
-  '/arbitrage',
   '/notifications',
   '/recherche/palet',
   '/404',
@@ -219,8 +220,8 @@ const detailTemplates: Array<[string, string, string]> = [
   ['club', '/clubs/', 'club'],
   ['joueur', '/joueurs/', 'joueur'],
   ['actualite', '/actualites/', 'actualite'],
-  ['match', '/arbitrage/', 'match'],
 ];
+// Note : le détail /arbitrage/{id} exige un compte fédération+ -> rbac.spec.ts.
 
 for (const [label, prefix, idKey] of detailTemplates) {
   test(`page détail ${label} sans erreur`, async ({ page }) => {

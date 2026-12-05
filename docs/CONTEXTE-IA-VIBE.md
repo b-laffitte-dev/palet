@@ -83,7 +83,7 @@ palet/
 ├── rust-mobile/                # Dioxus mobile (miroir de rust-frontend, hors workspace)
 ├── rust-shared/src/            # lib.rs (User, Club, Player, Team, Competition…), championship_types.rs, competition_types.rs, match_types.rs
 ├── .vibe/                      # config Vibe du dépôt (chargée si dossier « trusted »)
-│   └── skills/                 # rust-tdd, kiss, rust-idioms, dioxus-patterns, responsive-mobile
+│   └── skills/                 # rust-tdd, kiss, rust-idioms, dioxus-patterns, responsive-mobile, e2e-evolution
 ├── scripts/                    # check-rust.sh, dev.sh (dx serve --port 8081)
 └── docs/                       # voir §8 pour le statut de chaque document
 ```
@@ -257,7 +257,7 @@ Conventions officielles (docs.mistral.ai/vibe) appliquées à ce dépôt :
 |---|---|---|
 | Instructions agent | `AGENTS.md` à la racine du dépôt, découvert et injecté automatiquement dans le contexte | ✅ `AGENTS.md` |
 | Config projet Vibe | `.vibe/` à la racine, chargé uniquement si le dossier est « trusted » | ✅ `.vibe/` |
-| Skills | `.vibe/skills/<nom>/SKILL.md` — spec Agent Skills : frontmatter YAML avec `name` (égal au nom du dossier) + `description` (≤ 1024 caractères) obligatoires ; ici champ custom `triggers:` en plus. Chaque skill est invocable via `/<nom>` | ✅ `.vibe/skills/` (5 skills : rust-tdd, kiss, rust-idioms, dioxus-patterns, responsive-mobile) |
+| Skills | `.vibe/skills/<nom>/SKILL.md` — spec Agent Skills : frontmatter YAML avec `name` (égal au nom du dossier) + `description` (≤ 1024 caractères) obligatoires ; ici champ custom `triggers:` en plus. Chaque skill est invocable via `/<nom>` | ✅ `.vibe/skills/` (6 skills : rust-tdd, kiss, rust-idioms, dioxus-patterns, responsive-mobile, e2e-evolution) |
 | Agents custom | `.vibe/agents/*.toml` (TOML) | aucun — pas nécessaire |
 | Prompts nommés | `.vibe/prompts/*.md` | aucun — pas nécessaire |
 | Fichier de contexte consolidé | doc de référence du projet, lié depuis `AGENTS.md` | ✅ `docs/CONTEXTE-IA-VIBE.md` (ce fichier), pointé par `AGENTS.md` |
