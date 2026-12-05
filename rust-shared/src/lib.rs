@@ -46,14 +46,92 @@ pub trait Timestamped {
 // USER & AUTHENTICATION TYPES
 // ============================================
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
+/// Rôle d'un utilisateur, du plus faible au plus élevé.
+///
+/// Hiérarchie totale : chaque rôle englobe les droits du précédent
+/// (`Fan < Joueur < Club < Federation < SuperAdmin`). L'ordre de dérivation
+/// de [`Ord`] suit cette hiérarchie (déclaration dans l'ordre croissant).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    utoipa::ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum UserRole {
-    Player,
-    ClubAdmin,
-    CommissionAdmin,
+    /// Compte simple (inscription libre) : accès aux pages réservées aux connectés.
+    Fan,
+    /// Joueur licencié, rattaché à un club.
+    Joueur,
+    /// Responsable de club : gestion des effectifs de son club.
+    Club,
+    /// Fédération (commission départementale/nationale) : arbitrage, administration.
+    Federation,
+    /// Super admin : accès total, dont la gestion RBAC des utilisateurs.
     SuperAdmin,
-    Arbitre,
+}
+
+impl UserRole {
+    /// Tous les rôles, du plus faible au plus élevé (listes déroulantes, admin).
+    pub const ALL: [UserRole; 5] = [
+        UserRole::Fan,
+        UserRole::Joueur,
+        UserRole::Club,
+        UserRole::Federation,
+        UserRole::SuperAdmin,
+    ];
+
+    /// Niveau hiérarchique : 0 (fan) à 4 (super admin).
+    #[must_use]
+    pub fn rank(self) -> u8 {
+        self as u8
+    }
+
+    /// Vrai si ce rôle englobe au moins `other` dans la hiérarchie.
+    #[must_use]
+    pub fn at_least(self, other: UserRole) -> bool {
+        self >= other
+    }
+
+    /// Vrai pour le super admin (accès total + gestion RBAC).
+    #[must_use]
+    pub fn is_super_admin(self) -> bool {
+        matches!(self, UserRole::SuperAdmin)
+    }
+
+    /// Nom sérialisé snake_case (ex. `super_admin`) — valeur des formulaires.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            UserRole::Fan => "fan",
+            UserRole::Joueur => "joueur",
+            UserRole::Club => "club",
+            UserRole::Federation => "federation",
+            UserRole::SuperAdmin => "super_admin",
+        }
+    }
+}
+
+impl std::str::FromStr for UserRole {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "fan" => Ok(UserRole::Fan),
+            "joueur" => Ok(UserRole::Joueur),
+            "club" => Ok(UserRole::Club),
+            "federation" => Ok(UserRole::Federation),
+            "super_admin" => Ok(UserRole::SuperAdmin),
+            other => Err(format!("rôle inconnu : {other}")),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
@@ -127,13 +205,48 @@ pub enum DominantHand {
     Ambidextrous,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UserStatus {
     Active,
     Inactive,
     Suspended,
     Banned,
+}
+
+impl UserStatus {
+    /// Tous les statuts (listes déroulantes d'administration).
+    pub const ALL: [UserStatus; 4] = [
+        UserStatus::Active,
+        UserStatus::Inactive,
+        UserStatus::Suspended,
+        UserStatus::Banned,
+    ];
+
+    /// Nom sérialisé snake_case (ex. `suspended`) — valeur des formulaires.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            UserStatus::Active => "active",
+            UserStatus::Inactive => "inactive",
+            UserStatus::Suspended => "suspended",
+            UserStatus::Banned => "banned",
+        }
+    }
+}
+
+impl std::str::FromStr for UserStatus {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "active" => Ok(UserStatus::Active),
+            "inactive" => Ok(UserStatus::Inactive),
+            "suspended" => Ok(UserStatus::Suspended),
+            "banned" => Ok(UserStatus::Banned),
+            other => Err(format!("statut inconnu : {other}")),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
@@ -242,6 +355,18 @@ pub struct LoginRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct RefreshTokenRequest {
     pub refresh_token: String,
+}
+
+/// Changement de rôle d'un utilisateur — réservé au super admin (RBAC).
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct UpdateUserRoleRequest {
+    pub role: UserRole,
+}
+
+/// Changement de statut d'un compte — réservé au super admin (RBAC).
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct UpdateUserStatusRequest {
+    pub status: UserStatus,
 }
 
 /// Profil public d'un utilisateur (jamais de hash de mot de passe).
@@ -1632,6 +1757,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn la_hierarchie_des_roles_est_strictement_croissante() {
+        // Fan < Joueur < Club < Federation < SuperAdmin
+        assert!(UserRole::Fan < UserRole::Joueur);
+        assert!(UserRole::Joueur < UserRole::Club);
+        assert!(UserRole::Club < UserRole::Federation);
+        assert!(UserRole::Federation < UserRole::SuperAdmin);
+        assert_eq!(UserRole::Fan.rank(), 0);
+        assert_eq!(UserRole::SuperAdmin.rank(), 4);
+        assert_eq!(UserRole::ALL.len(), 5);
+    }
+
+    #[test]
+    fn at_least_reflete_la_hierarchie() {
+        assert!(UserRole::SuperAdmin.at_least(UserRole::Fan));
+        assert!(UserRole::SuperAdmin.at_least(UserRole::SuperAdmin));
+        assert!(UserRole::Club.at_least(UserRole::Joueur));
+        assert!(!UserRole::Fan.at_least(UserRole::Joueur));
+        assert!(!UserRole::Federation.at_least(UserRole::SuperAdmin));
+    }
+
+    #[test]
+    fn seul_le_super_admin_est_super_admin() {
+        assert!(UserRole::SuperAdmin.is_super_admin());
+        for role in [
+            UserRole::Fan,
+            UserRole::Joueur,
+            UserRole::Club,
+            UserRole::Federation,
+        ] {
+            assert!(!role.is_super_admin());
+        }
+    }
+
+    #[test]
+    fn les_roles_se_serialisent_en_snake_case() {
+        assert_eq!(
+            serde_json::to_string(&UserRole::SuperAdmin).expect("serialize"),
+            "\"super_admin\""
+        );
+        assert_eq!(
+            serde_json::to_string(&UserRole::Joueur).expect("serialize"),
+            "\"joueur\""
+        );
+        let back: UserRole = serde_json::from_str("\"federation\"").expect("deserialize");
+        assert_eq!(back, UserRole::Federation);
+    }
+
+    #[test]
     fn division_json_round_trip() {
         let division = Division {
             id: Uuid::new_v4(),
@@ -1763,7 +1936,7 @@ mod tests {
                 username: None,
                 first_name: "Jean".to_string(),
                 last_name: "Dupont".to_string(),
-                role: UserRole::Player,
+                role: UserRole::Joueur,
                 club_id: None,
                 license_number: Some("85-12345".to_string()),
                 category: "senior".to_string(),
@@ -1775,7 +1948,7 @@ mod tests {
         let json = serde_json::to_string(&response).expect("serialize");
         let back: AuthResponse = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(back, response);
-        assert_eq!(back.user.role, UserRole::Player);
+        assert_eq!(back.user.role, UserRole::Joueur);
     }
 
     #[test]

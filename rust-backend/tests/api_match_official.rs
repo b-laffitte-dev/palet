@@ -476,7 +476,7 @@ async fn verify_forbidden_for_player_role() {
 
     let req = test::TestRequest::post()
         .uri(&format!("/matchs/{id}/verify"))
-        .insert_header(auth_header(UserRole::Player, Uuid::new_v4()))
+        .insert_header(auth_header(UserRole::Joueur, Uuid::new_v4()))
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
@@ -490,7 +490,7 @@ async fn official_runs_full_match_flow_then_verifies() {
     repo.push(m);
     let app = init_app!(repo);
     let referee = Uuid::new_v4();
-    let auth = auth_header(UserRole::Arbitre, referee);
+    let auth = auth_header(UserRole::Federation, referee);
 
     // start
     let req = test::TestRequest::post()
@@ -570,7 +570,7 @@ async fn verify_rejects_match_not_completed() {
 
     let req = test::TestRequest::post()
         .uri(&format!("/matchs/{id}/verify"))
-        .insert_header(auth_header(UserRole::CommissionAdmin, Uuid::new_v4()))
+        .insert_header(auth_header(UserRole::Federation, Uuid::new_v4()))
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
@@ -586,7 +586,7 @@ async fn start_rejects_match_already_in_progress() {
 
     let req = test::TestRequest::post()
         .uri(&format!("/matchs/{id}/start"))
-        .insert_header(auth_header(UserRole::Arbitre, Uuid::new_v4()))
+        .insert_header(auth_header(UserRole::Federation, Uuid::new_v4()))
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);

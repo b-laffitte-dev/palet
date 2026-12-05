@@ -33,6 +33,8 @@ pub enum AuthError {
     #[error("{0}")]
     Conflict(String),
     #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
     Internal(String),
 }
 
@@ -43,6 +45,7 @@ impl actix_web::ResponseError for AuthError {
             AuthError::Unauthorized(_) => StatusCode::UNAUTHORIZED,
             AuthError::Forbidden(_) => StatusCode::FORBIDDEN,
             AuthError::Conflict(_) => StatusCode::CONFLICT,
+            AuthError::NotFound(_) => StatusCode::NOT_FOUND,
             AuthError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -60,6 +63,7 @@ impl From<DatabaseError> for AuthError {
     fn from(e: DatabaseError) -> Self {
         match e {
             DatabaseError::ValidationError(msg) => AuthError::Conflict(msg),
+            DatabaseError::NotFound(msg) => AuthError::NotFound(msg),
             other => AuthError::Internal(other.to_string()),
         }
     }
@@ -145,7 +149,9 @@ impl AuthService {
                 password_hash,
                 first_name: request.first_name.trim().to_string(),
                 last_name: request.last_name.trim().to_string(),
-                role: UserRole::Player,
+                // Compte simple à l'inscription ; le rôle Joueur (licence) est
+                // attribué ensuite par un club ou la fédération via l'admin RBAC.
+                role: UserRole::Fan,
                 club_id: request.club_id,
                 license_number: request.license_number,
             })
@@ -232,7 +238,7 @@ impl AuthService {
         let claims = Claims {
             sub: user.id.to_string(),
             email: user.email.clone(),
-            role: user.role.clone(),
+            role: user.role,
             club_id: user.club_id.map(|c| c.to_string()),
             token_type: ACCESS_TOKEN_TYPE.to_string(),
             iat: now.unix_timestamp(),
@@ -259,11 +265,11 @@ impl AuthService {
             username: user.username.clone(),
             first_name: user.first_name.clone(),
             last_name: user.last_name.clone(),
-            role: user.role.clone(),
+            role: user.role,
             club_id: user.club_id,
             license_number: user.license_number.clone(),
             category: user.category.clone(),
-            status: user.status.clone(),
+            status: user.status,
             email_verified: user.email_verified,
             created_at: user.created_at,
         }
@@ -363,6 +369,38 @@ mod tests {
             Ok(())
         }
 
+        async fn list_users(&self) -> Result<Vec<UserAccount>, DatabaseError> {
+            Ok(self.users.lock().unwrap().clone())
+        }
+
+        async fn update_user_role(
+            &self,
+            id: Uuid,
+            role: &UserRole,
+        ) -> Result<UserAccount, DatabaseError> {
+            let mut users = self.users.lock().unwrap();
+            let user = users
+                .iter_mut()
+                .find(|u| u.id == id)
+                .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))?;
+            user.role = *role;
+            Ok(user.clone())
+        }
+
+        async fn update_user_status(
+            &self,
+            id: Uuid,
+            status: &UserStatus,
+        ) -> Result<UserAccount, DatabaseError> {
+            let mut users = self.users.lock().unwrap();
+            let user = users
+                .iter_mut()
+                .find(|u| u.id == id)
+                .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))?;
+            user.status = *status;
+            Ok(user.clone())
+        }
+
         async fn create_refresh_token(
             &self,
             user_id: Uuid,
@@ -441,7 +479,7 @@ mod tests {
         let claims = Claims {
             sub: Uuid::new_v4().to_string(),
             email: "a@b.fr".to_string(),
-            role: UserRole::Player,
+            role: UserRole::Fan,
             club_id: None,
             token_type: ACCESS_TOKEN_TYPE.to_string(),
             iat: OffsetDateTime::now_utc().unix_timestamp(),
@@ -462,13 +500,13 @@ mod tests {
     }
 
     #[actix_web::test]
-    async fn register_cree_un_compte_player_et_des_tokens() {
+    async fn register_cree_un_compte_fan_et_des_tokens() {
         let service = service();
         let response = service
             .register(register_request())
             .await
             .expect("register");
-        assert_eq!(response.user.role, UserRole::Player);
+        assert_eq!(response.user.role, UserRole::Fan);
         assert_eq!(response.user.email, "jean.dupont@example.fr");
         assert!(!response.token.access_token.is_empty());
         assert!(!response.token.refresh_token.is_empty());

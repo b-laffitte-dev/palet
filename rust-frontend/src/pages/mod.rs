@@ -2,6 +2,7 @@
 
 pub mod actualite_detail;
 pub mod actualites;
+pub mod admin;
 pub mod arbitrage;
 pub mod arbitrage_match;
 pub mod championship_detail;

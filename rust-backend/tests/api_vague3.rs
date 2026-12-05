@@ -509,6 +509,23 @@ impl UserRepository for MockUserRepository {
     async fn update_last_login(&self, _id: Uuid) -> Result<(), DatabaseError> {
         unimplemented!()
     }
+    async fn list_users(&self) -> Result<Vec<UserAccount>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn update_user_role(
+        &self,
+        _id: Uuid,
+        _role: &palet_shared::UserRole,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn update_user_status(
+        &self,
+        _id: Uuid,
+        _status: &palet_shared::UserStatus,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
     async fn create_refresh_token(
         &self,
         _u: Uuid,
@@ -857,7 +874,7 @@ fn token_for(user: &UserAccount) -> String {
     let claims = Claims {
         sub: user.id.to_string(),
         email: user.email.clone(),
-        role: user.role.clone(),
+        role: user.role,
         club_id: user.club_id.map(|c| c.to_string()),
         token_type: ACCESS_TOKEN_TYPE.to_string(),
         iat: OffsetDateTime::now_utc().unix_timestamp(),
@@ -910,7 +927,7 @@ fn default_repos() -> TestRepos {
 #[actix_web::test]
 async fn notifications_flow_list_count_read_all() {
     let repos = default_repos();
-    let user = fixture_user(Uuid::new_v4(), UserRole::Player, None, Some("79-10000"));
+    let user = fixture_user(Uuid::new_v4(), UserRole::Joueur, None, Some("79-10000"));
     repos.users.lock_users_push(user.clone());
     repos
         .notifications
@@ -1007,7 +1024,7 @@ async fn set_dispo_self_by_license_ok_and_summary() {
     let player = fixture_player(Uuid::new_v4(), club, "79-10000");
     let user = fixture_user(
         Uuid::new_v4(),
-        UserRole::Player,
+        UserRole::Joueur,
         Some(club),
         Some("79-10000"),
     );
@@ -1052,7 +1069,7 @@ async fn set_dispo_other_player_forbidden() {
     let other = fixture_player(Uuid::new_v4(), club_b, "79-99999");
     let user = fixture_user(
         Uuid::new_v4(),
-        UserRole::Player,
+        UserRole::Joueur,
         Some(club_a),
         Some("79-10000"),
     );
@@ -1100,7 +1117,7 @@ async fn set_dispo_requires_auth_and_existing_match() {
     // match inconnu -> 404 (avec token)
     let user = fixture_user(
         Uuid::new_v4(),
-        UserRole::Player,
+        UserRole::Joueur,
         Some(club),
         Some("79-10000"),
     );

@@ -24,10 +24,10 @@ pub fn TournamentDetail(id: String) -> Element {
 
     let user = auth.read().user.clone();
     let club_id = user.as_ref().and_then(|u| u.club_id);
-    let can_register = matches!(
-        user.as_ref().map(|u| &u.role),
-        Some(UserRole::ClubAdmin) | Some(UserRole::CommissionAdmin) | Some(UserRole::SuperAdmin)
-    ) && club_id.is_some();
+    let can_register = user
+        .as_ref()
+        .is_some_and(|u| u.role.at_least(UserRole::Club))
+        && club_id.is_some();
 
     let competition = use_resource({
         let api = api.clone();

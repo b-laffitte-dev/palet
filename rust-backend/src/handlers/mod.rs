@@ -1,5 +1,6 @@
 //! Request handlers for Palet Vendéen Backend
 
+pub mod admin_handler;
 pub mod auth_handler;
 pub mod availability_handler;
 pub mod championship_handler;

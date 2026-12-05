@@ -18,7 +18,7 @@ use palet_backend::{
     config::load_config,
     db::Database,
     handlers::{
-        auth_handler, availability_handler, championship_handler, club_handler,
+        admin_handler, auth_handler, availability_handler, championship_handler, club_handler,
         competition_handler, division_handler, health_handler, match_handler, news_handler,
         notification_handler, player_handler, search_handler, stats_handler, team_handler,
     },
@@ -35,6 +35,9 @@ use palet_backend::{
         auth_handler::refresh,
         auth_handler::me,
         auth_handler::logout,
+        admin_handler::list_users,
+        admin_handler::update_user_role,
+        admin_handler::update_user_status,
         club_handler::get_clubs,
         club_handler::create_club,
         club_handler::get_club,
@@ -107,6 +110,7 @@ use palet_backend::{
     tags(
         (name = "Health", description = "Health check endpoints"),
         (name = "Auth", description = "Authentication endpoints (register, login, refresh, me, logout)"),
+        (name = "Admin", description = "RBAC user management endpoints (super admin only)"),
         (name = "Clubs", description = "Club management endpoints"),
         (name = "Matchs", description = "Match management endpoints"),
         (name = "Championnats", description = "Championship management endpoints"),
@@ -240,6 +244,19 @@ async fn main() -> std::io::Result<()> {
                     .route("/refresh", web::post().to(auth_handler::refresh))
                     .route("/me", web::get().to(auth_handler::me))
                     .route("/logout", web::post().to(auth_handler::logout)),
+            )
+            // Admin endpoints (super admin uniquement, gestion RBAC)
+            .service(
+                web::scope("/admin")
+                    .route("/users", web::get().to(admin_handler::list_users))
+                    .route(
+                        "/users/{id}/role",
+                        web::patch().to(admin_handler::update_user_role),
+                    )
+                    .route(
+                        "/users/{id}/status",
+                        web::patch().to(admin_handler::update_user_status),
+                    ),
             )
             // Club endpoints
             .service(

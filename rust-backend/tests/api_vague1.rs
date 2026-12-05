@@ -988,7 +988,7 @@ async fn joueurs_get_public_post_protege_par_scope_club() {
         &app,
         "/joueurs",
         player_body(club_id),
-        Some(auth(UserRole::Player, None))
+        Some(auth(UserRole::Joueur, None))
     );
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 
@@ -997,7 +997,7 @@ async fn joueurs_get_public_post_protege_par_scope_club() {
         &app,
         "/joueurs",
         player_body(club_id),
-        Some(auth(UserRole::ClubAdmin, Some(other_club)))
+        Some(auth(UserRole::Club, Some(other_club)))
     );
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 
@@ -1005,7 +1005,7 @@ async fn joueurs_get_public_post_protege_par_scope_club() {
         &app,
         "/joueurs",
         player_body(club_id),
-        Some(auth(UserRole::ClubAdmin, Some(club_id)))
+        Some(auth(UserRole::Club, Some(club_id)))
     );
     assert_eq!(resp.status(), StatusCode::CREATED);
     let created: ApiResponse<Player> = test::read_body_json(resp).await;
@@ -1039,7 +1039,7 @@ async fn joueurs_get_public_post_protege_par_scope_club() {
 async fn equipes_crud_et_effectif_par_club_admin() {
     let app = init_app!();
     let club_id = Uuid::new_v4();
-    let admin = auth(UserRole::ClubAdmin, Some(club_id));
+    let admin = auth(UserRole::Club, Some(club_id));
 
     let resp = post_json!(
         &app,
@@ -1091,8 +1091,8 @@ async fn equipes_crud_et_effectif_par_club_admin() {
 async fn competition_inscription_confirmation_et_generation_calendrier() {
     let app = init_app!();
     let club_id = Uuid::new_v4();
-    let admin = auth(UserRole::CommissionAdmin, None);
-    let club_admin = auth(UserRole::ClubAdmin, Some(club_id));
+    let admin = auth(UserRole::Federation, None);
+    let club_admin = auth(UserRole::Club, Some(club_id));
 
     let resp = post_json!(
         &app,
@@ -1214,7 +1214,7 @@ async fn competition_inscription_confirmation_et_generation_calendrier() {
 #[actix_web::test]
 async fn actualites_publication_et_lecture_publique() {
     let app = init_app!();
-    let admin = auth(UserRole::CommissionAdmin, None);
+    let admin = auth(UserRole::Federation, None);
 
     let req = test::TestRequest::get().uri("/actualites").to_request();
     let resp = test::call_service(&app, req).await;

@@ -115,6 +115,38 @@ impl UserRepository for MockUserRepository {
         Ok(())
     }
 
+    async fn list_users(&self) -> Result<Vec<UserAccount>, DatabaseError> {
+        Ok(self.users.lock().unwrap().clone())
+    }
+
+    async fn update_user_role(
+        &self,
+        id: Uuid,
+        role: &UserRole,
+    ) -> Result<UserAccount, DatabaseError> {
+        let mut users = self.users.lock().unwrap();
+        let user = users
+            .iter_mut()
+            .find(|u| u.id == id)
+            .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))?;
+        user.role = *role;
+        Ok(user.clone())
+    }
+
+    async fn update_user_status(
+        &self,
+        id: Uuid,
+        status: &UserStatus,
+    ) -> Result<UserAccount, DatabaseError> {
+        let mut users = self.users.lock().unwrap();
+        let user = users
+            .iter_mut()
+            .find(|u| u.id == id)
+            .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))?;
+        user.status = *status;
+        Ok(user.clone())
+    }
+
     async fn create_refresh_token(
         &self,
         user_id: Uuid,
@@ -302,7 +334,8 @@ async fn register_returns_201_with_tokens_and_profile() {
     let body: ApiResponse<AuthResponse> = test::read_body_json(resp).await;
     assert!(body.success);
     assert_eq!(body.data.user.email, "jean.dupont@example.fr");
-    assert_eq!(body.data.user.role, UserRole::Player);
+    // Un compte auto-inscrit démarre fan (le rôle joueur est attribué via l'admin RBAC).
+    assert_eq!(body.data.user.role, UserRole::Fan);
     assert!(!body.data.token.access_token.is_empty());
     assert!(!body.data.token.refresh_token.is_empty());
     assert_eq!(body.data.token.token_type, "Bearer");
@@ -453,7 +486,7 @@ async fn protected_write_requires_admin_role() {
         &app,
         "/divisions",
         body.clone(),
-        Some(token_for(UserRole::Player))
+        Some(token_for(UserRole::Joueur))
     );
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 
@@ -461,7 +494,7 @@ async fn protected_write_requires_admin_role() {
         &app,
         "/divisions",
         body,
-        Some(token_for(UserRole::CommissionAdmin))
+        Some(token_for(UserRole::Federation))
     );
     assert_eq!(resp.status(), StatusCode::CREATED);
 }

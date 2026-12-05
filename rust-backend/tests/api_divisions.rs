@@ -142,7 +142,7 @@ fn claims_for(role: UserRole) -> Claims {
 fn admin_token() -> String {
     create_token(
         &AppConfig::default().jwt_secret,
-        &claims_for(UserRole::CommissionAdmin),
+        &claims_for(UserRole::Federation),
     )
     .expect("token admin")
 }
@@ -331,7 +331,7 @@ async fn create_division_requires_admin_token_401_then_403() {
 
     let player_token = create_token(
         &AppConfig::default().jwt_secret,
-        &claims_for(UserRole::Player),
+        &claims_for(UserRole::Joueur),
     )
     .expect("token player");
     let req = test::TestRequest::post()

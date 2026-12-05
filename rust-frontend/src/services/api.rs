@@ -666,6 +666,44 @@ impl ApiService {
             self.get_json(&format!("/stats/competition/{id}")).await?;
         Ok(response.data)
     }
+
+    /// Liste tous les utilisateurs — GET /admin/users (super admin uniquement)
+    pub async fn get_admin_users(&self) -> Result<Vec<UserProfile>, String> {
+        let response: ApiResponse<Vec<UserProfile>> = self.get_json("/admin/users").await?;
+        Ok(response.data)
+    }
+
+    /// Change le rôle d'un utilisateur — PATCH /admin/users/{id}/role (super admin)
+    pub async fn set_user_role(
+        &self,
+        id: uuid::Uuid,
+        role: palet_shared::UserRole,
+    ) -> Result<UserProfile, String> {
+        let response: ApiResponse<UserProfile> = self
+            .request_json(
+                "PATCH",
+                &format!("/admin/users/{id}/role"),
+                Some(&palet_shared::UpdateUserRoleRequest { role }),
+            )
+            .await?;
+        Ok(response.data)
+    }
+
+    /// Change le statut d'un compte — PATCH /admin/users/{id}/status (super admin)
+    pub async fn set_user_status(
+        &self,
+        id: uuid::Uuid,
+        status: palet_shared::UserStatus,
+    ) -> Result<UserProfile, String> {
+        let response: ApiResponse<UserProfile> = self
+            .request_json(
+                "PATCH",
+                &format!("/admin/users/{id}/status"),
+                Some(&palet_shared::UpdateUserStatusRequest { status }),
+            )
+            .await?;
+        Ok(response.data)
+    }
 }
 
 // ============================================

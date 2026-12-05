@@ -14,7 +14,7 @@ use wasm_bindgen::prelude::wasm_bindgen;
 
 use hooks::use_auth::provide_auth;
 use pages::{
-    actualite_detail::ActualiteDetail, actualites::Actualites, arbitrage::Arbitrage,
+    actualite_detail::ActualiteDetail, actualites::Actualites, admin::Admin, arbitrage::Arbitrage,
     arbitrage_match::ArbitrageMatch, championship_detail::ChampionnatDetail,
     championships::Championnats, club_detail::ClubDetail, clubs::Clubs, compte::MonCompte,
     connexion::Connexion, federation::Federation, home::Home, inscription::Inscription,
@@ -63,6 +63,8 @@ pub(crate) enum Route {
     Notifications,
     #[route("/federation")]
     Federation,
+    #[route("/admin")]
+    Admin,
     #[route("/connexion")]
     Connexion,
     #[route("/inscription")]

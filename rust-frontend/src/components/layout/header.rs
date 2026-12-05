@@ -3,7 +3,7 @@
 use crate::components::common::{Button, ButtonSize, ButtonVariant, Logo};
 use crate::hooks::use_auth::{logout, use_auth};
 use crate::services::api::{url_encode, ApiService};
-use crate::utils::labels::{is_club_manager, is_match_official};
+use crate::utils::labels::{is_club_manager, is_match_official, is_super_admin};
 use crate::utils::nav::active_section;
 use crate::Route;
 use dioxus::prelude::*;
@@ -46,12 +46,16 @@ pub fn Header() -> Element {
                                 let club_mgr = user
                                     .as_ref()
                                     .is_some_and(|u| is_club_manager(&u.role) && u.club_id.is_some());
+                                let super_admin = user.as_ref().is_some_and(|u| is_super_admin(&u.role));
                                 rsx! {
                                     if arbitre {
                                         Link { to: "/arbitrage", class: "text-brand-orange-300 hover:text-white transition-colors", "Arbitrage" }
                                     }
                                     if club_mgr {
                                         Link { to: "/mon-club", class: "text-brand-orange-300 hover:text-white transition-colors", "Mon club" }
+                                    }
+                                    if super_admin {
+                                        Link { to: "/admin", class: "text-brand-orange-300 hover:text-white transition-colors", "Administration" }
                                     }
                                 }
                             }

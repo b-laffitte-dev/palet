@@ -1,6 +1,8 @@
-//! Helpers de navigation : section du menu active selon la route courante.
+//! Helpers de navigation : section du menu active selon la route courante,
+//! et matrice d'accès RBAC des routes selon le rôle de l'utilisateur.
 
 use crate::Route;
+use palet_shared::UserRole;
 
 /// Href de la section de menu active pour une route donnée.
 ///
@@ -28,31 +30,50 @@ pub(crate) enum GuardAction {
     Redirect(Route),
 }
 
-/// Décide de l'accès à une route selon l'état de connexion.
+/// Rôle minimal requis pour accéder à une route (`None` = page publique).
 ///
-/// - Pages publiques (fédération, actualités + détail, connexion, inscription,
-///   404) : accessibles sans être connecté ; `connexion`/`inscription`
-///   redirigent vers la home quand on est déjà connecté.
-/// - Toute autre route exige d'être connecté ; sinon, redirection vers la
-///   page fédération (page d'accueil publique).
-pub(crate) fn guard_action(route: &Route, authenticated: bool) -> GuardAction {
-    let public = matches!(
-        route,
+/// Matrice d'accès (hiérarchie Fan < Joueur < Club < Federation < SuperAdmin) :
+/// - **Public** : fédération, actualités, connexion, inscription, 404.
+/// - **Fan** (tout compte connecté) : home, compétitions, clubs, joueurs,
+///   recherche, notifications, mon compte.
+/// - **Club** : espace club (`/mon-club`).
+/// - **Federation** : arbitrage (`/arbitrage`).
+/// - **SuperAdmin** : administration RBAC (`/admin`).
+pub(crate) fn required_role(route: &Route) -> Option<UserRole> {
+    match route {
         Route::Federation
-            | Route::Actualites
-            | Route::ActualiteDetail { .. }
-            | Route::Connexion
-            | Route::Inscription
-            | Route::NotFound
-            | Route::CatchAll { .. }
-    );
-    match (public, authenticated) {
-        (true, true) if matches!(route, Route::Connexion | Route::Inscription) => {
-            GuardAction::Redirect(Route::Home)
-        }
-        (true, _) => GuardAction::Allow,
-        (false, true) => GuardAction::Allow,
-        (false, false) => GuardAction::Redirect(Route::Federation),
+        | Route::Actualites
+        | Route::ActualiteDetail { .. }
+        | Route::Connexion
+        | Route::Inscription
+        | Route::NotFound
+        | Route::CatchAll { .. } => None,
+        Route::MonClub => Some(UserRole::Club),
+        Route::Arbitrage | Route::ArbitrageMatch { .. } => Some(UserRole::Federation),
+        Route::Admin => Some(UserRole::SuperAdmin),
+        _ => Some(UserRole::Fan),
+    }
+}
+
+/// Décide de l'accès à une route selon le rôle de l'utilisateur
+/// (`None` = visiteur anonyme).
+///
+/// - Pages publiques : accessibles sans être connecté ; `connexion`/
+///   `inscription` redirigent vers la home quand on est déjà connecté.
+/// - Route protégée : il faut un rôle suffisant (`role.at_least(required)`) ;
+///   un anonyme est redirigé vers la page fédération (accueil public), un
+///   connecté sans le rôle suffisant vers la home.
+pub(crate) fn guard_action(route: &Route, role: Option<UserRole>) -> GuardAction {
+    if matches!(route, Route::Connexion | Route::Inscription) && role.is_some() {
+        return GuardAction::Redirect(Route::Home);
+    }
+    match required_role(route) {
+        None => GuardAction::Allow,
+        Some(required) => match role {
+            Some(role) if role.at_least(required) => GuardAction::Allow,
+            Some(_) => GuardAction::Redirect(Route::Home),
+            None => GuardAction::Redirect(Route::Federation),
+        },
     }
 }
 
@@ -135,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn anonyme_n_accede_qu_a_federation_et_actualites() {
+    fn anonyme_accede_aux_pages_publiques() {
         let publiques = [
             Route::Federation,
             Route::Actualites,
@@ -149,7 +170,7 @@ mod tests {
         ];
         for route in publiques {
             assert_eq!(
-                guard_action(&route, false),
+                guard_action(&route, None),
                 GuardAction::Allow,
                 "{route:?} devrait être publique"
             );
@@ -172,12 +193,13 @@ mod tests {
             Route::MonClub,
             Route::Arbitrage,
             Route::ArbitrageMatch { id: "1".into() },
+            Route::Admin,
             Route::Recherche { q: "x".into() },
             Route::Notifications,
         ];
         for route in protegees {
             assert_eq!(
-                guard_action(&route, false),
+                guard_action(&route, None),
                 GuardAction::Redirect(Route::Federation),
                 "{route:?} devrait rediriger vers /federation"
             );
@@ -185,7 +207,65 @@ mod tests {
     }
 
     #[test]
-    fn connecte_accede_a_toutes_les_routes() {
+    fn fan_accede_aux_pages_fan_mais_pas_au_dessus() {
+        let fan_routes = [
+            Route::Home,
+            Route::Championnats,
+            Route::Tournois,
+            Route::Clubs,
+            Route::Joueurs,
+            Route::MonCompte,
+            Route::Notifications,
+            Route::Recherche { q: "x".into() },
+        ];
+        for route in fan_routes {
+            assert_eq!(
+                guard_action(&route, Some(UserRole::Fan)),
+                GuardAction::Allow,
+                "{route:?} devrait être accessible à un fan"
+            );
+        }
+        let trop_haut = [Route::MonClub, Route::Arbitrage, Route::Admin];
+        for route in trop_haut {
+            assert_eq!(
+                guard_action(&route, Some(UserRole::Fan)),
+                GuardAction::Redirect(Route::Home),
+                "{route:?} devrait rediriger un fan vers /"
+            );
+        }
+    }
+
+    #[test]
+    fn chaque_role_accede_a_son_perimetre_et_pas_au_dessus() {
+        // Club : mon-club OK, arbitrage et admin non.
+        assert_eq!(
+            guard_action(&Route::MonClub, Some(UserRole::Club)),
+            GuardAction::Allow
+        );
+        assert_eq!(
+            guard_action(&Route::Arbitrage, Some(UserRole::Club)),
+            GuardAction::Redirect(Route::Home)
+        );
+        assert_eq!(
+            guard_action(&Route::Admin, Some(UserRole::Club)),
+            GuardAction::Redirect(Route::Home)
+        );
+        // Federation : arbitrage OK, admin non.
+        assert_eq!(
+            guard_action(
+                &Route::ArbitrageMatch { id: "1".into() },
+                Some(UserRole::Federation)
+            ),
+            GuardAction::Allow
+        );
+        assert_eq!(
+            guard_action(&Route::Admin, Some(UserRole::Federation)),
+            GuardAction::Redirect(Route::Home)
+        );
+    }
+
+    #[test]
+    fn super_admin_accede_a_toutes_les_routes() {
         let routes = [
             Route::Home,
             Route::Championnats,
@@ -197,28 +277,31 @@ mod tests {
             Route::MonCompte,
             Route::MonClub,
             Route::Arbitrage,
+            Route::Admin,
             Route::Notifications,
             Route::Recherche { q: "x".into() },
         ];
         for route in routes {
             assert_eq!(
-                guard_action(&route, true),
+                guard_action(&route, Some(UserRole::SuperAdmin)),
                 GuardAction::Allow,
-                "{route:?} devrait être accessible connecté"
+                "{route:?} devrait être accessible au super admin"
             );
         }
     }
 
     #[test]
     fn connecte_sur_connexion_ou_inscription_est_redirige_vers_home() {
-        assert_eq!(
-            guard_action(&Route::Connexion, true),
-            GuardAction::Redirect(Route::Home)
-        );
-        assert_eq!(
-            guard_action(&Route::Inscription, true),
-            GuardAction::Redirect(Route::Home)
-        );
+        for role in [UserRole::Fan, UserRole::SuperAdmin] {
+            assert_eq!(
+                guard_action(&Route::Connexion, Some(role)),
+                GuardAction::Redirect(Route::Home)
+            );
+            assert_eq!(
+                guard_action(&Route::Inscription, Some(role)),
+                GuardAction::Redirect(Route::Home)
+            );
+        }
     }
 
     #[test]

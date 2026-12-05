@@ -16,6 +16,17 @@ pub trait UserRepository: Send + Sync {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<UserAccount>, DatabaseError>;
     async fn find_by_license(&self, license: &str) -> Result<Option<UserAccount>, DatabaseError>;
     async fn update_last_login(&self, id: Uuid) -> Result<(), DatabaseError>;
+    async fn list_users(&self) -> Result<Vec<UserAccount>, DatabaseError>;
+    async fn update_user_role(
+        &self,
+        id: Uuid,
+        role: &palet_shared::UserRole,
+    ) -> Result<UserAccount, DatabaseError>;
+    async fn update_user_status(
+        &self,
+        id: Uuid,
+        status: &palet_shared::UserStatus,
+    ) -> Result<UserAccount, DatabaseError>;
     async fn create_refresh_token(
         &self,
         user_id: Uuid,
@@ -135,6 +146,47 @@ impl UserRepository for PostgresUserRepository {
             .execute(&*self.pool)
             .await?;
         Ok(())
+    }
+
+    async fn list_users(&self) -> Result<Vec<UserAccount>, DatabaseError> {
+        let rows = sqlx::query("SELECT * FROM users ORDER BY last_name, first_name")
+            .fetch_all(&*self.pool)
+            .await?;
+        rows.into_iter().map(Self::row_to_user).collect()
+    }
+
+    async fn update_user_role(
+        &self,
+        id: Uuid,
+        role: &palet_shared::UserRole,
+    ) -> Result<UserAccount, DatabaseError> {
+        let row =
+            sqlx::query("UPDATE users SET role = $1, updated_at = $2 WHERE id = $3 RETURNING *")
+                .bind(enum_to_db_string(role))
+                .bind(OffsetDateTime::now_utc())
+                .bind(id)
+                .fetch_optional(&*self.pool)
+                .await?;
+        row.map(Self::row_to_user)
+            .transpose()?
+            .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))
+    }
+
+    async fn update_user_status(
+        &self,
+        id: Uuid,
+        status: &palet_shared::UserStatus,
+    ) -> Result<UserAccount, DatabaseError> {
+        let row =
+            sqlx::query("UPDATE users SET status = $1, updated_at = $2 WHERE id = $3 RETURNING *")
+                .bind(enum_to_db_string(status))
+                .bind(OffsetDateTime::now_utc())
+                .bind(id)
+                .fetch_optional(&*self.pool)
+                .await?;
+        row.map(Self::row_to_user)
+            .transpose()?
+            .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))
     }
 
     async fn create_refresh_token(

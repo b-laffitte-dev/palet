@@ -98,24 +98,40 @@ pub fn team_member_role_label(r: &TeamMemberRole) -> &'static str {
     }
 }
 
-/// Vrai si le rôle peut officier sur les matchs (arbitre, commission, super admin).
-pub fn is_match_official(role: &palet_shared::UserRole) -> bool {
-    matches!(
-        role,
-        palet_shared::UserRole::Arbitre
-            | palet_shared::UserRole::CommissionAdmin
-            | palet_shared::UserRole::SuperAdmin
-    )
+/// Libellé français d'un rôle utilisateur (hiérarchie Fan → SuperAdmin).
+pub fn role_label(role: &palet_shared::UserRole) -> &'static str {
+    match role {
+        palet_shared::UserRole::Fan => "Fan",
+        palet_shared::UserRole::Joueur => "Joueur",
+        palet_shared::UserRole::Club => "Club",
+        palet_shared::UserRole::Federation => "Fédération",
+        palet_shared::UserRole::SuperAdmin => "Super admin",
+    }
 }
 
-/// Vrai si le rôle peut gérer un club (responsable de club ou admin).
+/// Vrai si le rôle peut officier sur les matchs (fédération ou super admin).
+pub fn is_match_official(role: &palet_shared::UserRole) -> bool {
+    role.at_least(palet_shared::UserRole::Federation)
+}
+
+/// Vrai si le rôle peut gérer un club (club, fédération ou super admin).
 pub fn is_club_manager(role: &palet_shared::UserRole) -> bool {
-    matches!(
-        role,
-        palet_shared::UserRole::ClubAdmin
-            | palet_shared::UserRole::CommissionAdmin
-            | palet_shared::UserRole::SuperAdmin
-    )
+    role.at_least(palet_shared::UserRole::Club)
+}
+
+/// Vrai pour le super admin (accès total + gestion RBAC).
+pub fn is_super_admin(role: &palet_shared::UserRole) -> bool {
+    role.is_super_admin()
+}
+
+/// Libellé français d'un statut de compte.
+pub fn user_status_label(status: &palet_shared::UserStatus) -> &'static str {
+    match status {
+        palet_shared::UserStatus::Active => "Actif",
+        palet_shared::UserStatus::Inactive => "Inactif",
+        palet_shared::UserStatus::Suspended => "Suspendu",
+        palet_shared::UserStatus::Banned => "Banni",
+    }
 }
 
 #[cfg(test)]
@@ -160,5 +176,28 @@ mod tests {
         for r in regs {
             assert!(!registration_status_label(&r).is_empty());
         }
+    }
+
+    #[test]
+    fn chaque_role_a_un_libelle() {
+        for role in palet_shared::UserRole::ALL {
+            assert!(!role_label(&role).is_empty(), "{role:?} sans libellé");
+        }
+        assert_eq!(
+            role_label(&palet_shared::UserRole::SuperAdmin),
+            "Super admin"
+        );
+    }
+
+    #[test]
+    fn les_gards_de_role_suivent_la_hierarchie() {
+        use palet_shared::UserRole;
+        assert!(is_match_official(&UserRole::Federation));
+        assert!(is_match_official(&UserRole::SuperAdmin));
+        assert!(!is_match_official(&UserRole::Club));
+        assert!(is_club_manager(&UserRole::Club));
+        assert!(!is_club_manager(&UserRole::Joueur));
+        assert!(is_super_admin(&UserRole::SuperAdmin));
+        assert!(!is_super_admin(&UserRole::Federation));
     }
 }

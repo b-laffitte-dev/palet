@@ -51,16 +51,23 @@ pub fn use_auth_guard() -> bool {
     let route = use_route::<Route>();
     let auth = use_auth();
     let navigator = use_navigator();
+    let role_of = |auth: &AuthState| {
+        if auth.is_authenticated() {
+            auth.user.as_ref().map(|u| u.role)
+        } else {
+            None
+        }
+    };
     let allowed = matches!(
-        guard_action(&route, auth.read().is_authenticated()),
+        guard_action(&route, role_of(&auth.read())),
         GuardAction::Allow
     );
     use_effect(move || {
         // `router().current()` relit le signal interne de la route et
         // `auth.read()` l'état d'auth : l'effet se réexécute à chaque
-        // changement de route ou de connexion.
+        // changement de route, de connexion ou de rôle.
         if let GuardAction::Redirect(target) =
-            guard_action(&router().current::<Route>(), auth.read().is_authenticated())
+            guard_action(&router().current::<Route>(), role_of(&auth.read()))
         {
             navigator.push(target);
         }

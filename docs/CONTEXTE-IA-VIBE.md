@@ -100,12 +100,20 @@ Base : `http://localhost:3000` — Swagger UI : `/api-docs`.
 | Clubs | `GET /clubs`, `POST /clubs`, `GET /clubs/{id}` |
 | Matchs | `GET /matchs`, `POST /matchs`, `GET/PUT/DELETE /matchs/{id}`, `GET /matchs/competition/{id}`, `GET /matchs/status/{status}`, `POST /matchs/{id}/start`, `POST /matchs/{id}/complete`, `POST /matchs/{id}/manche` |
 | Championnats | `GET /championnats`, `POST /championnats`, `GET/PUT/DELETE /championnats/{id}`, `GET /championnats/league/{league}`, `GET /championnats/season/{season}`, `POST /championnats/{id}/start`, `POST /championnats/{id}/next-journee`, `GET/PUT /championnats/{id}/classification` |
+| Auth | `POST /auth/register|login|refresh|logout`, `GET /auth/me` (JWT HS256 + refresh opaque) |
+| Admin (RBAC) | `GET /admin/users`, `PATCH /admin/users/{id}/role`, `PATCH /admin/users/{id}/status` — **super admin uniquement** (`SuperAdminUser`) |
 
 Réponses enveloppées dans `ApiResponse<T>` (palet-shared). Le frontend consomme
 via `rust-frontend/src/services/api.rs` (`ApiResponse<PaginatedResponse<T>>`).
 
-**Non encore exposé** (repositories présents, handlers absents) : joueurs,
-équipes, fédérations, auth (JWT prévu, `jwt_secret` déjà en config).
+**RBAC** : `UserRole` (palet-shared) = hiérarchie totale `Fan < Joueur < Club <
+Federation < SuperAdmin` (dérive `Ord`, `at_least()`, `rank()`). Inscription =
+`fan` par défaut. Matrice d'accès des routes frontend dans
+`rust-frontend/src/utils/nav.rs` (`required_role` / `guard_action`), page
+`GET /admin` = `pages/admin.rs` (super admin seul). Seed dev : compte
+`superadmin@palet-vendeen.fr` (mot de passe `Palet2026!`).
+
+**Non encore exposé** (repositories présents, handlers absents) : fédérations.
 
 ---
 
