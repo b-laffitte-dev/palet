@@ -106,7 +106,7 @@ jobs:
           ls -lh target/x86_64-unknown-linux-musl/release/palet-backend
 
       - name: Save backend deliverable to the Rust cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             target/x86_64-unknown-linux-musl/release/palet-backend
@@ -206,7 +206,7 @@ jobs:
           ls -lh rust-frontend/pkg
 
       - name: Save frontend deliverable to the Rust cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: rust-frontend/pkg
           key: rust-livrable-web-${{ runner.os }}-${{ github.sha }}
@@ -241,7 +241,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Restore backend deliverable from the Rust cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             target/x86_64-unknown-linux-musl/release/palet-backend
@@ -249,7 +249,7 @@ jobs:
           key: rust-livrable-api-${{ runner.os }}-${{ github.sha }}
 
       - name: Restore frontend deliverable from the Rust cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: rust-frontend/pkg
           key: rust-livrable-web-${{ runner.os }}-${{ github.sha }}
