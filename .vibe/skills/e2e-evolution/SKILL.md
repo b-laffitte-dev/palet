@@ -1,22 +1,37 @@
 ---
 name: e2e-evolution
 description: >-
-  Garder la suite E2E Playwright (e2e/) à jour de chaque évolution du projet :
-  nouvelle route ou page, nouveau rôle / matrice RBAC, nouvel endpoint API,
-  changement de schéma DB ou de seed. À charger dès qu'une demande fait évoluer
-  l'application et que les tests E2E risquent de devenir KO.
+  Garder la suite E2E Playwright (e2e/) à jour de chaque évolution du projet.
+  S'applique à TOUTE demande d'évolution de l'application (ajout, modification,
+  refonte, correction, nouvelle fonctionnalité) : nouvelle route ou page,
+  nouveau rôle / matrice RBAC, nouvel endpoint API, changement de schéma DB ou
+  de seed, changement de comportement UI. À charger dès qu'une demande fait
+  évoluer l'application, car les tests E2E risquent de devenir KO.
 triggers:
+  # Toute demande d'évolution du projet (ce skill se charge systématiquement)
+  - évolution, évoluer, "faire évoluer", "fait évoluer", "évolution de l'app", "évolution du projet", "faire évoluer l'application"
+  - ajoute, ajouter, "ajoute une", "ajoute un", crée, créer, nouveau, nouvelle, feature, fonctionnalité, "nouvelle fonctionnalité", "nouvelle feature"
+  - implémente, implémenter, développe, développer, "met en place"
+  - modifie, modifier, change, changer, "met à jour", "mettre à jour", "mets à jour", refonte, refondre, "à changer", "à modifier"
+  - améliore, améliorer, amélioration, optimise, optimiser, enrichit, enrichir
+  - corrige, corriger, correction, fix, bugfix, bug, répare, réparer
+  # Cas précis d'évolution qui impactent la suite E2E
   - e2e, playwright, "tests e2e", "tests E2E KO", "mettre à jour les tests e2e"
-  - évolution, évolution de l'app, nouvelle fonctionnalité
   - nouvelle route, nouvelle page, nouveau rôle, RBAC, droits d'accès, garde de route
   - nouvel endpoint API, changement d'API, migration SQL, seed
+  - changement de schéma DB, changement de comportement UI, redirection, libellé, formulaire
 ---
 
 # E2E — faire évoluer les tests à chaque évolution de l'app
 
+Ce skill s'applique à **toute demande d'évolution du projet** (ajout,
+modification, refonte, correction, nouvelle fonctionnalité), pas seulement aux
+demandes qui mentionnent explicitement les tests E2E.
+
 Règle d'or : **toute évolution de l'application qui touche une route, un rôle,
-un endpoint, un schéma DB ou le seed doit s'accompagner de la mise à jour des
-tests E2E dans le même changement.** Une suite E2E en retard = KO en CI.
+un endpoint, un schéma DB, le seed ou un comportement UI doit s'accompagner de
+la mise à jour des tests E2E dans le même changement.** Une suite E2E en retard
+= KO en CI.
 
 ## 1. Prérequis pour exécuter la suite
 
@@ -79,4 +94,35 @@ E2E_BASE_URL=http://localhost:8080 E2E_API_URL=http://localhost:3000 npx playwri
 - `inspect.spec.ts` tourne avec une session **super admin** pour que toutes
   les routes restreintes rendent leur vraie page.
 - Toujours vérifier `npx playwright test` en entier avant de livrer
-  l'évolution ; investiguer toute régression avant de merger.
+  l'évolution ; investiguer toute régression avant de merger, et valider la
+  couverture de test ≥ 80 % (§5).
+
+## 5. Couverture de test — seuil de validation à 80 %
+
+Toute évolution livrée doit atteindre **au moins 80 % de couverture E2E** de
+la surface de l'application, et ne jamais la faire baisser sous ce seuil.
+
+Calcul de la couverture (surface totale = routes + endpoints + cas RBAC) :
+
+```
+couverture (%) = éléments couverts / éléments totaux × 100
+```
+
+- **Routes frontend** : chaque route du `Route` enum
+  (`rust-frontend/src/lib.rs`) doit être couverte par `pages.spec.ts`,
+  `rbac.spec.ts` ou `inspect.spec.ts`.
+- **Endpoints API** : chaque route enregistrée dans `rust-backend/src/main.rs`
+  doit avoir un test de fumée dans `api-smoke.spec.ts` (et dans
+  `rbac.spec.ts` si elle est protégée : 401 / 403 / 200).
+- **Cas RBAC** : chaque route avec `required_role`
+  (`rust-frontend/src/utils/nav.rs`) doit couvrir ses 3 cas : bon rôle,
+  rôle insuffisant, anonyme.
+
+Règles de validation avant livraison :
+
+- **Seuil : ≥ 80 %** de couverture globale. En dessous, l'évolution n'est pas
+  livrable : compléter les tests manquants d'abord.
+- Une évolution ne doit jamais faire **baisser** la couverture sous 80 %.
+- Même au-dessus de 80 %, couvrir en priorité les éléments à risque de
+  l'évolution (nouvel endpoint, nouvelle garde de route, changement de
+  comportement UI).

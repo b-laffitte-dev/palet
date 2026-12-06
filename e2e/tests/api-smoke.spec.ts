@@ -1,13 +1,56 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, APIRequestContext } from '@playwright/test';
+import { API, ACCOUNTS, ensureSession } from './session';
 
-// Fumée des endpoints consommés par les pages (base API :3000).
-const API = process.env.E2E_API_URL ?? 'http://localhost:3000';
+// Fumée API : chaque endpoint enregistré dans rust-backend/src/main.rs est
+// couvert — GET publics -> 200 + ApiResponse.success, endpoints protégés ->
+// 401 sans token puis 2xx avec une session super admin (cycles CRUD propres).
+
+type Session = Awaited<ReturnType<typeof ensureSession>>;
+const auth = (s: Session) => ({ Authorization: `Bearer ${s.access}` });
+
+async function firstId(request: APIRequestContext, path: string): Promise<string | null> {
+  const res = await request.get(`${API}${path}`);
+  if (!res.ok()) return null;
+  const json: any = await res.json();
+  const arr = json?.data?.data ?? json?.data ?? [];
+  return Array.isArray(arr) && arr.length > 0 ? arr[0].id : null;
+}
+
+async function allIds(request: APIRequestContext, path: string): Promise<string[]> {
+  const res = await request.get(`${API}${path}`);
+  if (!res.ok()) return [];
+  const json: any = await res.json();
+  const arr = json?.data?.data ?? json?.data ?? [];
+  return Array.isArray(arr) ? arr.map((x: any) => x.id) : [];
+}
+
+let ids: Record<string, string | null> = {};
+let teamIds: string[] = [];
+let superAdmin: Session;
+
+test.beforeAll(async ({ request }) => {
+  ids = {
+    club: await firstId(request, '/clubs'),
+    match: await firstId(request, '/matchs'),
+    championnat: await firstId(request, '/championnats'),
+    competition: await firstId(request, '/competitions'),
+    joueur: await firstId(request, '/joueurs'),
+    actualite: await firstId(request, '/actualites'),
+    division: await firstId(request, '/divisions'),
+  };
+  teamIds = await allIds(request, '/equipes');
+  superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+});
+
+// ---------------------------------------------------------------------------
+// 1. GET publics -> 200 + ApiResponse.success
+// ---------------------------------------------------------------------------
 
 test('GET /health', async ({ request }) => {
   const res = await request.get(`${API}/health`);
   expect(res.ok()).toBeTruthy();
   const json: any = await res.json();
-  console.log('health:', JSON.stringify(json.data));
+  expect(json.success).toBe(true);
 });
 
 const listEndpoints = [
@@ -22,34 +65,406 @@ const listEndpoints = [
   '/recherche?q=palet',
 ];
 
-test('GET /notifications sans session -> 401 (protégé par auth)', async ({ request }) => {
-  const res = await request.get(`${API}/notifications`);
-  expect(res.status()).toBe(401);
-});
-
-test('GET /admin/users sans session -> 401 (RBAC super admin)', async ({ request }) => {
-  const res = await request.get(`${API}/admin/users`);
-  expect(res.status()).toBe(401);
-});
-
 for (const ep of listEndpoints) {
   test(`GET ${ep} repond 200 avec ApiResponse`, async ({ request }) => {
     const res = await request.get(`${API}${ep}`);
     const body = await res.text();
-    console.log(`${ep} -> ${res.status()} ${body.slice(0, 120)}`);
     expect(res.status(), `${ep} -> ${res.status()} ${body.slice(0, 200)}`).toBe(200);
     const json: any = JSON.parse(body);
     expect(json.success, `${ep} : success=false`).toBe(true);
   });
 }
 
-test('les endpoints de dispo/arbitrage existent', async ({ request }) => {
-  const matchs = await (await request.get(`${API}/matchs`)).json();
-  const id = matchs?.data?.data?.[0]?.id;
-  if (!id) return;
-  for (const ep of [`/matchs/${id}`, `/matchs/${id}/dispos`, `/matchs/competition/x`]) {
+// GET avec id / filtres (id réels du seed, résolus au runtime).
+const detailEndpoints: Array<[string, () => string | null]> = [
+  ['/clubs/{id}', () => ids.club],
+  ['/matchs/{id}', () => ids.match],
+  ['/matchs/competition/{id}', () => ids.competition],
+  ['/championnats/{id}', () => ids.championnat],
+  ['/championnats/league/D1', () => 'D1'],
+  ['/championnats/season/2025-2026', () => '2025-2026'],
+  ['/joueurs/{id}', () => ids.joueur],
+  ['/equipes/{id}', () => teamIds[0] ?? null],
+  ['/equipes/{id}/effectif', () => teamIds[0] ?? null],
+  ['/competitions/{id}', () => ids.competition],
+  ['/competitions/{id}/inscriptions', () => ids.competition],
+  ['/actualites/{id}', () => ids.actualite],
+  ['/divisions/{id}', () => ids.division],
+  ['/matchs/{id}/dispos', () => ids.match],
+  ['/stats/joueur/{id}', () => ids.joueur],
+  ['/stats/club/{id}', () => ids.club],
+  ['/stats/competition/{id}', () => ids.competition],
+];
+
+for (const [tpl] of detailEndpoints) {
+  test(`GET ${tpl} repond 200`, async ({ request }) => {
+    const entry = detailEndpoints.find(([t]) => t === tpl)!;
+    const id = entry[1]();
+    const ep = tpl.replace('{id}', id ?? '00000000-0000-0000-0000-000000000000');
     const res = await request.get(`${API}${ep}`);
-    console.log(`GET ${ep} -> ${res.status()}`);
-    expect(res.status(), `GET ${ep}`).toBeLessThan(500);
-  }
+    const body = await res.text();
+    expect(res.status(), `GET ${ep} -> ${res.status()} ${body.slice(0, 200)}`).toBe(200);
+  });
+}
+
+test('GET /matchs/status/{status} repond 200', async ({ request }) => {
+  const res = await request.get(`${API}/matchs/status/prevu`);
+  expect(res.status()).toBe(200);
+  const json: any = await res.json();
+  expect(Array.isArray(json.data) || json.success === true).toBe(true);
+});
+
+// ---------------------------------------------------------------------------
+// 2. Auth : register / login / refresh / me / logout
+// ---------------------------------------------------------------------------
+
+test.describe('endpoints /auth', () => {
+  const email = `e2e-smoke-${Date.now()}@example.com`;
+  const password = 'Password123!';
+  let refreshToken = '';
+
+  test('POST /auth/register -> compte créé (rôle fan)', async ({ request }) => {
+    const res = await request.post(`${API}/auth/register`, {
+      data: {
+        email,
+        password,
+        first_name: 'Smoke',
+        last_name: 'E2E',
+        license_number: `LIC-SMK-${Date.now()}`,
+      },
+    });
+    expect(res.status(), await res.text()).toBeLessThan(300);
+    const json: any = await res.json();
+    expect(json.success).toBe(true);
+  });
+
+  test('POST /auth/login -> 200 + tokens', async ({ request }) => {
+    const res = await request.post(`${API}/auth/login`, { data: { email, password } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    const json: any = await res.json();
+    expect(json.data.token.access_token).toBeTruthy();
+    refreshToken = json.data.token.refresh_token;
+  });
+
+  test('POST /auth/refresh -> 200 + nouveaux tokens', async ({ request }) => {
+    const res = await request.post(`${API}/auth/refresh`, {
+      data: { refresh_token: refreshToken },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    const json: any = await res.json();
+    expect(json.data.token.access_token).toBeTruthy();
+  });
+
+  test('GET /auth/me avec token -> 200, sans token -> 401', async ({ request }) => {
+    const login = await request.post(`${API}/auth/login`, { data: { email, password } });
+    const { access_token } = (await login.json()).data.token;
+    const ok = await request.get(`${API}/auth/me`, {
+      headers: { Authorization: `Bearer ${access_token}` },
+    });
+    expect(ok.status()).toBe(200);
+    expect((await ok.json()).data.email).toBe(email);
+    const ko = await request.get(`${API}/auth/me`);
+    expect(ko.status()).toBe(401);
+  });
+
+  test('POST /auth/logout avec token -> 200, sans token -> 401', async ({ request }) => {
+    const login = await request.post(`${API}/auth/login`, { data: { email, password } });
+    const token = (await login.json()).data.token;
+    const ok = await request.post(`${API}/auth/logout`, {
+      headers: { Authorization: `Bearer ${token.access_token}` },
+      data: { refresh_token: token.refresh_token },
+    });
+    expect(ok.ok(), await ok.text()).toBeTruthy();
+    const ko = await request.post(`${API}/auth/logout`, {
+      data: { refresh_token: 'invalide' },
+    });
+    expect(ko.status()).toBe(401);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Endpoints protégés sans token -> 401 (payload valide pour passer le
+//    extracteur Json et atteindre le contrôle d'auth)
+// ---------------------------------------------------------------------------
+
+const NOW = '2026-12-10T18:00:00Z';
+const UUID0 = '00000000-0000-0000-0000-000000000000';
+
+function bodies(): Record<string, any> {
+  const club = ids.club ?? UUID0;
+  const comp = ids.competition ?? UUID0;
+  const t1 = teamIds[0] ?? UUID0;
+  const t2 = teamIds[1] ?? teamIds[0] ?? UUID0;
+  return {
+    club: {
+      name: 'E2E Club', code: `E2E${Date.now()}`, city: 'Niort',
+      league: 'D1', division: 'D1', federation_id: UUID0,
+    },
+    match: {
+      competition_id: comp, competition_type: 'tournament',
+      team1_id: t1, team2_id: t2, date: NOW,
+    },
+    dispo: { player_id: ids.joueur ?? UUID0, status: 'disponible' },
+    matchUpdate: { team1_score: 13, team2_score: 7 },
+    manche: { team1_score: 13, team2_score: 5, current_manche: 1 },
+    championnat: {
+      name: `E2E Champ ${Date.now()}`, season: '2026-2027', league: 'D1',
+      divisions: ['D1'], total_journees: 9,
+      classification_rules: { primary: 'points', secondary: 'diff', tertiary: 'points_for' },
+      organizer_id: UUID0,
+    },
+    joueur: {
+      first_name: 'E2E', last_name: 'Smoke', email: `e2e-j-${Date.now()}@example.com`,
+      birth_date: '2000-01-01T00:00:00Z', nationality: 'FR', dominant_hand: 'right',
+      category: 'senior', club_id: club, license_date: null,
+    },
+    equipe: { name: `E2E Team ${Date.now()}`, club_id: club },
+    teamMember: { player_id: ids.joueur ?? UUID0 },
+    competition: {
+      name: `E2E Comp ${Date.now()}`, competition_type: 'tournament', category: 'doublette',
+      material: 'fonte', season: '2026-2027', format: 'knockout', is_public: true,
+      organizer_id: UUID0,
+      registration_start: null, registration_end: null, start_date: null, end_date: null,
+    },
+    inscrire: { team_id: t1 },
+    actualite: { title: `E2E Actu ${Date.now()}`, content: 'contenu de test', published: true },
+    division: { name: `E2E${Date.now() % 100000}`, league: 'TEST', season: '2026-2027' },
+    role: { role: 'fan' },
+    status: { status: 'active' },
+  };
+}
+
+// [méthode, template d'URL, clé de body ou null]
+const protectedEndpoints: Array<[string, string, string | null]> = [
+  ['GET', '/notifications', null],
+  ['GET', '/notifications/count', null],
+  ['POST', `/notifications/${UUID0}/lu`, null],
+  ['POST', '/notifications/tout-lu', null],
+  ['GET', '/admin/users', null],
+  ['PATCH', `/admin/users/${UUID0}/role`, 'role'],
+  ['PATCH', `/admin/users/${UUID0}/status`, 'status'],
+  ['POST', '/clubs', 'club'],
+  ['POST', '/matchs', 'match'],
+  // NB : /clubs n'expose que GET, POST, GET /{id} (pas de PUT/DELETE).
+  ['PUT', `/matchs/${UUID0}`, 'matchUpdate'],
+  ['DELETE', `/matchs/${UUID0}`, null],
+  ['POST', `/matchs/${UUID0}/start`, null],
+  ['POST', `/matchs/${UUID0}/complete?winner=team1`, null],
+  ['POST', `/matchs/${UUID0}/manche`, 'manche'],
+  ['POST', `/matchs/${UUID0}/dispo`, 'dispo'],
+  ['POST', `/matchs/${UUID0}/verify`, null],
+  ['POST', `/matchs/${UUID0}/unverify`, null],
+  ['POST', '/championnats', 'championnat'],
+  ['PUT', `/championnats/${UUID0}`, 'championnat'],
+  ['DELETE', `/championnats/${UUID0}`, null],
+  ['POST', `/championnats/${UUID0}/start`, null],
+  ['POST', `/championnats/${UUID0}/next-journee`, null],
+  ['PUT', `/championnats/${UUID0}/classification`, 'championnat'],
+  ['POST', '/joueurs', 'joueur'],
+  ['PUT', `/joueurs/${UUID0}`, 'joueur'],
+  ['DELETE', `/joueurs/${UUID0}`, null],
+  ['POST', '/equipes', 'equipe'],
+  ['PUT', `/equipes/${UUID0}`, 'equipe'],
+  ['DELETE', `/equipes/${UUID0}`, null],
+  ['POST', `/equipes/${UUID0}/joueurs`, 'teamMember'],
+  ['DELETE', `/equipes/${UUID0}/joueurs/${UUID0}`, null],
+  ['POST', '/competitions', 'competition'],
+  ['PUT', `/competitions/${UUID0}`, 'competition'],
+  ['DELETE', `/competitions/${UUID0}`, null],
+  ['POST', `/competitions/${UUID0}/inscrire`, 'inscrire'],
+  ['POST', `/competitions/${UUID0}/inscriptions/${UUID0}/confirmer`, null],
+  ['POST', `/competitions/${UUID0}/generer`, null],
+  ['POST', '/actualites', 'actualite'],
+  ['PUT', `/actualites/${UUID0}`, 'actualite'],
+  ['DELETE', `/actualites/${UUID0}`, null],
+  ['POST', '/divisions', 'division'],
+  ['DELETE', `/divisions/${UUID0}`, null],
+];
+
+for (const [method, tpl, bodyKey] of protectedEndpoints) {
+  test(`${method} ${tpl} sans token -> 401`, async ({ request }) => {
+    const b = bodies();
+    const url = tpl.replaceAll('{CID}', ids.competition ?? UUID0);
+    const res = await request.fetch(`${API}${url}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      data: bodyKey ? b[bodyKey] : undefined,
+    });
+    expect(res.status(), `${method} ${url} -> ${res.status()} ${await res.text()}`).toBe(401);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 4. CRUD authentifié (session super admin) — cycles create -> ... -> delete
+// ---------------------------------------------------------------------------
+
+test.describe('CRUD authentifié (super admin)', () => {
+  test('divisions : create -> get -> delete', async ({ request }) => {
+    const create = await request.post(`${API}/divisions`, {
+      headers: { ...auth(superAdmin), 'Content-Type': 'application/json' },
+      data: bodies().division,
+    });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    const get = await request.get(`${API}/divisions/${id}`);
+    expect(get.status()).toBe(200);
+    const del = await request.delete(`${API}/divisions/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('actualites : create -> get -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/actualites`, { headers: h, data: bodies().actualite });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/actualites/${id}`)).status()).toBe(200);
+    const upd = await request.put(`${API}/actualites/${id}`, {
+      headers: h, data: { title: `E2E Actu MAJ ${Date.now()}` },
+    });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/actualites/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('compétitions : create -> inscrire -> inscriptions -> confirmer -> generer -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/competitions`, { headers: h, data: bodies().competition });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+
+    // inscrire + confirmer 2 équipes (generer exige >= 2 équipes confirmées) :
+    // le seed ne contient qu'une équipe, on en crée une deuxième.
+    const team1 = bodies().inscrire.team_id;
+    const mkTeam = await request.post(`${API}/equipes`, { headers: h, data: { ...bodies().equipe, name: `E2E Team2 ${Date.now()}` } });
+    expect(mkTeam.status(), await mkTeam.text()).toBeLessThan(300);
+    const team2 = (await mkTeam.json()).data.id;
+    for (const teamId of [team1, team2]) {
+      const inscrire = await request.post(`${API}/competitions/${id}/inscrire`, {
+        headers: h, data: { team_id: teamId },
+      });
+      expect(inscrire.status(), await inscrire.text()).toBeLessThan(300);
+      const confirmer = await request.post(
+        `${API}/competitions/${id}/inscriptions/${teamId}/confirmer`, { headers: auth(superAdmin) },
+      );
+      expect(confirmer.status(), await confirmer.text()).toBeLessThan(300);
+    }
+
+    const insc = await request.get(`${API}/competitions/${id}/inscriptions`, { headers: auth(superAdmin) });
+    expect(insc.status(), await insc.text()).toBeLessThan(300);
+
+    const generer = await request.post(`${API}/competitions/${id}/generer`, { headers: auth(superAdmin) });
+    expect(generer.status(), await generer.text()).toBeLessThan(300);
+
+    const upd = await request.put(`${API}/competitions/${id}`, {
+      headers: h,
+      data: {
+        description: 'modifiée par e2e',
+        registration_start: null, registration_end: null, start_date: null, end_date: null,
+      },
+    });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    expect((await request.get(`${API}/competitions/${id}`)).status()).toBe(200);
+
+    const del = await request.delete(`${API}/competitions/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+    await request.delete(`${API}/equipes/${team2}`, { headers: auth(superAdmin) });
+  });
+
+  test('matchs : cycle complet create -> start -> manche -> complete -> verify -> unverify -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/matchs`, { headers: h, data: bodies().match });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+
+    expect((await request.get(`${API}/matchs/${id}`)).status()).toBe(200);
+    expect((await request.post(`${API}/matchs/${id}/start`, { headers: auth(superAdmin) })).status()).toBeLessThan(300);
+    const manche = await request.post(`${API}/matchs/${id}/manche`, { headers: h, data: bodies().manche });
+    expect(manche.status(), await manche.text()).toBeLessThan(300);
+    const complete = await request.post(`${API}/matchs/${id}/complete?winner=team1`, { headers: auth(superAdmin) });
+    expect(complete.status(), await complete.text()).toBeLessThan(300);
+    expect((await request.post(`${API}/matchs/${id}/verify`, { headers: auth(superAdmin) })).status()).toBeLessThan(300);
+    expect((await request.post(`${API}/matchs/${id}/unverify`, { headers: auth(superAdmin) })).status()).toBeLessThan(300);
+    const upd = await request.put(`${API}/matchs/${id}`, { headers: h, data: bodies().matchUpdate });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/matchs/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('matchs/{id}/dispo avec token -> 2xx ou 403 (règle métier : soi-même ou joueur de son club)', async ({ request }) => {
+    const res = await request.post(`${API}/matchs/${ids.match ?? UUID0}/dispo`, {
+      headers: { ...auth(superAdmin), 'Content-Type': 'application/json' },
+      data: bodies().dispo,
+    });
+    // 401 serait un échec d'auth ; 403 = la règle métier a été appliquée.
+    expect(res.status(), await res.text()).not.toBe(401);
+    expect(res.status()).toBeLessThan(500);
+  });
+
+  test('championnats : create -> classification -> start -> next-journee -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/championnats`, { headers: h, data: bodies().championnat });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+
+    expect((await request.get(`${API}/championnats/${id}/classification`)).status()).toBe(200);
+    expect((await request.post(`${API}/championnats/${id}/start`, { headers: auth(superAdmin) })).status()).toBeLessThan(300);
+    expect((await request.post(`${API}/championnats/${id}/next-journee`, { headers: auth(superAdmin) })).status()).toBeLessThan(300);
+    const upd = await request.put(`${API}/championnats/${id}`, { headers: h, data: { description: 'e2e' } });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/championnats/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('joueurs : create -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/joueurs`, { headers: h, data: bodies().joueur });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    const upd = await request.put(`${API}/joueurs/${id}`, {
+      headers: h, data: { ...bodies().joueur, first_name: 'E2E Modifié' },
+    });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    expect((await request.get(`${API}/joueurs/${id}`)).status()).toBe(200);
+    const del = await request.delete(`${API}/joueurs/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('equipes : create -> effectif -> add member -> remove member -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/equipes`, { headers: h, data: bodies().equipe });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+
+    expect((await request.get(`${API}/equipes/${id}/effectif`)).status()).toBe(200);
+    const add = await request.post(`${API}/equipes/${id}/joueurs`, { headers: h, data: bodies().teamMember });
+    expect(add.status(), await add.text()).toBeLessThan(300);
+    const playerId = bodies().teamMember.player_id;
+    const rm = await request.delete(`${API}/equipes/${id}/joueurs/${playerId}`, { headers: auth(superAdmin) });
+    expect(rm.status(), await rm.text()).toBeLessThan(300);
+    const upd = await request.put(`${API}/equipes/${id}`, { headers: h, data: { name: 'E2E Team MAJ' } });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/equipes/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('clubs : create -> get (pas de PUT/DELETE exposés sur /clubs)', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/clubs`, { headers: h, data: bodies().club });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/clubs/${id}`)).status()).toBe(200);
+  });
+
+  test('notifications avec token : list -> count -> tout-lu -> lu', async ({ request }) => {
+    const list = await request.get(`${API}/notifications`, { headers: auth(superAdmin) });
+    expect(list.status(), await list.text()).toBe(200);
+    const count = await request.get(`${API}/notifications/count`, { headers: auth(superAdmin) });
+    expect(count.status(), await count.text()).toBe(200);
+    const toutLu = await request.post(`${API}/notifications/tout-lu`, { headers: auth(superAdmin) });
+    expect(toutLu.status(), await toutLu.text()).toBe(200);
+    const lu = await request.post(`${API}/notifications/${UUID0}/lu`, { headers: auth(superAdmin) });
+    // 200 si la notification existe, 404 sinon : l'endpoint répond (pas 401/500)
+    expect(lu.status(), await lu.text()).toBeLessThan(500);
+    expect(lu.status()).not.toBe(401);
+  });
 });
