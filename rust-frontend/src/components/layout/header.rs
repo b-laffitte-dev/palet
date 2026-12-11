@@ -37,7 +37,7 @@ pub fn Header() -> Element {
                                 Link { to: "/tournois", class: link_class("/tournois"), "Tournois" }
                                 Link { to: "/championnats", class: link_class("/championnats"), "Championnats" }
                             }
-                            Link { to: "/actualites", class: link_class("/actualites"), "Actualités" }
+                            Link { to: "/actualites", class: link_class("/actualites"), "Blog" }
                             Link { to: "/federation", class: link_class("/federation"), "Fédération" }
                             {
                                 let auth = use_auth();

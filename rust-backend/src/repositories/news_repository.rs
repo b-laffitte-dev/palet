@@ -53,6 +53,7 @@ impl PostgresNewsRepository {
             image: row.get("image"),
             category: row.get("category"),
             author_id: row.get("author_id"),
+            author_name: row.get("author_name"),
             published: row.get("published"),
             published_at: row.get("published_at"),
             created_at: row.get("created_at"),
@@ -75,7 +76,7 @@ impl NewsRepository for PostgresNewsRepository {
             r#"
             INSERT INTO news (id, title, slug, excerpt, content, image, category, author_id, published, published_at, created_at, updated_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
-            RETURNING *
+            RETURNING id
             "#,
         )
         .bind(Uuid::new_v4())
@@ -99,22 +100,36 @@ impl NewsRepository for PostgresNewsRepository {
             }
             other => DatabaseError::from(other),
         })?;
-        Ok(Self::row_to_article(row))
+        // Relecture avec jointure auteur (un RETURNING ne permet pas de JOIN).
+        let article_id: Uuid = row.get("id");
+        let article = self
+            .get_article(article_id)
+            .await?
+            .ok_or_else(|| DatabaseError::NotFound("Article créé introuvable".to_string()))?;
+        Ok(article)
     }
 
     async fn get_article(&self, id: Uuid) -> Result<Option<NewsArticle>, DatabaseError> {
-        let row = sqlx::query("SELECT * FROM news WHERE id = $1")
-            .bind(id)
-            .fetch_optional(&*self.pool)
-            .await?;
+        let row = sqlx::query(
+            "SELECT news.*, u.first_name || ' ' || u.last_name AS author_name \
+             FROM news LEFT JOIN public.users u ON u.id = news.author_id \
+             WHERE news.id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&*self.pool)
+        .await?;
         Ok(row.map(Self::row_to_article))
     }
 
     async fn get_article_by_slug(&self, slug: &str) -> Result<Option<NewsArticle>, DatabaseError> {
-        let row = sqlx::query("SELECT * FROM news WHERE slug = $1")
-            .bind(slug)
-            .fetch_optional(&*self.pool)
-            .await?;
+        let row = sqlx::query(
+            "SELECT news.*, u.first_name || ' ' || u.last_name AS author_name \
+             FROM news LEFT JOIN public.users u ON u.id = news.author_id \
+             WHERE news.slug = $1",
+        )
+        .bind(slug)
+        .fetch_optional(&*self.pool)
+        .await?;
         Ok(row.map(Self::row_to_article))
     }
 
@@ -123,28 +138,35 @@ impl NewsRepository for PostgresNewsRepository {
         category: Option<String>,
         query: Option<String>,
     ) -> Result<Vec<NewsArticle>, DatabaseError> {
-        let mut qb: sqlx::QueryBuilder<sqlx::Postgres> =
-            sqlx::QueryBuilder::new("SELECT * FROM news WHERE published = true");
+        let mut qb: sqlx::QueryBuilder<sqlx::Postgres> = sqlx::QueryBuilder::new(
+            "SELECT news.*, u.first_name || ' ' || u.last_name AS author_name \
+             FROM news LEFT JOIN public.users u ON u.id = news.author_id \
+             WHERE news.published = true",
+        );
         if let Some(c) = &category {
-            qb.push(" AND category = ").push_bind(c.clone());
+            qb.push(" AND news.category = ").push_bind(c.clone());
         }
         if let Some(search) = &query {
             let pattern = format!("%{search}%");
-            qb.push(" AND (title ILIKE ")
+            qb.push(" AND (news.title ILIKE ")
                 .push_bind(pattern.clone())
-                .push(" OR content ILIKE ")
+                .push(" OR news.content ILIKE ")
                 .push_bind(pattern)
                 .push(")");
         }
-        qb.push(" ORDER BY published_at DESC NULLS LAST, created_at DESC");
+        qb.push(" ORDER BY news.published_at DESC NULLS LAST, news.created_at DESC");
         let rows = qb.build().fetch_all(&*self.pool).await?;
         Ok(rows.into_iter().map(Self::row_to_article).collect())
     }
 
     async fn get_all_articles(&self) -> Result<Vec<NewsArticle>, DatabaseError> {
-        let rows = sqlx::query("SELECT * FROM news ORDER BY created_at DESC")
-            .fetch_all(&*self.pool)
-            .await?;
+        let rows = sqlx::query(
+            "SELECT news.*, u.first_name || ' ' || u.last_name AS author_name \
+             FROM news LEFT JOIN public.users u ON u.id = news.author_id \
+             ORDER BY news.created_at DESC",
+        )
+        .fetch_all(&*self.pool)
+        .await?;
         Ok(rows.into_iter().map(Self::row_to_article).collect())
     }
 
@@ -168,7 +190,7 @@ impl NewsRepository for PostgresNewsRepository {
                 published_at = CASE WHEN $7 = true AND published_at IS NULL THEN $8 ELSE published_at END,
                 updated_at = $8
             WHERE id = $9
-            RETURNING *
+            RETURNING id
             "#,
         )
         .bind(&request.title)
@@ -182,7 +204,14 @@ impl NewsRepository for PostgresNewsRepository {
         .bind(id)
         .fetch_optional(&*self.pool)
         .await?;
-        Ok(row.map(Self::row_to_article))
+        // Relecture avec jointure auteur (un RETURNING ne permet pas de JOIN).
+        let Some(r) = row else { return Ok(None) };
+        let article_id: Uuid = r.get("id");
+        let article = self
+            .get_article(article_id)
+            .await?
+            .ok_or_else(|| DatabaseError::NotFound("Article mis à jour introuvable".to_string()))?;
+        Ok(Some(article))
     }
 
     async fn delete_article(&self, id: Uuid) -> Result<bool, DatabaseError> {

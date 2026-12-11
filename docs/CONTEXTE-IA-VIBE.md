@@ -69,7 +69,7 @@ palet/
 │       └── models/
 ├── rust-frontend/              # Dioxus web → WASM
 │   ├── Dioxus.toml  index.html  nginx.conf  Dockerfile
-│   ├── public/styles/          # design-system.css, responsive.css, global.css, components.css, compat.css, homepage.css
+│   ├── public/styles/          # design-system.css, responsive.css, global.css, components.css, compat.css, homepage.css, blog.css
 │   └── src/
 │       ├── lib.rs              # Route enum + App (Router) + start() WASM
 │       ├── main.rs             # shim binaire
@@ -125,7 +125,7 @@ Federation < SuperAdmin` (dérive `Ord`, `at_least()`, `rank()`). Inscription =
 /tournois             Tournois            /tournois/:id       TournamentDetail
 /clubs                Clubs               /clubs/:id          ClubDetail
 /joueurs              Joueurs             /joueurs/:id        PlayerDetail
-/actualites           Actualites
+/actualites           Actualites (menu « Blog » : article à la une + grille, détail en article)
 /federation           Federation
 /connexion            Connexion           /inscription        Inscription
 /404                  NotFound
@@ -148,7 +148,8 @@ Les styles vivent dans `rust-frontend/public/styles/` (chargés par
 - `design-system.css` — variables CSS (couleurs, typo Inter, espacements,
   rayons, ombres) + import des autres feuilles
 - `responsive.css` — media queries mobile-first
-- `global.css`, `components.css`, `compat.css`, `homepage.css`
+- `global.css`, `components.css`, `compat.css`, `homepage.css`, `blog.css`
+  (blog.css = partie actualités : `.blog-*`, composants dans `components/blog/`)
 
 **Thème réellement appliqué** : sombre (`--bg-primary: #000000`,
 `--text-primary: #ffffff`) avec couleurs de marque **vert `#00a651` et orange

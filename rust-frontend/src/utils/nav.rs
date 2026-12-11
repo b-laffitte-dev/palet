@@ -85,11 +85,10 @@ const NAV_LINKS_ALL: &[(&str, &str)] = &[
     ("Clubs", "/clubs"),
     ("Joueurs", "/joueurs"),
     ("Fédération", "/federation"),
-    ("Actualités", "/actualites"),
+    ("Blog", "/actualites"),
 ];
 
-const NAV_LINKS_PUBLIC: &[(&str, &str)] =
-    &[("Fédération", "/federation"), ("Actualités", "/actualites")];
+const NAV_LINKS_PUBLIC: &[(&str, &str)] = &[("Fédération", "/federation"), ("Blog", "/actualites")];
 
 pub(crate) fn nav_links(connected: bool) -> &'static [(&'static str, &'static str)] {
     if connected {
@@ -305,11 +304,11 @@ mod tests {
     }
 
     #[test]
-    fn menu_anonyme_ne_contient_que_federation_et_actualites() {
+    fn menu_anonyme_ne_contient_que_federation_et_blog() {
         let liens = nav_links(false);
         assert_eq!(
             liens,
-            &[("Fédération", "/federation"), ("Actualités", "/actualites")]
+            &[("Fédération", "/federation"), ("Blog", "/actualites")]
         );
     }
 
@@ -321,6 +320,6 @@ mod tests {
         assert!(liens.contains(&("Clubs", "/clubs")));
         assert!(liens.contains(&("Joueurs", "/joueurs")));
         assert!(liens.contains(&("Fédération", "/federation")));
-        assert!(liens.contains(&("Actualités", "/actualites")));
+        assert!(liens.contains(&("Blog", "/actualites")));
     }
 }

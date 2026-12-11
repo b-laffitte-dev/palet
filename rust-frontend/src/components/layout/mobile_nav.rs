@@ -23,7 +23,7 @@ pub fn MobileNav() -> Element {
                         svg { class: "w-6 h-6 mb-1", xmlns: "http://www.w3.org/2000/svg", fill: "none", view_box: "0 0 24 24", stroke: "currentColor",
                             path { stroke_linecap: "round", stroke_linejoin: "round", stroke_width: "2", d: "M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 11-4 0 2 2 0 014 0zM9 10h6" }
                         }
-                        span { class: "text-xs", "Actualités" }
+                        span { class: "text-xs", "Blog" }
                     }
                 }
                 if connected {

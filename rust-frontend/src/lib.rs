@@ -2,6 +2,11 @@
 //!
 //! Library crate for the frontend application
 
+// Le derive `Routable` de dioxus-router génère un `unreachable!()` interne
+// (encapsulé dans un bloc `const _`, hors de portée d'un allow local) :
+// allow au niveau crate, justifié — le code généré n'est pas modifiable.
+#![allow(unreachable_code)]
+
 pub mod components;
 pub mod hooks;
 pub mod pages;

@@ -235,6 +235,27 @@ test('page /cette-route-nexiste-pas sans erreur', async ({ page }) => {
   await expectPageSansErreur(page, '/cette-route-nexiste-pas');
 });
 
+// Le blog (/actualites) : article à la une + grille de cartes + filtres.
+test('blog : la liste affiche un article à la une et une grille de cartes', async ({ page }) => {
+  const issues = await visit(page, '/actualites', session);
+  expect(issues.pageErrors).toEqual([]);
+  expect(issues.failedRequests.filter((u) => u.includes(':3000'))).toEqual([]);
+  await expect(page.locator('.blog-featured')).toHaveCount(1, { timeout: 15_000 });
+  expect(await page.locator('.blog-grid .blog-card').count()).toBeGreaterThan(0);
+  await expect(page.locator('.blog-chips .blog-chip').first()).toBeVisible();
+});
+
+// Page article (/actualites/{id}) : titre, meta auteur/date et contenu typographié.
+test('blog : la page détail rend un article avec sa meta et son contenu', async ({ page }) => {
+  if (!ids.actualite) return;
+  const issues = await visit(page, `/actualites/${ids.actualite}`, session);
+  expect(issues.pageErrors).toEqual([]);
+  await expect(page.locator('article.blog-article')).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator('.blog-article-title')).toBeVisible();
+  await expect(page.locator('.blog-article-meta')).toContainText(/\d{2}\/\d{2}\/\d{4}/);
+  await expect(page.locator('.blog-content')).toBeVisible();
+});
+
 test('route inconnue affiche la page 404 (catch-all, pas de page blanche)', async ({ page }) => {
   const issues = await visit(page, '/cette-route-nexiste-pas', session);
   const text = await page.locator('#main').innerText();
@@ -269,7 +290,7 @@ test('menu actif dynamique dans le SiteHeader', async ({ page }) => {
     ['/tournois', 'Tournois'],
     ['/clubs', 'Clubs'],
     ['/joueurs', 'Joueurs'],
-    ['/actualites', 'Actualités'],
+    ['/actualites', 'Blog'],
     ['/federation', 'Fédération'],
   ];
   for (const [route, label] of cases) {

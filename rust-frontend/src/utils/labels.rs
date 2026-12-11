@@ -124,6 +124,25 @@ pub fn is_super_admin(role: &palet_shared::UserRole) -> bool {
     role.is_super_admin()
 }
 
+/// Libellé français d'une catégorie d'article (`news.category` est une chaîne
+/// libre : les valeurs connues ont un libellé, les autres sont capitalisées).
+pub fn news_category_label(category: &str) -> String {
+    match category {
+        "championnat" => "Championnat".to_string(),
+        "tournoi" => "Tournoi".to_string(),
+        "coupe" => "Coupe".to_string(),
+        "reglement" => "Règlement".to_string(),
+        "general" => "Général".to_string(),
+        other => {
+            let mut chars = other.chars();
+            match chars.next() {
+                Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        }
+    }
+}
+
 /// Libellé français d'un statut de compte.
 pub fn user_status_label(status: &palet_shared::UserStatus) -> &'static str {
     match status {
@@ -187,6 +206,17 @@ mod tests {
             role_label(&palet_shared::UserRole::SuperAdmin),
             "Super admin"
         );
+    }
+
+    #[test]
+    fn les_categories_d_articles_ont_un_libelle() {
+        assert_eq!(news_category_label("championnat"), "Championnat");
+        assert_eq!(news_category_label("tournoi"), "Tournoi");
+        assert_eq!(news_category_label("coupe"), "Coupe");
+        assert_eq!(news_category_label("reglement"), "Règlement");
+        assert_eq!(news_category_label("general"), "Général");
+        assert_eq!(news_category_label("vie-du-club"), "Vie-du-club");
+        assert_eq!(news_category_label(""), "");
     }
 
     #[test]

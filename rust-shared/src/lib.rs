@@ -1344,6 +1344,9 @@ pub struct NewsArticle {
     pub image: Option<String>,
     pub category: String,
     pub author_id: Option<Uuid>,
+    /// Nom affiché de l'auteur (jointure users), rempli par le backend.
+    #[serde(default)]
+    pub author_name: Option<String>,
     pub published: bool,
     #[serde(with = "crate::serde_option_rfc3339")]
     pub published_at: Option<OffsetDateTime>,

@@ -747,6 +747,7 @@ impl NewsRepository for MockNewsRepository {
             image: request.image,
             category: request.category,
             author_id: Some(author_id),
+            author_name: Some("Auteur Test".to_string()),
             published: request.published,
             published_at: if request.published { Some(now) } else { None },
             created_at: now,
