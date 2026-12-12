@@ -1,4 +1,4 @@
-//! Club endpoint handlers for Palet Venden
+//! Club endpoint handlers for Palet Vendéen
 //!
 //! Handles all club-related operations
 
@@ -7,20 +7,22 @@ use palet_shared::{ApiResponse, Club, CreateClubRequest, PaginatedResponse, Pagi
 use uuid::Uuid;
 
 use crate::db::DatabaseError;
-use crate::middleware::auth::AdminUser;
+use crate::middleware::auth::{check_club_scope, AdminUser, AuthUser};
+use crate::services::auth_service::AuthError;
 use crate::AppState;
 
-/// Get all clubs
+/// Get all clubs — tout compte connecté voit la liste complète des clubs
 #[utoipa::path(
     get,
     path = "/clubs",
     tag = "Clubs",
     responses(
         (status = 200, description = "List of all clubs", body = PaginatedResponse<Club>),
+        (status = 401, description = "Non authentifié"),
         (status = 500, description = "Internal server error")
     )
 )]
-pub async fn get_clubs(state: web::Data<AppState>) -> impl Responder {
+pub async fn get_clubs(_user: AuthUser, state: web::Data<AppState>) -> impl Responder {
     match state.db.clubs.get_clubs().await {
         Ok(clubs) => {
             let pagination = Pagination {
@@ -52,7 +54,8 @@ pub async fn get_clubs(state: web::Data<AppState>) -> impl Responder {
     }
 }
 
-/// Get club by ID
+/// Get club by ID — hors rôle fédération+, seul le détail de son propre club
+/// est accessible (`club_id` du compte), sinon 403.
 #[utoipa::path(
     get,
     path = "/clubs/{id}",
@@ -62,34 +65,41 @@ pub async fn get_clubs(state: web::Data<AppState>) -> impl Responder {
     ),
     responses(
         (status = 200, description = "Club details", body = Club),
+        (status = 401, description = "Non authentifié"),
+        (status = 403, description = "Hors périmètre club (détail réservé à son club ou à la fédération)"),
         (status = 404, description = "Club not found"),
         (status = 500, description = "Internal server error")
     )
 )]
-pub async fn get_club(state: web::Data<AppState>, id: web::Path<Uuid>) -> impl Responder {
+pub async fn get_club(
+    user: AuthUser,
+    state: web::Data<AppState>,
+    id: web::Path<Uuid>,
+) -> Result<HttpResponse, AuthError> {
+    check_club_scope(&user.0, *id)?;
     match state.db.clubs.get_club(*id).await {
-        Ok(Some(club)) => HttpResponse::Ok().json(ApiResponse {
+        Ok(Some(club)) => Ok(HttpResponse::Ok().json(ApiResponse {
             data: club,
             message: Some("Club retrieved successfully".to_string()),
             success: true,
-        }),
-        Ok(None) => HttpResponse::NotFound().json(ApiResponse::<()> {
+        })),
+        Ok(None) => Ok(HttpResponse::NotFound().json(ApiResponse::<()> {
             data: (),
             message: Some("Club not found".to_string()),
             success: false,
-        }),
+        })),
         Err(e) => {
             log::error!("Failed to get club: {:?}", e);
-            HttpResponse::InternalServerError().json(ApiResponse::<()> {
+            Ok(HttpResponse::InternalServerError().json(ApiResponse::<()> {
                 data: (),
                 message: Some("Failed to get club".to_string()),
                 success: false,
-            })
+            }))
         }
     }
 }
 
-/// Create a new club
+/// Create a new club — réservé à l'administration (fédération+)
 #[utoipa::path(
     post,
     path = "/clubs",
@@ -98,6 +108,8 @@ pub async fn get_club(state: web::Data<AppState>, id: web::Path<Uuid>) -> impl R
     responses(
         (status = 201, description = "Club created", body = Club),
         (status = 400, description = "Bad request"),
+        (status = 401, description = "Non authentifié"),
+        (status = 403, description = "Rôle administrateur (commission) requis"),
         (status = 500, description = "Internal server error")
     )
 )]

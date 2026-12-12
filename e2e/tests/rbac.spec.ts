@@ -164,8 +164,10 @@ test.describe('matrice garde de route (toutes les routes protégées)', () => {
   let detailIds: Record<string, string> = {};
 
   test.beforeAll(async ({ request }) => {
-    const first = async (p: string): Promise<string> => {
-      const r = await request.get(`${API}${p}`);
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}` };
+    const first = async (p: string, headers?: Record<string, string>): Promise<string> => {
+      const r = await request.get(`${API}${p}`, { headers });
       if (!r.ok()) return '';
       const j: any = await r.json();
       const arr = j?.data?.data ?? j?.data ?? [];
@@ -174,17 +176,20 @@ test.describe('matrice garde de route (toutes les routes protégées)', () => {
     detailIds = {
       championnat: await first('/championnats'),
       competition: await first('/competitions'),
-      club: await first('/clubs'),
+      // GET /clubs exige un compte connecté
+      club: await first('/clubs', h),
       joueur: await first('/joueurs'),
       match: await first('/matchs'),
+      // GET /divisions exige un compte connecté
+      division: await first('/divisions', h),
     };
   });
 
   // Routes de détail fan+ : l'id du seed n'est connu qu'au runtime.
+  // NB : /clubs/{id} n'est PAS fan+ — périmètre club (voir describe dédié).
   const detailTemplates: Array<[string, keyof typeof detailIds]> = [
     ['/championnats/', 'championnat'],
     ['/tournois/', 'competition'],
-    ['/clubs/', 'club'],
     ['/joueurs/', 'joueur'],
   ];
 
@@ -274,5 +279,125 @@ test.describe('matrice garde de route (toutes les routes protégées)', () => {
   test('garde /admin : anonyme -> /federation (le cas fan -> / et super admin -> accès sont déjà couverts ci-dessus)', async ({ page }) => {
     await page.goto('/admin', { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await page.waitForURL(/\/federation$/, { timeout: 20_000 });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Espace club : tout compte connecté voit la liste des clubs, mais hors
+// rôle fédération+ seul le détail de SON propre club est accessible.
+// (Les comptes e2e créés via /auth/register n'ont pas de club rattaché :
+// le cas "son propre club -> 200" est couvert par les tests Rust api_clubs.rs.)
+// ---------------------------------------------------------------------------
+
+test.describe('RBAC espace club (API /clubs)', () => {
+  test('GET /clubs sans token -> 401, avec un joueur -> 200 (liste complète)', async ({ request }) => {
+    const ko = await request.get(`${API}/clubs`);
+    expect(ko.status()).toBe(401);
+    const joueur = await ensureSession(request, ACCOUNTS.joueur);
+    const ok = await request.get(`${API}/clubs`, {
+      headers: { Authorization: `Bearer ${joueur.access}` },
+    });
+    expect(ok.status(), await ok.text()).toBe(200);
+    const json: any = await ok.json();
+    const list = json.data.data ?? json.data;
+    expect(Array.isArray(list) && list.length > 0).toBe(true);
+  });
+
+  test('GET /clubs/{id} : 401 sans token, 403 pour un joueur sans club, 200 en fédération', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}` };
+    const list = await request.get(`${API}/clubs`, { headers: h });
+    const clubId = (await list.json()).data.data[0].id;
+
+    const anon = await request.get(`${API}/clubs/${clubId}`);
+    expect(anon.status()).toBe(401);
+
+    const joueur = await sessionFor(request, 'joueur'); // compte sans club_id
+    const ko = await request.get(`${API}/clubs/${clubId}`, {
+      headers: { Authorization: `Bearer ${joueur.access}` },
+    });
+    expect(ko.status(), await ko.text()).toBe(403);
+
+    const federation = await sessionFor(request, 'federation');
+    const ok = await request.get(`${API}/clubs/${clubId}`, {
+      headers: { Authorization: `Bearer ${federation.access}` },
+    });
+    expect(ok.status(), await ok.text()).toBe(200);
+    expect((await ok.json()).data.id).toBe(clubId);
+  });
+
+  test('POST /clubs avec un joueur -> 403 (gestion réservée à la fédération+)', async ({ request }) => {
+    const joueur = await sessionFor(request, 'joueur');
+    const res = await request.post(`${API}/clubs`, {
+      headers: { Authorization: `Bearer ${joueur.access}`, 'Content-Type': 'application/json' },
+      data: { name: 'Club Interdit', code: 'INT', city: 'Niort', league: 'D1', division: 'D1', federation_id: '00000000-0000-0000-0000-000000000000' },
+    });
+    expect(res.status()).toBe(403);
+  });
+});
+
+test.describe('garde de route /clubs/{id} (périmètre club)', () => {
+  test('anonyme -> /federation, joueur sans club -> /clubs, fédération -> accès', async ({ page, request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}` };
+    const list = await request.get(`${API}/clubs`, { headers: h });
+    const clubId = (await list.json()).data.data[0].id;
+    const route = `/clubs/${clubId}`;
+
+    // anonyme : redirection vers la page publique /federation
+    await page.goto(route, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForURL(/\/federation$/, { timeout: 20_000 });
+
+    // joueur sans club rattaché : redirection vers la liste /clubs
+    const joueur = await sessionFor(request, 'joueur');
+    seedSession(page, joueur);
+    await page.goto(route, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForURL(/\/clubs$/, { timeout: 20_000 });
+
+    // fédération : accès au détail de n'importe quel club
+    const federation = await sessionFor(request, 'federation');
+    seedSession(page, federation);
+    await page.goto(route, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForSelector('#main *', { timeout: 20_000 });
+    expect(new URL(page.url()).pathname).toBe(route);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Espace fédéral (API /divisions) : lecture pour tout compte connecté,
+// gestion (POST/DELETE) réservée à la fédération+.
+// ---------------------------------------------------------------------------
+
+test.describe('RBAC espace fédéral (API /divisions)', () => {
+  test('GET /divisions et /divisions/{id} : 401 sans token, 200 avec un joueur', async ({ request }) => {
+    const ko = await request.get(`${API}/divisions`);
+    expect(ko.status()).toBe(401);
+
+    const joueur = await sessionFor(request, 'joueur');
+    const h = { Authorization: `Bearer ${joueur.access}` };
+    const list = await request.get(`${API}/divisions`, { headers: h });
+    expect(list.status(), await list.text()).toBe(200);
+    const divisions: any[] = (await list.json()).data;
+    expect(Array.isArray(divisions)).toBe(true);
+
+    if (divisions.length > 0) {
+      const detail = await request.get(`${API}/divisions/${divisions[0].id}`, { headers: h });
+      expect(detail.status(), await detail.text()).toBe(200);
+      const detailKo = await request.get(`${API}/divisions/${divisions[0].id}`);
+      expect(detailKo.status()).toBe(401);
+    }
+  });
+
+  test('POST /divisions et DELETE /divisions/{id} avec un joueur -> 403', async ({ request }) => {
+    const joueur = await sessionFor(request, 'joueur');
+    const h = { Authorization: `Bearer ${joueur.access}` };
+    const post = await request.post(`${API}/divisions`, {
+      headers: { ...h, 'Content-Type': 'application/json' },
+      data: { name: `E2E${Date.now() % 100000}`, league: 'TEST', season: '2026-2027' },
+    });
+    expect(post.status(), await post.text()).toBe(403);
+
+    const del = await request.delete(`${API}/divisions/00000000-0000-0000-0000-000000000000`, { headers: h });
+    expect(del.status()).toBe(403);
   });
 });

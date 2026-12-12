@@ -8,7 +8,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::db::DatabaseError;
-use crate::middleware::auth::AdminUser;
+use crate::middleware::auth::{AdminUser, AuthUser};
 use crate::AppState;
 
 /// Query params for `GET /divisions`
@@ -18,7 +18,8 @@ pub struct DivisionQuery {
     pub league: Option<String>,
 }
 
-/// Get divisions, optionally filtered by league
+/// Get divisions, optionally filtered by league — lecture ouverte à tout
+/// compte connecté (espace fédéral en lecture seule, sans gestion)
 #[utoipa::path(
     get,
     path = "/divisions",
@@ -26,10 +27,12 @@ pub struct DivisionQuery {
     params(DivisionQuery),
     responses(
         (status = 200, description = "List of divisions", body = Vec<Division>),
+        (status = 401, description = "Non authentifié"),
         (status = 500, description = "Internal server error")
     )
 )]
 pub async fn get_divisions(
+    _user: AuthUser,
     state: web::Data<AppState>,
     query: web::Query<DivisionQuery>,
 ) -> impl Responder {
@@ -50,7 +53,7 @@ pub async fn get_divisions(
     }
 }
 
-/// Get a division by ID
+/// Get a division by ID — lecture ouverte à tout compte connecté
 #[utoipa::path(
     get,
     path = "/divisions/{id}",
@@ -60,11 +63,16 @@ pub async fn get_divisions(
     ),
     responses(
         (status = 200, description = "Division details", body = Division),
+        (status = 401, description = "Non authentifié"),
         (status = 404, description = "Division not found"),
         (status = 500, description = "Internal server error")
     )
 )]
-pub async fn get_division(state: web::Data<AppState>, id: web::Path<Uuid>) -> impl Responder {
+pub async fn get_division(
+    _user: AuthUser,
+    state: web::Data<AppState>,
+    id: web::Path<Uuid>,
+) -> impl Responder {
     match state.db.divisions.get_division(*id).await {
         Ok(Some(division)) => HttpResponse::Ok().json(ApiResponse {
             data: division,
@@ -87,7 +95,7 @@ pub async fn get_division(state: web::Data<AppState>, id: web::Path<Uuid>) -> im
     }
 }
 
-/// Create a new division (espace fédéral)
+/// Create a new division (espace fédéral — gestion réservée à la fédération+)
 #[utoipa::path(
     post,
     path = "/divisions",
@@ -96,6 +104,8 @@ pub async fn get_division(state: web::Data<AppState>, id: web::Path<Uuid>) -> im
     responses(
         (status = 201, description = "Division created", body = Division),
         (status = 400, description = "Bad request"),
+        (status = 401, description = "Non authentifié"),
+        (status = 403, description = "Rôle administrateur (commission) requis"),
         (status = 500, description = "Internal server error")
     )
 )]
@@ -133,7 +143,7 @@ pub async fn create_division(
     }
 }
 
-/// Delete a division (espace fédéral)
+/// Delete a division (espace fédéral — gestion réservée à la fédération+)
 #[utoipa::path(
     delete,
     path = "/divisions/{id}",
@@ -143,6 +153,8 @@ pub async fn create_division(
     ),
     responses(
         (status = 200, description = "Division deleted", body = ApiResponse<bool>),
+        (status = 401, description = "Non authentifié"),
+        (status = 403, description = "Rôle administrateur (commission) requis"),
         (status = 404, description = "Division not found"),
         (status = 500, description = "Internal server error")
     )

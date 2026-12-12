@@ -1,9 +1,14 @@
 //! Fiche joueur — GET /joueurs/{id} + club associé
+//!
+//! La fiche club n'est demandée à l'API que si l'utilisateur y a accès
+//! (fédération+, ou son propre club) : `GET /clubs/{id}` renvoie 403 sinon.
 
 use crate::components::layout::Layout;
+use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
 use dioxus::prelude::*;
+use palet_shared::UserRole;
 use uuid::Uuid;
 
 #[component]
@@ -37,19 +42,34 @@ pub fn PlayerDetail(id: String) -> Element {
             }
         }
     });
+    let auth = use_auth();
     let club = use_resource({
         let api = api.clone();
         let id = id.clone();
         move || {
             let api = api.clone();
             let id = id.clone();
+            let auth = auth;
             async move {
-                match Uuid::parse_str(&id) {
-                    Ok(u) => match api.get_joueur(u).await {
-                        Ok(p) => api.get_club(p.club_id.to_string()).await,
-                        Err(e) => Err(e),
-                    },
-                    Err(_) => Err("Identifiant invalide".to_string()),
+                let u = match Uuid::parse_str(&id) {
+                    Ok(u) => u,
+                    Err(_) => return Err("Identifiant invalide".to_string()),
+                };
+                let p = api.get_joueur(u).await?;
+                // Hors fédération+, la fiche club n'est lisible que pour son
+                // propre club : on ne fait pas l'appel API sinon (403).
+                let fiche_visible = auth
+                    .read()
+                    .user
+                    .as_ref()
+                    .map(|me| {
+                        me.role.at_least(UserRole::Federation) || me.club_id == Some(p.club_id)
+                    })
+                    .unwrap_or(false);
+                if fiche_visible {
+                    api.get_club(p.club_id.to_string()).await
+                } else {
+                    Err("Fiche club réservée à votre club ou à la fédération".to_string())
                 }
             }
         }
@@ -109,7 +129,7 @@ pub fn PlayerDetail(id: String) -> Element {
                                             p { "{c.name} — {c.city} ({c.league}, {c.division})" }
                                             Link { to: "/clubs/{c.id}", class: "text-brand-orange-300 underline", "Voir la fiche club" }
                                         },
-                                        Some(Err(_)) => rsx! { p { class: "muted", "Club introuvable" } },
+                                        Some(Err(e)) => rsx! { p { class: "muted", "{e}" } },
                                         None => rsx! { p { class: "muted", "Chargement…" } },
                                     }
                                 }

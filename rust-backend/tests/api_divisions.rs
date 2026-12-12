@@ -147,6 +147,18 @@ fn admin_token() -> String {
     .expect("token admin")
 }
 
+/// Token d'un compte quelconque (lecture seule) : fan, joueur…
+fn user_token(role: UserRole) -> String {
+    create_token(&AppConfig::default().jwt_secret, &claims_for(role)).expect("token user")
+}
+
+fn user_auth(role: UserRole) -> (actix_web::http::header::HeaderName, String) {
+    (
+        actix_web::http::header::AUTHORIZATION,
+        format!("Bearer {}", user_token(role)),
+    )
+}
+
 fn admin_auth() -> (actix_web::http::header::HeaderName, String) {
     (
         actix_web::http::header::AUTHORIZATION,
@@ -163,16 +175,30 @@ fn division_body(name: &str) -> serde_json::Value {
 }
 
 #[actix_web::test]
-async fn get_divisions_returns_empty_list_initially() {
+async fn get_divisions_sans_token_401() {
     let app = init_app!();
 
     let req = test::TestRequest::get().uri("/divisions").to_request();
     let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+}
 
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body: ApiResponse<Vec<Division>> = test::read_body_json(resp).await;
-    assert!(body.success);
-    assert!(body.data.is_empty());
+#[actix_web::test]
+async fn get_divisions_lecture_ouverte_a_tout_compte_connecte() {
+    let app = init_app!();
+
+    // fan et joueur : lecture OK (espace fédéral sans droits de gestion)
+    for role in [UserRole::Fan, UserRole::Joueur] {
+        let req = test::TestRequest::get()
+            .uri("/divisions")
+            .insert_header(user_auth(role))
+            .to_request();
+        let resp = test::call_service(&app, req).await;
+        assert_eq!(resp.status(), StatusCode::OK, "rôle {role:?}");
+        let body: ApiResponse<Vec<Division>> = test::read_body_json(resp).await;
+        assert!(body.success);
+        assert!(body.data.is_empty());
+    }
 }
 
 #[actix_web::test]
@@ -210,6 +236,7 @@ async fn create_several_divisions_appends_positions_and_lists_them_ordered() {
 
     let req = test::TestRequest::get()
         .uri("/divisions?league=Deux-S%C3%A8vres")
+        .insert_header(user_auth(UserRole::Joueur))
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::OK);
@@ -270,6 +297,7 @@ async fn league_filter_returns_only_matching_divisions() {
 
     let req = test::TestRequest::get()
         .uri("/divisions?league=Vend%C3%A9e")
+        .insert_header(user_auth(UserRole::Fan))
         .to_request();
     let resp = test::call_service(&app, req).await;
     let body: ApiResponse<Vec<Division>> = test::read_body_json(resp).await;
@@ -291,6 +319,7 @@ async fn delete_division_returns_200_then_404_and_get_404_after_delete() {
 
     let req = test::TestRequest::get()
         .uri(&format!("/divisions/{id}"))
+        .insert_header(user_auth(UserRole::Joueur))
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::OK);
@@ -313,9 +342,48 @@ async fn delete_division_returns_200_then_404_and_get_404_after_delete() {
 
     let req = test::TestRequest::get()
         .uri(&format!("/divisions/{id}"))
+        .insert_header(user_auth(UserRole::Joueur))
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+}
+
+#[actix_web::test]
+async fn get_division_sans_token_401_joueur_200_ou_404() {
+    let app = init_app!();
+
+    let id = Uuid::new_v4();
+    let req = test::TestRequest::get()
+        .uri(&format!("/divisions/{id}"))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+    let req = test::TestRequest::get()
+        .uri(&format!("/divisions/{id}"))
+        .insert_header(user_auth(UserRole::Joueur))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+}
+
+#[actix_web::test]
+async fn delete_division_joueur_403_sans_token_401() {
+    let app = init_app!();
+
+    let id = Uuid::new_v4();
+    let req = test::TestRequest::delete()
+        .uri(&format!("/divisions/{id}"))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+    let req = test::TestRequest::delete()
+        .uri(&format!("/divisions/{id}"))
+        .insert_header(user_auth(UserRole::Joueur))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 }
 
 #[actix_web::test]

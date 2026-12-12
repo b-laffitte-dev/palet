@@ -10,15 +10,26 @@ use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::format::current_season;
 use dioxus::prelude::*;
-use palet_shared::CreateDivisionRequest;
+use palet_shared::{CreateDivisionRequest, UserRole};
 use time::OffsetDateTime;
 
 /// Page component
 #[component]
 pub fn Federation() -> Element {
     let api = ApiService::new();
-    // La gestion des divisions est réservée aux visiteurs connectés.
-    let connected = use_auth().read().is_authenticated();
+    // Espace fédéral : la liste des divisions est en lecture seule pour tout
+    // compte connecté ; la gestion (ajout/suppression) est réservée au rôle
+    // fédération+ (le backend refuse de toute façon, AdminUser requis).
+    let auth_state = use_auth();
+    let (connected, can_manage) = {
+        let a = auth_state.read();
+        let can_manage = a
+            .user
+            .as_ref()
+            .map(|u| u.role.at_least(UserRole::Federation))
+            .unwrap_or(false);
+        (a.is_authenticated(), can_manage)
+    };
     let divisions = use_resource({
         let api = api.clone();
         move || {
@@ -81,24 +92,26 @@ pub fn Federation() -> Element {
                                             li { key: "{d.id}", class: "fed-item",
                                                 span { class: "fed-item-name", "{d.name}" }
                                                 span { class: "fed-item-season", "Saison {d.season}" }
-                                                Button {
-                                                    variant: ButtonVariant::Danger,
-                                                    size: ButtonSize::S,
-                                                    onclick: {
-                                                        let api = api.clone();
-                                                        move |_| {
+                                                if can_manage {
+                                                    Button {
+                                                        variant: ButtonVariant::Danger,
+                                                        size: ButtonSize::S,
+                                                        onclick: {
                                                             let api = api.clone();
-                                                            let mut divisions = divisions;
-                                                            spawn(async move {
-                                                                match api.delete_division(d.id).await {
-                                                                    Ok(_) => message.set("Division supprimée.".to_string()),
-                                                                    Err(e) => message.set(format!("Suppression impossible : {e}")),
-                                                                }
-                                                                divisions.restart();
-                                                            });
-                                                        }
-                                                    },
-                                                    "Supprimer"
+                                                            move |_| {
+                                                                let api = api.clone();
+                                                                let mut divisions = divisions;
+                                                                spawn(async move {
+                                                                    match api.delete_division(d.id).await {
+                                                                        Ok(_) => message.set("Division supprimée.".to_string()),
+                                                                        Err(e) => message.set(format!("Suppression impossible : {e}")),
+                                                                    }
+                                                                    divisions.restart();
+                                                                });
+                                                            }
+                                                        },
+                                                        "Supprimer"
+                                                    }
                                                 }
                                             }
                                         }
@@ -115,33 +128,39 @@ pub fn Federation() -> Element {
                                 p { class: "text-brand-green-200 mb-4", "Chargement…" }
                             },
                         }
-                        form { class: "fed-form", onsubmit: on_submit,
-                            input {
-                                class: "fed-input",
-                                r#type: "text",
-                                placeholder: "Nouvelle division (ex. D4)",
-                                maxlength: 12,
-                                value: "{new_name}",
-                                oninput: move |evt: FormEvent| new_name.set(evt.value()),
+                        if can_manage {
+                            form { class: "fed-form", onsubmit: on_submit,
+                                input {
+                                    class: "fed-input",
+                                    r#type: "text",
+                                    placeholder: "Nouvelle division (ex. D4)",
+                                    maxlength: 12,
+                                    value: "{new_name}",
+                                    oninput: move |evt: FormEvent| new_name.set(evt.value()),
+                                }
+                                Button {
+                                    variant: ButtonVariant::Primary,
+                                    r#type: "submit".to_string(),
+                                    disabled: busy(),
+                                    "Ajouter"
+                                }
                             }
-                            Button {
-                                variant: ButtonVariant::Primary,
-                                r#type: "submit".to_string(),
-                                disabled: busy(),
-                                "Ajouter"
+                            if !message.read().is_empty() {
+                                p { class: "text-brand-green-200 text-sm mt-2", "{message}" }
                             }
-                        }
-                        if !message.read().is_empty() {
-                            p { class: "text-brand-green-200 text-sm mt-2", "{message}" }
+                        } else {
+                            p { class: "muted text-sm mt-2",
+                                "Gestion des divisions réservée à la fédération."
+                            }
                         }
                         }
                     } else {
                         section { class: "fed-panel",
-                            h2 { class: "text-white font-bold mb-2", "Gestion des divisions" }
+                            h2 { class: "text-white font-bold mb-2", "Divisions" }
                             p { class: "text-brand-green-200",
                                 "Réservée aux utilisateurs connectés. "
                                 Link { to: "/connexion", class: "text-brand-orange-300 underline", "Connectez-vous" }
-                                " pour gérer les divisions."
+                                " pour consulter les divisions."
                             }
                         }
                     }

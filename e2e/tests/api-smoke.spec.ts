@@ -8,16 +8,24 @@ import { API, ACCOUNTS, ensureSession } from './session';
 type Session = Awaited<ReturnType<typeof ensureSession>>;
 const auth = (s: Session) => ({ Authorization: `Bearer ${s.access}` });
 
-async function firstId(request: APIRequestContext, path: string): Promise<string | null> {
-  const res = await request.get(`${API}${path}`);
+async function firstId(
+  request: APIRequestContext,
+  path: string,
+  headers?: Record<string, string>,
+): Promise<string | null> {
+  const res = await request.get(`${API}${path}`, { headers });
   if (!res.ok()) return null;
   const json: any = await res.json();
   const arr = json?.data?.data ?? json?.data ?? [];
   return Array.isArray(arr) && arr.length > 0 ? arr[0].id : null;
 }
 
-async function allIds(request: APIRequestContext, path: string): Promise<string[]> {
-  const res = await request.get(`${API}${path}`);
+async function allIds(
+  request: APIRequestContext,
+  path: string,
+  headers?: Record<string, string>,
+): Promise<string[]> {
+  const res = await request.get(`${API}${path}`, { headers });
   if (!res.ok()) return [];
   const json: any = await res.json();
   const arr = json?.data?.data ?? json?.data ?? [];
@@ -29,17 +37,20 @@ let teamIds: string[] = [];
 let superAdmin: Session;
 
 test.beforeAll(async ({ request }) => {
+  superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+  const h = auth(superAdmin);
+  // /clubs et /divisions exigent un compte connecté (GET protégés) :
+  // on résout les id avec la session super admin.
   ids = {
-    club: await firstId(request, '/clubs'),
+    club: await firstId(request, '/clubs', h),
     match: await firstId(request, '/matchs'),
     championnat: await firstId(request, '/championnats'),
     competition: await firstId(request, '/competitions'),
     joueur: await firstId(request, '/joueurs'),
     actualite: await firstId(request, '/actualites'),
-    division: await firstId(request, '/divisions'),
+    division: await firstId(request, '/divisions', h),
   };
   teamIds = await allIds(request, '/equipes');
-  superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
 });
 
 // ---------------------------------------------------------------------------
@@ -54,14 +65,12 @@ test('GET /health', async ({ request }) => {
 });
 
 const listEndpoints = [
-  '/clubs',
   '/championnats',
   '/competitions',
   '/joueurs',
   '/equipes',
   '/matchs',
   '/actualites',
-  '/divisions',
   '/recherche?q=palet',
 ];
 
@@ -72,6 +81,23 @@ for (const ep of listEndpoints) {
     expect(res.status(), `${ep} -> ${res.status()} ${body.slice(0, 200)}`).toBe(200);
     const json: any = JSON.parse(body);
     expect(json.success, `${ep} : success=false`).toBe(true);
+  });
+}
+
+// Listes protégées : tout compte connecté y a accès en lecture
+// (GET /clubs = liste complète des clubs ; GET /divisions = espace fédéral
+// en lecture seule) — 401 sans token, 200 avec un compte joueur.
+const protectedListEndpoints = ['/clubs', '/divisions'];
+
+for (const ep of protectedListEndpoints) {
+  test(`GET ${ep} sans token -> 401, avec un joueur -> 200`, async ({ request }) => {
+    const ko = await request.get(`${API}${ep}`);
+    expect(ko.status(), `${ep} sans token -> ${ko.status()}`).toBe(401);
+    const session = await ensureSession(request, ACCOUNTS.joueur);
+    const ok = await request.get(`${API}${ep}`, { headers: auth(session) });
+    const body = await ok.text();
+    expect(ok.status(), `${ep} avec joueur -> ${ok.status()} ${body.slice(0, 200)}`).toBe(200);
+    expect(JSON.parse(body).success).toBe(true);
   });
 }
 
@@ -101,7 +127,9 @@ for (const [tpl] of detailEndpoints) {
     const entry = detailEndpoints.find(([t]) => t === tpl)!;
     const id = entry[1]();
     const ep = tpl.replace('{id}', id ?? '00000000-0000-0000-0000-000000000000');
-    const res = await request.get(`${API}${ep}`);
+    // token super admin : /clubs/{id} et /divisions/{id} exigent un compte
+    // connecté (et /clubs/{id} est limité au périmètre club hors fédération+).
+    const res = await request.get(`${API}${ep}`, { headers: auth(superAdmin) });
     const body = await res.text();
     expect(res.status(), `GET ${ep} -> ${res.status()} ${body.slice(0, 200)}`).toBe(200);
   });
@@ -243,7 +271,13 @@ const protectedEndpoints: Array<[string, string, string | null]> = [
   ['GET', '/admin/users', null],
   ['PATCH', `/admin/users/${UUID0}/role`, 'role'],
   ['PATCH', `/admin/users/${UUID0}/status`, 'status'],
+  ['GET', '/clubs', null],
+  ['GET', `/clubs/${UUID0}`, null],
   ['POST', '/clubs', 'club'],
+  ['GET', '/divisions', null],
+  ['GET', `/divisions/${UUID0}`, null],
+  ['POST', '/divisions', 'division'],
+  ['DELETE', `/divisions/${UUID0}`, null],
   ['POST', '/matchs', 'match'],
   // NB : /clubs n'expose que GET, POST, GET /{id} (pas de PUT/DELETE).
   ['PUT', `/matchs/${UUID0}`, 'matchUpdate'],
@@ -277,8 +311,6 @@ const protectedEndpoints: Array<[string, string, string | null]> = [
   ['POST', '/actualites', 'actualite'],
   ['PUT', `/actualites/${UUID0}`, 'actualite'],
   ['DELETE', `/actualites/${UUID0}`, null],
-  ['POST', '/divisions', 'division'],
-  ['DELETE', `/divisions/${UUID0}`, null],
 ];
 
 for (const [method, tpl, bodyKey] of protectedEndpoints) {
@@ -306,7 +338,7 @@ test.describe('CRUD authentifié (super admin)', () => {
     });
     expect(create.status(), await create.text()).toBeLessThan(300);
     const id = (await create.json()).data.id;
-    const get = await request.get(`${API}/divisions/${id}`);
+    const get = await request.get(`${API}/divisions/${id}`, { headers: auth(superAdmin) });
     expect(get.status()).toBe(200);
     const del = await request.delete(`${API}/divisions/${id}`, { headers: auth(superAdmin) });
     expect(del.status(), await del.text()).toBeLessThan(300);
@@ -452,7 +484,10 @@ test.describe('CRUD authentifié (super admin)', () => {
     const create = await request.post(`${API}/clubs`, { headers: h, data: bodies().club });
     expect(create.status(), await create.text()).toBeLessThan(300);
     const id = (await create.json()).data.id;
-    expect((await request.get(`${API}/clubs/${id}`)).status()).toBe(200);
+    // GET /clubs/{id} exige un compte connecté ; super admin hors périmètre club
+    expect(
+      (await request.get(`${API}/clubs/${id}`, { headers: auth(superAdmin) })).status(),
+    ).toBe(200);
   });
 
   test('notifications avec token : list -> count -> tout-lu -> lu', async ({ request }) => {

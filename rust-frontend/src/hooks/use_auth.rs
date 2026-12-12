@@ -4,7 +4,8 @@ use crate::services::api::{self, ApiService};
 use crate::utils::nav::{guard_action, GuardAction};
 use crate::Route;
 use dioxus::prelude::*;
-use palet_shared::{LoginRequest, RegisterRequest, UserProfile};
+use palet_shared::{LoginRequest, RegisterRequest, UserProfile, UserRole};
+use uuid::Uuid;
 
 #[derive(Clone, PartialEq, Default)]
 pub struct AuthState {
@@ -47,27 +48,31 @@ pub fn use_auth() -> Signal<AuthState> {
 /// `Home`). Redirige via le navigateur quand la route n'est pas autorisée et
 /// renvoie `true` si la route courante est accessible (permet de masquer le
 /// contenu protégé le temps de la redirection).
+/// (rôle, club rattaché) de la session courante ; `(None, None)` si anonyme.
+fn session_creds(auth: &AuthState) -> (Option<UserRole>, Option<Uuid>) {
+    if auth.is_authenticated() {
+        match &auth.user {
+            Some(u) => (Some(u.role), u.club_id),
+            None => (None, None),
+        }
+    } else {
+        (None, None)
+    }
+}
+
 pub fn use_auth_guard() -> bool {
     let route = use_route::<Route>();
     let auth = use_auth();
     let navigator = use_navigator();
-    let role_of = |auth: &AuthState| {
-        if auth.is_authenticated() {
-            auth.user.as_ref().map(|u| u.role)
-        } else {
-            None
-        }
-    };
-    let allowed = matches!(
-        guard_action(&route, role_of(&auth.read())),
-        GuardAction::Allow
-    );
+    let (role, club_id) = session_creds(&auth.read());
+    let allowed = matches!(guard_action(&route, role, club_id), GuardAction::Allow);
     use_effect(move || {
         // `router().current()` relit le signal interne de la route et
         // `auth.read()` l'état d'auth : l'effet se réexécute à chaque
-        // changement de route, de connexion ou de rôle.
+        // changement de route, de connexion, de rôle ou de club.
+        let (role, club_id) = session_creds(&auth.read());
         if let GuardAction::Redirect(target) =
-            guard_action(&router().current::<Route>(), role_of(&auth.read()))
+            guard_action(&router().current::<Route>(), role, club_id)
         {
             navigator.push(target);
         }

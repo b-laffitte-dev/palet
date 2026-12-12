@@ -118,8 +118,12 @@ async function visit(page: Page, path: string, session: Session | null): Promise
   return issues;
 }
 
-async function firstId(request: APIRequestContext, path: string): Promise<string | null> {
-  const res = await request.get(`${API}${path}`);
+async function firstId(
+  request: APIRequestContext,
+  path: string,
+  headers?: Record<string, string>,
+): Promise<string | null> {
+  const res = await request.get(`${API}${path}`, { headers });
   if (!res.ok()) return null;
   const json: any = await res.json();
   const arr = json?.data?.data ?? json?.data ?? [];
@@ -131,7 +135,10 @@ let session: Session | null = null;
 
 test.beforeAll(async ({ request }) => {
   ids = {
-    club: await firstId(request, '/clubs'),
+    // GET /clubs exige un compte connecté : résolu avec la session de test.
+    club: await firstId(request, '/clubs', {
+      Authorization: `Bearer ${(await ensureSession(request)).access}`,
+    }),
     championnat: await firstId(request, '/championnats'),
     competition: await firstId(request, '/competitions'),
     joueur: await firstId(request, '/joueurs'),
@@ -217,11 +224,11 @@ for (const route of staticRoutes) {
 const detailTemplates: Array<[string, string, string]> = [
   ['championnat', '/championnats/', 'championnat'],
   ['competition', '/tournois/', 'competition'],
-  ['club', '/clubs/', 'club'],
   ['joueur', '/joueurs/', 'joueur'],
   ['actualite', '/actualites/', 'actualite'],
 ];
-// Note : le détail /arbitrage/{id} exige un compte fédération+ -> rbac.spec.ts.
+// Note : les détails /clubs/{id} (périmètre club) et /arbitrage/{id} (fédération+)
+// sont couverts par rbac.spec.ts avec des sessions par rôle.
 
 for (const [label, prefix, idKey] of detailTemplates) {
   test(`page détail ${label} sans erreur`, async ({ page }) => {

@@ -10,8 +10,12 @@ const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:8081';
 // En prod (nginx), un échec de ce chargement est une vraie erreur.
 const IS_DEV_SERVER = new URL(BASE_URL).port === '8081';
 
-async function firstId(request: APIRequestContext, path: string): Promise<string | null> {
-  const res = await request.get(`${API}${path}`);
+async function firstId(
+  request: APIRequestContext,
+  path: string,
+  headers?: Record<string, string>,
+): Promise<string | null> {
+  const res = await request.get(`${API}${path}`, { headers });
   if (!res.ok()) return null;
   const json: any = await res.json();
   const arr = json?.data?.data ?? json?.data ?? [];
@@ -23,8 +27,12 @@ test('inspect toutes les pages', async ({ page, request }) => {
   // est trop juste, surtout si une page met longtemps à rendre.
   test.setTimeout(300_000);
 
+  // Session super admin créée d'abord : GET /clubs exige un compte connecté.
+  const session = await sessionFor(request, 'superAdmin');
+  const authHeaders = { Authorization: `Bearer ${session.access}` };
+
   const ids: Record<string, string | null> = {
-    club: await firstId(request, '/clubs'),
+    club: await firstId(request, '/clubs', authHeaders),
     championnat: await firstId(request, '/championnats'),
     competition: await firstId(request, '/competitions'),
     joueur: await firstId(request, '/joueurs'),
@@ -47,7 +55,6 @@ test('inspect toutes les pages', async ({ page, request }) => {
   // Session super admin injectée dans le localStorage : le garde de route RBAC
   // laisserait sinon les routes restreintes (/mon-club, /arbitrage, /admin)
   // rediriger vers / ou /federation.
-  const session = await sessionFor(request, 'superAdmin');
   page.addInitScript(
     ([access, refresh, user]) => {
       localStorage.setItem('palet.access_token', access);

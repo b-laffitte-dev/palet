@@ -1,12 +1,52 @@
 //! Page liste des clubs — GET /clubs, recherche côté client
+//!
+//! Tout compte connecté voit la liste complète ; hors rôle fédération+, seule
+//! la fiche de son propre club est accessible (les autres cartes ne sont pas
+//! des liens — le garde de route redirigerait vers `/clubs` de toute façon).
 
 use crate::components::layout::Layout;
+use crate::hooks::use_auth::{use_auth, AuthState};
 use crate::services::api::ApiService;
 use dioxus::prelude::*;
+use palet_shared::{Club, UserRole};
+use uuid::Uuid;
+
+/// Hors rôle fédération+, seul le détail de son propre club est accessible.
+fn peut_voir_fiche_club(auth: &AuthState, club_id: Uuid) -> bool {
+    auth.user
+        .as_ref()
+        .map(|u| u.role.at_least(UserRole::Federation) || u.club_id == Some(club_id))
+        .unwrap_or(false)
+}
+
+/// Carte club : lien vers la fiche détail si l'utilisateur y a accès,
+/// simple carte sinon.
+#[component]
+fn ClubCard(club: Club, avec_lien: bool) -> Element {
+    let contenu = rsx! {
+        h3 { "{club.name}" }
+        p { class: "muted", "{club.code} — {club.city} ({club.league}, {club.division})" }
+        p { class: "muted", "{club.players_count} joueurs · {club.teams_count} équipes" }
+    };
+    if avec_lien {
+        rsx! {
+            Link { to: "/clubs/{club.id}", key: "{club.id}", class: "page-card",
+                {contenu}
+            }
+        }
+    } else {
+        rsx! {
+            div { key: "{club.id}", class: "page-card",
+                {contenu}
+            }
+        }
+    }
+}
 
 #[component]
 pub fn Clubs() -> Element {
     let api = ApiService::new();
+    let auth = use_auth();
     let mut q = use_signal(String::new);
     let clubs = use_resource(move || {
         let api = api.clone();
@@ -43,10 +83,10 @@ pub fn Clubs() -> Element {
                                 rsx! {
                                     div { class: "page-grid",
                                         for c in filtered {
-                                            Link { to: "/clubs/{c.id}", key: "{c.id}", class: "page-card",
-                                                h3 { "{c.name}" }
-                                                p { class: "muted", "{c.code} — {c.city} ({c.league}, {c.division})" }
-                                                p { class: "muted", "{c.players_count} joueurs · {c.teams_count} équipes" }
+                                            ClubCard {
+                                                key: "{c.id}",
+                                                club: c.clone(),
+                                                avec_lien: peut_voir_fiche_club(&auth.read(), c.id),
                                             }
                                         }
                                     }
