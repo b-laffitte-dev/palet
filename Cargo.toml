@@ -11,8 +11,8 @@ resolver = "2"
 
 [workspace.dependencies]
 # Shared dependencies
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 uuid = { version = "1.28.0", features = ["v4", "serde"] }
 # "wasm-bindgen" (ajouté côté frontend/mobile) : OffsetDateTime::now_utc()
 # fonctionne sur wasm32-unknown-unknown (sinon panic).
