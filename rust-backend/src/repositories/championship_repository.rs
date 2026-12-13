@@ -525,14 +525,22 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
             RETURNING *
         "#;
 
+        // Issue #36 : fetch_optional pour ne pas fuiter le "no rows returned"
+        // de SQLx quand la transition d'état est invalide.
         let row = sqlx::query(query)
             .bind(championship_id)
-            .fetch_one(&*self.pool)
+            .fetch_optional(&*self.pool)
             .await?;
 
-        Self::row_to_championship(row)
-            .await
-            .map_err(DatabaseError::from)
+        match row {
+            Some(row) => Self::row_to_championship(row)
+                .await
+                .map_err(DatabaseError::from),
+            None => Err(DatabaseError::ValidationError(
+                "Seul un championnat en attente (pending) peut être démarré (ou championnat introuvable)"
+                    .to_string(),
+            )),
+        }
     }
 
     async fn next_journee(&self, championship_id: Uuid) -> Result<Championship, DatabaseError> {
@@ -569,12 +577,18 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
         let row = sqlx::query(query)
             .bind(championship_id)
             .bind(next_journee)
-            .fetch_one(&*self.pool)
+            .fetch_optional(&*self.pool)
             .await?;
 
-        Self::row_to_championship(row)
-            .await
-            .map_err(DatabaseError::from)
+        match row {
+            Some(row) => Self::row_to_championship(row)
+                .await
+                .map_err(DatabaseError::from),
+            None => Err(DatabaseError::NotFound(format!(
+                "Championship with id {} not found",
+                championship_id
+            ))),
+        }
     }
 
     async fn complete_championship(
@@ -590,14 +604,21 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
             RETURNING *
         "#;
 
+        // Issue #36 : fetch_optional pour ne pas fuiter le "no rows returned".
         let row = sqlx::query(query)
             .bind(championship_id)
-            .fetch_one(&*self.pool)
+            .fetch_optional(&*self.pool)
             .await?;
 
-        Self::row_to_championship(row)
-            .await
-            .map_err(DatabaseError::from)
+        match row {
+            Some(row) => Self::row_to_championship(row)
+                .await
+                .map_err(DatabaseError::from),
+            None => Err(DatabaseError::ValidationError(
+                "Seul un championnat non terminé peut être clôturé (ou championnat introuvable)"
+                    .to_string(),
+            )),
+        }
     }
 
     async fn get_championship_classification(

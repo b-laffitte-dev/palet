@@ -10,6 +10,7 @@ use palet_shared::{
 use uuid::Uuid;
 
 use crate::db::DatabaseError;
+use crate::handlers::error::db_error_response;
 use crate::middleware::auth::AdminUser;
 use crate::AppState;
 
@@ -336,14 +337,8 @@ pub async fn start_championship(
             message: Some("Championnat started successfully".to_string()),
             success: true,
         }),
-        Err(e) => {
-            log::error!("Failed to start championship: {:?}", e);
-            HttpResponse::BadRequest().json(ApiResponse::<()> {
-                data: (),
-                message: Some(format!("Failed to start championship: {}", e)),
-                success: false,
-            })
-        }
+        // Issue #36 : mapping propre 404/400/500, jamais le détail SQLx.
+        Err(e) => db_error_response(e, "start championship"),
     }
 }
 
@@ -373,14 +368,8 @@ pub async fn next_journee(
             message: Some("Journ\u{00e9}e avanc\u{00e9}e avec succ\u{00e8}s".to_string()),
             success: true,
         }),
-        Err(e) => {
-            log::error!("Failed to move to next journee: {:?}", e);
-            HttpResponse::BadRequest().json(ApiResponse::<()> {
-                data: (),
-                message: Some(format!("Failed to move to next journee: {}", e)),
-                success: false,
-            })
-        }
+        // Issue #36 : mapping propre 404/400/500, jamais le détail SQLx.
+        Err(e) => db_error_response(e, "next journee"),
     }
 }
 

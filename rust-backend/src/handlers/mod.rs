@@ -7,6 +7,7 @@ pub mod championship_handler;
 pub mod club_handler;
 pub mod competition_handler;
 pub mod division_handler;
+pub mod error;
 pub mod health_handler;
 pub mod match_handler;
 pub mod news_handler;

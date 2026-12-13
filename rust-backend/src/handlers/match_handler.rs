@@ -11,36 +11,12 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::db::DatabaseError;
+use crate::handlers::error::db_error_response;
 use crate::middleware::auth::OfficialUser;
 use crate::services::palet_rules_service::{
     validate_complete, validate_create_match, validate_manche, validate_update, PaletRulesError,
 };
 use crate::AppState;
-
-/// Mappe une erreur repository vers une réponse HTTP propre :
-/// NotFound -> 404, ValidationError -> 400 (message métier), sinon 500.
-fn db_error_response(e: DatabaseError, action: &str) -> HttpResponse {
-    match e {
-        DatabaseError::NotFound(m) => HttpResponse::NotFound().json(ApiResponse::<()> {
-            data: (),
-            message: Some(m),
-            success: false,
-        }),
-        DatabaseError::ValidationError(m) => HttpResponse::BadRequest().json(ApiResponse::<()> {
-            data: (),
-            message: Some(m),
-            success: false,
-        }),
-        other => {
-            log::error!("{action}: {other:?}");
-            HttpResponse::InternalServerError().json(ApiResponse::<()> {
-                data: (),
-                message: Some(format!("{action} : erreur interne")),
-                success: false,
-            })
-        }
-    }
-}
 
 /// Erreur de règle métier (issue #35) -> 400 avec le message de la règle.
 fn rules_error_response(e: PaletRulesError) -> HttpResponse {

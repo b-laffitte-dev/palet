@@ -19,7 +19,7 @@ use palet_backend::{
     db::Database,
     handlers::{
         admin_handler, auth_handler, availability_handler, championship_handler, club_handler,
-        competition_handler, division_handler, health_handler, match_handler, news_handler,
+        competition_handler, division_handler, error, health_handler, match_handler, news_handler,
         notification_handler, player_handler, search_handler, stats_handler, team_handler,
     },
     AppState,
@@ -229,6 +229,10 @@ async fn main() -> std::io::Result<()> {
         App::new()
             // App state
             .app_data(web::Data::new(app_state.clone()))
+            // Erreurs d'extraction path/query en JSON ApiResponse (issue #36 :
+            // un UUID malformé ne doit pas renvoyer le texte brut d'Actix)
+            .app_data(web::PathConfig::default().error_handler(error::path_error_handler))
+            .app_data(web::QueryConfig::default().error_handler(error::query_error_handler))
             // Middleware
             .wrap(configure_cors(&app_config_clone))
             .wrap(middleware::Logger::default())

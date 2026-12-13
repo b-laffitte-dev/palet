@@ -510,3 +510,50 @@ test.describe('CRUD authentifié (super admin)', () => {
     expect(lu.status()).not.toBe(401);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Issue #36 : plus de fuite SQLx ("no rows returned") ni de texte brut
+// Actix dans les réponses d'erreur (transitions d'état, UUID/query invalides).
+// ---------------------------------------------------------------------------
+
+test.describe('issue #36 : erreurs propres (pas de fuite SQLx / texte brut)', () => {
+  test('GET /matchs/{id} avec un UUID malformé -> 400 JSON ApiResponse', async ({ request }) => {
+    const res = await request.get(`${API}/matchs/pas-un-uuid`);
+    expect(res.status()).toBe(400);
+    const json: any = await res.json();
+    expect(json.success).toBe(false);
+    expect(json.message).toContain('UUID');
+  });
+
+  test('POST /matchs/{id}/complete?winner=bidule -> 400 JSON ApiResponse', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}` };
+    const res = await request.post(`${API}/matchs/${UUID0}/complete?winner=bidule`, { headers: h });
+    expect(res.status()).toBe(400);
+    const json: any = await res.json();
+    expect(json.success).toBe(false);
+    expect(JSON.stringify(json)).not.toContain('no rows returned');
+  });
+
+  test('POST /championnats/{id}/start deux fois -> 2e appel en 400 avec message métier propre', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    // championnat neuf (pending)
+    const create = await request.post(`${API}/championnats`, { headers: h, data: bodies().championnat });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+
+    const first = await request.post(`${API}/championnats/${id}/start`, { headers: auth(superAdmin) });
+    expect(first.status(), await first.text()).toBeLessThan(300);
+    const second = await request.post(`${API}/championnats/${id}/start`, { headers: auth(superAdmin) });
+    expect(second.status()).toBe(400);
+    const body = await second.text();
+    expect(body).not.toContain('no rows returned');
+    expect(body).not.toContain('Query error');
+    const json: any = JSON.parse(body);
+    expect(json.success).toBe(false);
+    expect(json.message).toContain('pending');
+
+    await request.delete(`${API}/championnats/${id}`, { headers: auth(superAdmin) });
+  });
+});

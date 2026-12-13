@@ -51,6 +51,11 @@ pub enum DatabaseError {
 impl From<sqlx::Error> for DatabaseError {
     fn from(error: sqlx::Error) -> Self {
         match error {
+            // Issue #36 : un fetch_one sans ligne (garde de statut) ne doit
+            // pas exposer le message SQLx brut au client.
+            sqlx::Error::RowNotFound => DatabaseError::NotFound(
+                "Ressource introuvable (aucune ligne retournée)".to_string(),
+            ),
             sqlx::Error::Database(err) => DatabaseError::QueryError(err.to_string()),
             sqlx::Error::Io(err) => DatabaseError::ConnectionError(err.to_string()),
             sqlx::Error::PoolTimedOut => {
@@ -299,5 +304,20 @@ mod tests {
         let sqlx_error = sqlx::Error::Io(std::io::Error::other("database error"));
         let error = DatabaseError::from(sqlx_error);
         assert!(matches!(error, DatabaseError::ConnectionError(_)));
+    }
+
+    /// Issue #36 : un `fetch_one` qui ne retourne aucune ligne (garde de
+    /// statut) ne doit JAMAIS fuiter le message SQLx brut
+    /// ("no rows returned...") vers le client -> NotFound propre.
+    #[test]
+    fn row_not_found_est_mappe_sur_not_found_sans_fuite_sqlx() {
+        let error = DatabaseError::from(sqlx::Error::RowNotFound);
+        assert!(
+            matches!(error, DatabaseError::NotFound(_)),
+            "RowNotFound doit devenir NotFound, reçu : {error:?}"
+        );
+        let msg = error.to_string();
+        assert!(!msg.contains("no rows returned"), "fuite SQLx : {msg}");
+        assert!(!msg.contains("Query error"), "fuite SQLx : {msg}");
     }
 }

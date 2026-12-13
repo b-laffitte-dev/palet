@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use palet_backend::{
     config::AppConfig,
     db::{Database, DatabaseError, MatchRepository, UserRepository},
-    handlers::match_handler,
+    handlers::{error as http_error, match_handler},
     models::user::{RefreshToken, UserAccount},
     services::auth_service::{create_token, Claims, ACCESS_TOKEN_TYPE},
     AppState,
@@ -495,6 +495,10 @@ macro_rules! init_app {
         test::init_service(
             App::new()
                 .app_data(test_state($repo))
+                .app_data(web::PathConfig::default().error_handler(http_error::path_error_handler))
+                .app_data(
+                    web::QueryConfig::default().error_handler(http_error::query_error_handler),
+                )
                 .service(
                     web::scope("/matchs")
                         .route("", web::get().to(match_handler::get_matches))
@@ -870,4 +874,58 @@ async fn update_refuse_match_verifie_et_retour_arriere_depuis_completed_issue35(
         test::call_service(&app2, req).await.status(),
         StatusCode::BAD_REQUEST
     );
+}
+
+// ============================================
+// ISSUE #36 : erreurs d'extraction path/query en JSON propre
+// ============================================
+
+#[actix_web::test]
+async fn path_uuid_malforme_renvoie_400_json_sans_texte_brut() {
+    let repo = Arc::new(MockMatchRepository::new());
+    let app = init_app!(repo);
+
+    let req = test::TestRequest::get()
+        .uri("/matchs/pas-un-uuid")
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body: serde_json::Value = test::read_body_json(resp).await;
+    assert_eq!(body["success"], false);
+    assert!(body["message"].as_str().unwrap().contains("UUID"));
+}
+
+#[actix_web::test]
+async fn query_enum_invalide_renvoie_400_json_sans_texte_brut() {
+    let repo = Arc::new(MockMatchRepository::new());
+    let m = sample_match(MatchStatus::InProgress);
+    let id = m.id;
+    repo.push(m);
+    let app = init_app!(repo);
+
+    let req = test::TestRequest::post()
+        .uri(&format!("/matchs/{id}/complete?winner=bidule"))
+        .insert_header(auth_header(UserRole::Federation, Uuid::new_v4()))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body: serde_json::Value = test::read_body_json(resp).await;
+    assert_eq!(body["success"], false);
+    assert!(body["message"]
+        .as_str()
+        .unwrap()
+        .contains("requête invalide"));
+}
+
+#[actix_web::test]
+async fn erreur_row_not_found_ne_fuit_pas_vers_le_client() {
+    // Le mapping global (db.rs) transforme RowNotFound en NotFound propre :
+    // aucun handler ne peut plus renvoyer "no rows returned..." au client.
+    let e = DatabaseError::from(sqlx::Error::RowNotFound);
+    let resp = http_error::db_error_response(e, "start match");
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+    let body = actix_web::body::to_bytes(resp.into_body()).await.unwrap();
+    let texte = String::from_utf8_lossy(&body);
+    assert!(!texte.contains("no rows returned"));
+    assert!(texte.contains("\"success\":false"));
 }
