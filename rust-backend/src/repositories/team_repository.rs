@@ -313,12 +313,26 @@ impl TeamRepository for PostgresTeamRepository {
         role: TeamMemberRole,
         position: Option<String>,
     ) -> Result<TeamMember, DatabaseError> {
+        // Issue #40 : le joueur doit exister (sinon la FK player_id remonte
+        // une erreur 500) -> 404 explicite ; un doublon -> 409 Conflict au lieu
+        // d'un upsert silencieux.
+        let player_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM players WHERE id = $1)")
+                .bind(player_id)
+                .fetch_one(&*self.pool)
+                .await?;
+        if !player_exists {
+            return Err(DatabaseError::NotFound(format!(
+                "Joueur introuvable : {player_id}"
+            )));
+        }
+
         let now = OffsetDateTime::now_utc();
         let row = sqlx::query(
             r#"
             INSERT INTO team_players (team_id, player_id, role, position, joined_at)
             VALUES ($1, $2, $3, $4, $5)
-            ON CONFLICT (team_id, player_id) DO UPDATE SET role = $3, position = $4
+            ON CONFLICT (team_id, player_id) DO NOTHING
             RETURNING *
             "#,
         )
@@ -327,8 +341,14 @@ impl TeamRepository for PostgresTeamRepository {
         .bind(enum_to_db_string(&role))
         .bind(&position)
         .bind(now)
-        .fetch_one(&*self.pool)
+        .fetch_optional(&*self.pool)
         .await?;
+
+        let Some(row) = row else {
+            return Err(DatabaseError::Conflict(
+                "Ce joueur fait déjà partie de l'effectif de cette équipe".to_string(),
+            ));
+        };
 
         if role == TeamMemberRole::Captain {
             sqlx::query("UPDATE teams SET captain_id = $1, updated_at = $2 WHERE id = $3")

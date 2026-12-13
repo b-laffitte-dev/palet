@@ -36,6 +36,9 @@ pub enum DatabaseError {
     #[error("Not found: {0}")]
     NotFound(String),
 
+    #[error("Conflict: {0}")]
+    Conflict(String),
+
     #[error("Validation error: {0}")]
     ValidationError(String),
     #[error("Protocol error: {0}")]
@@ -56,7 +59,17 @@ impl From<sqlx::Error> for DatabaseError {
             sqlx::Error::RowNotFound => DatabaseError::NotFound(
                 "Ressource introuvable (aucune ligne retournée)".to_string(),
             ),
-            sqlx::Error::Database(err) => DatabaseError::QueryError(err.to_string()),
+            sqlx::Error::Database(err) => match err.code().as_deref() {
+                // Issue #40 : 23505 (unicité) -> 409 Conflict, 23503 (clé
+                // étrangère) -> 404 NotFound, sans fuiter le détail SQL.
+                Some("23505") => DatabaseError::Conflict(
+                    "Ressource déjà existante (contrainte d'unicité)".to_string(),
+                ),
+                Some("23503") => {
+                    DatabaseError::NotFound("Référence introuvable (clé étrangère)".to_string())
+                }
+                _ => DatabaseError::QueryError(err.to_string()),
+            },
             sqlx::Error::Io(err) => DatabaseError::ConnectionError(err.to_string()),
             sqlx::Error::PoolTimedOut => {
                 DatabaseError::PoolError("Connection pool timed out".to_string())
@@ -304,6 +317,70 @@ mod tests {
         let sqlx_error = sqlx::Error::Io(std::io::Error::other("database error"));
         let error = DatabaseError::from(sqlx_error);
         assert!(matches!(error, DatabaseError::ConnectionError(_)));
+    }
+
+    /// Faux erreur DB SQLx avec un code SQLSTATE (pour tester le mapping).
+    #[derive(Debug)]
+    struct FakeDbError {
+        code: &'static str,
+        msg: &'static str,
+    }
+    impl std::fmt::Display for FakeDbError {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{}", self.msg)
+        }
+    }
+    impl std::error::Error for FakeDbError {}
+    impl sqlx::error::DatabaseError for FakeDbError {
+        fn message(&self) -> &str {
+            self.msg
+        }
+        fn code(&self) -> Option<std::borrow::Cow<'_, str>> {
+            Some(self.code.into())
+        }
+        fn kind(&self) -> sqlx::error::ErrorKind {
+            sqlx::error::ErrorKind::UniqueViolation
+        }
+        fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
+            self
+        }
+    }
+
+    /// Issue #40 : violation d'unicité (23505) -> Conflict (409), pas un 500.
+    #[test]
+    fn unique_violation_23505_est_mappee_sur_conflict() {
+        let e = DatabaseError::from(sqlx::Error::Database(Box::new(FakeDbError {
+            code: "23505",
+            msg: "duplicate key value violates unique constraint \"team_players_pkey\"",
+        })));
+        assert!(matches!(e, DatabaseError::Conflict(_)), "{e:?}");
+        let msg = e.to_string();
+        assert!(
+            !msg.contains("team_players_pkey"),
+            "fuite du détail SQL : {msg}"
+        );
+    }
+
+    /// Issue #40 : violation de clé étrangère (23503) -> NotFound (404),
+    /// message générique sans le nom de la contrainte.
+    #[test]
+    fn foreign_key_violation_23503_est_mappee_sur_not_found_sans_fuite() {
+        let e = DatabaseError::from(sqlx::Error::Database(Box::new(FakeDbError {
+            code: "23503",
+            msg: "insert or update on table \"team_players\" violates foreign key constraint \"team_players_player_id_fkey\"",
+        })));
+        assert!(matches!(e, DatabaseError::NotFound(_)), "{e:?}");
+        let msg = e.to_string();
+        assert!(
+            !msg.contains("team_players_player_id_fkey"),
+            "fuite du détail SQL : {msg}"
+        );
     }
 
     /// Issue #36 : un `fetch_one` qui ne retourne aucune ligne (garde de

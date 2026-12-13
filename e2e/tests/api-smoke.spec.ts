@@ -622,3 +622,36 @@ test.describe('issue #39 : UUID invalide en path -> 400 JSON uniforme', () => {
     expect(json.success).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Issue #40 : POST /equipes/{id}/joueurs — doublon -> 409 (avant : 201 upsert
+// silencieux), joueur inconnu -> 404 (avant : 500 "Erreur interne" sur FK).
+// ---------------------------------------------------------------------------
+
+test.describe('issue #40 : effectif équipe (doublon 409, joueur inconnu 404)', () => {
+  test('ajout membre -> 201, doublon -> 409, joueur inconnu -> 404', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/equipes`, { headers: h, data: bodies().equipe });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const teamId = (await create.json()).data.id;
+
+    const playerId = ids.joueur ?? UUID0;
+    const add1 = await request.post(`${API}/equipes/${teamId}/joueurs`, { headers: h, data: { player_id: playerId } });
+    expect(add1.status(), await add1.text()).toBe(201);
+
+    const add2 = await request.post(`${API}/equipes/${teamId}/joueurs`, { headers: h, data: { player_id: playerId } });
+    expect(add2.status(), await add2.text()).toBe(409);
+    const j2: any = await add2.json();
+    expect(j2.success).toBe(false);
+    expect(j2.message).toContain('déjà');
+
+    const addUnknown = await request.post(`${API}/equipes/${teamId}/joueurs`, { headers: h, data: { player_id: UUID0 } });
+    expect(addUnknown.status(), await addUnknown.text()).toBe(404);
+    const j3: any = await addUnknown.json();
+    expect(j3.success).toBe(false);
+    expect(j3.message).toContain('Joueur introuvable');
+
+    await request.delete(`${API}/equipes/${teamId}`, { headers: auth(superAdmin) });
+  });
+});

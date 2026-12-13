@@ -25,6 +25,11 @@ pub fn db_error_response(e: DatabaseError, action: &str) -> HttpResponse {
             message: Some(m),
             success: false,
         }),
+        DatabaseError::Conflict(m) => HttpResponse::Conflict().json(ApiResponse::<()> {
+            data: (),
+            message: Some(m),
+            success: false,
+        }),
         other => {
             log::error!("{action}: {other:?}");
             HttpResponse::InternalServerError().json(ApiResponse::<()> {
@@ -78,10 +83,11 @@ mod tests {
         let cases = [
             DatabaseError::NotFound("Match with id x not found".to_string()),
             DatabaseError::ValidationError("Seul un match programmé peut être démarré".to_string()),
+            DatabaseError::Conflict("Ce joueur fait déjà partie de l'effectif".to_string()),
             DatabaseError::from(sqlx::Error::RowNotFound),
             DatabaseError::QueryError("Query error: no rows returned by a query...".to_string()),
         ];
-        let attendu = [404, 400, 404, 500];
+        let attendu = [404, 400, 409, 404, 500];
         for (e, status) in cases.into_iter().zip(attendu) {
             let resp = db_error_response(e, "opération test");
             assert_eq!(resp.status().as_u16(), status);

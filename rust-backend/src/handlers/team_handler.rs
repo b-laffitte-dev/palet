@@ -20,27 +20,10 @@ pub struct TeamQuery {
     pub q: Option<String>,
 }
 
+/// Délègue au mapping partagé (issue #36/#40) : NotFound -> 404,
+/// ValidationError -> 400, Conflict -> 409, sinon 500 générique.
 fn db_error_response(e: DatabaseError) -> HttpResponse {
-    match e {
-        DatabaseError::ValidationError(msg) => HttpResponse::BadRequest().json(ApiResponse::<()> {
-            data: (),
-            message: Some(msg),
-            success: false,
-        }),
-        DatabaseError::NotFound(msg) => HttpResponse::NotFound().json(ApiResponse::<()> {
-            data: (),
-            message: Some(msg),
-            success: false,
-        }),
-        other => {
-            log::error!("team db error: {other:?}");
-            HttpResponse::InternalServerError().json(ApiResponse::<()> {
-                data: (),
-                message: Some("Erreur interne".to_string()),
-                success: false,
-            })
-        }
-    }
+    crate::handlers::error::db_error_response(e, "team")
 }
 
 async fn team_or_404(state: &web::Data<AppState>, id: Uuid) -> Result<Option<Team>, DatabaseError> {
