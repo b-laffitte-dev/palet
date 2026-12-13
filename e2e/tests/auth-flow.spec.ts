@@ -39,6 +39,10 @@ test('mauvais mot de passe -> message d\'erreur affiché, pas de redirection', a
   await page.waitForSelector('.page-error', { timeout: 15_000 });
   const err = await page.locator('.page-error').innerText();
   console.log('erreur affichée:', err);
+  // issue #38 : message métier du backend, pas le brut "HTTP 401 for <url>: {...}"
+  expect(err).toContain('Identifiants invalides');
+  expect(err).not.toContain('HTTP');
+  expect(err).not.toContain('localhost');
   expect(page.url()).toContain('/connexion');
 });
 
@@ -60,6 +64,24 @@ test('inscription via le formulaire -> compte créé et connecté', async ({ pag
   expect(login.ok(), `login API après inscription UI: ${await login.text()}`).toBeTruthy();
   const loginJson: any = await login.json();
   expect(loginJson.data.user.role).toBe('fan');
+});
+
+test('inscription avec un email déjà pris -> message métier 409, pas de brut HTTP', async ({ page }) => {
+  await page.goto('/inscription');
+  await page.getByLabel(/Prénom/i).fill('Test');
+  await page.getByLabel(/^Nom/i).fill('E2E');
+  await page.getByLabel(/Email/i).fill(TEST_EMAIL); // compte créé dans beforeAll
+  await page.getByLabel(/Mot de passe/i).first().fill(TEST_PASSWORD);
+  await page.getByLabel(/Confirmer/i).fill(TEST_PASSWORD);
+  await page.getByRole('button', { name: /Créer mon compte/i }).click();
+  await page.waitForSelector('.page-error', { timeout: 15_000 });
+  const err = await page.locator('.page-error').innerText();
+  console.log('erreur doublon affichée:', err);
+  // issue #38 : "Un compte existe déjà..." du backend, sans "HTTP 409" ni URL interne
+  expect(err).toContain('existe déjà');
+  expect(err).not.toContain('HTTP');
+  expect(err).not.toContain('localhost');
+  expect(page.url()).toContain('/inscription');
 });
 
 test('inscription avec mots de passe différents -> erreur de validation', async ({ page }) => {

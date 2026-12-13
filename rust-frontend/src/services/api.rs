@@ -23,6 +23,25 @@ use serde::Serialize;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
+/// Issue #38 : message d'erreur présenté à l'utilisateur. Sur une réponse
+/// d'erreur de l'API, on extrait le `message` métier de l'`ApiResponse` ;
+/// jamais l'URL interne ni le JSON brut (fallback générique sinon).
+fn api_error_message(status: u16, body: &str) -> String {
+    #[derive(serde::Deserialize)]
+    struct ErrorBody {
+        message: Option<String>,
+        success: Option<bool>,
+    }
+    if let Ok(parsed) = serde_json::from_str::<ErrorBody>(body) {
+        if parsed.success == Some(false) {
+            if let Some(m) = parsed.message.filter(|m| !m.is_empty()) {
+                return m;
+            }
+        }
+    }
+    format!("Erreur inattendue (HTTP {status})")
+}
+
 /// API Service for making HTTP requests to the backend
 #[derive(Clone)]
 pub struct ApiService {
@@ -166,10 +185,8 @@ impl ApiService {
             }
 
             if !response.ok() {
-                return Err(format!(
-                    "HTTP {} for {url}: {response_body}",
-                    response.status()
-                ));
+                // Issue #38 : message métier propre, sans URL ni JSON brut.
+                return Err(api_error_message(response.status(), &response_body));
             }
             return serde_json::from_str(&response_body)
                 .map_err(|e| format!("decoding {url} failed: {e}"));
@@ -784,7 +801,47 @@ pub fn url_encode(segment: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
+
+    /// Issue #38 : le message d'erreur affiché à l'utilisateur doit être le
+    /// `message` métier de l'ApiResponse — jamais "HTTP 401 for <url>: <json brut>".
+    #[test]
+    fn erreur_api_extrait_le_message_metier_sans_fuite() {
+        let body = r#"{"data":null,"message":"Identifiants invalides","success":false}"#;
+        let msg = api_error_message(401, body);
+        assert_eq!(msg, "Identifiants invalides");
+        assert!(!msg.contains("HTTP"), "{msg}");
+        assert!(!msg.contains("localhost"), "{msg}");
+    }
+
+    #[test]
+    fn erreur_api_409_register_extrait_le_message_metier() {
+        let body =
+            r#"{"data":null,"message":"Un compte existe déjà pour cet email","success":false}"#;
+        assert_eq!(
+            api_error_message(409, body),
+            "Un compte existe déjà pour cet email"
+        );
+    }
+
+    #[test]
+    fn erreur_api_body_non_json_ou_sans_message_renvoie_un_fallback_generique() {
+        assert_eq!(
+            api_error_message(502, "<html>Bad Gateway</html>"),
+            "Erreur inattendue (HTTP 502)"
+        );
+        assert_eq!(
+            api_error_message(400, r#"{"data":null,"message":null,"success":false}"#),
+            "Erreur inattendue (HTTP 400)"
+        );
+        // un body "success": true n'est pas une erreur -> fallback aussi
+        assert_eq!(
+            api_error_message(500, r#"{"data":{},"message":"x","success":true}"#),
+            "Erreur inattendue (HTTP 500)"
+        );
+    }
+
     use palet_shared::MatchStatus;
 
     /// Sample shaped exactly like `GET /matchs/status/in_progress`
