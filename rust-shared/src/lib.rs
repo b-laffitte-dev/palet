@@ -1088,6 +1088,50 @@ pub enum MatchStatus {
     Disputed,
 }
 
+impl MatchStatus {
+    /// Toutes les valeurs sérialisées (snake_case), ex. pour un message d'erreur.
+    pub const ALL_STR: [&'static str; 6] = [
+        "scheduled",
+        "in_progress",
+        "completed",
+        "postponed",
+        "cancelled",
+        "disputed",
+    ];
+
+    /// Nom sérialisé snake_case (ex. `in_progress`).
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MatchStatus::Scheduled => "scheduled",
+            MatchStatus::InProgress => "in_progress",
+            MatchStatus::Completed => "completed",
+            MatchStatus::Postponed => "postponed",
+            MatchStatus::Cancelled => "cancelled",
+            MatchStatus::Disputed => "disputed",
+        }
+    }
+}
+
+impl std::str::FromStr for MatchStatus {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "scheduled" => Ok(MatchStatus::Scheduled),
+            "in_progress" => Ok(MatchStatus::InProgress),
+            "completed" => Ok(MatchStatus::Completed),
+            "postponed" => Ok(MatchStatus::Postponed),
+            "cancelled" => Ok(MatchStatus::Cancelled),
+            "disputed" => Ok(MatchStatus::Disputed),
+            other => Err(format!(
+                "statut inconnu : {other} (valeurs possibles : {})",
+                MatchStatus::ALL_STR.join(", ")
+            )),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct Match {
     pub id: Uuid,
@@ -1772,6 +1816,39 @@ pub struct CompetitionStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Issue #37 : MatchStatus doit se parser depuis sa forme snake_case et
+    /// refuser toute autre valeur avec la liste des valeurs possibles.
+    #[test]
+    fn match_status_from_str_accepte_les_valeurs_connues() {
+        for (texte, attendu) in [
+            ("scheduled", MatchStatus::Scheduled),
+            ("in_progress", MatchStatus::InProgress),
+            ("completed", MatchStatus::Completed),
+            ("postponed", MatchStatus::Postponed),
+            ("cancelled", MatchStatus::Cancelled),
+            ("disputed", MatchStatus::Disputed),
+        ] {
+            assert_eq!(texte.parse::<MatchStatus>(), Ok(attendu.clone()));
+            assert_eq!(attendu.as_str(), texte);
+        }
+    }
+
+    #[test]
+    fn match_status_from_str_refuse_un_statut_inconnu_avec_les_valeurs_possibles() {
+        let err = "foobar".parse::<MatchStatus>().unwrap_err();
+        assert!(err.contains("foobar"), "{err}");
+        for v in [
+            "scheduled",
+            "in_progress",
+            "completed",
+            "postponed",
+            "cancelled",
+            "disputed",
+        ] {
+            assert!(err.contains(v), "valeurs possibles manquantes dans : {err}");
+        }
+    }
 
     #[test]
     fn la_hierarchie_des_roles_est_strictement_croissante() {

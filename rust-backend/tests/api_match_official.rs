@@ -514,12 +514,12 @@ macro_rules! init_app {
                         .route(
                             "/{id}/unverify",
                             web::post().to(match_handler::unverify_match),
+                        )
+                        .route(
+                            "/status/{status}",
+                            web::get().to(match_handler::get_matches_by_status),
                         ),
-                )
-                .service(web::scope("/matchs/status").route(
-                    "/{status}",
-                    web::get().to(match_handler::get_matches_by_status),
-                )),
+                ),
         )
         .await
     };
@@ -928,4 +928,43 @@ async fn erreur_row_not_found_ne_fuit_pas_vers_le_client() {
     let texte = String::from_utf8_lossy(&body);
     assert!(!texte.contains("no rows returned"));
     assert!(texte.contains("\"success\":false"));
+}
+
+// ============================================
+// ISSUE #37 : GET /matchs/status/{status} avec un statut inconnu -> 400
+// (avant : fallback silencieux sur "scheduled")
+// ============================================
+
+#[actix_web::test]
+async fn status_inconnu_renvoie_400_avec_valeurs_possibles() {
+    let repo = Arc::new(MockMatchRepository::new());
+    repo.push(sample_match(MatchStatus::Scheduled));
+    let app = init_app!(repo);
+
+    let req = test::TestRequest::get()
+        .uri("/matchs/status/foobar")
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body: serde_json::Value = test::read_body_json(resp).await;
+    assert_eq!(body["success"], false);
+    let msg = body["message"].as_str().unwrap();
+    assert!(msg.contains("foobar"), "{msg}");
+    assert!(msg.contains("scheduled"), "{msg}");
+}
+
+#[actix_web::test]
+async fn status_connu_renvoie_200_avec_la_liste() {
+    let repo = Arc::new(MockMatchRepository::new());
+    repo.push(sample_match(MatchStatus::Scheduled));
+    let app = init_app!(repo);
+
+    let req = test::TestRequest::get()
+        .uri("/matchs/status/scheduled")
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = test::read_body_json(resp).await;
+    assert_eq!(body["success"], true);
+    assert!(!body["data"].as_array().unwrap().is_empty());
 }

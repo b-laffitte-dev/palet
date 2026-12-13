@@ -136,7 +136,8 @@ for (const [tpl] of detailEndpoints) {
 }
 
 test('GET /matchs/status/{status} repond 200', async ({ request }) => {
-  const res = await request.get(`${API}/matchs/status/prevu`);
+  // statut valide (issue #37 : un statut inconnu renvoie désormais 400)
+  const res = await request.get(`${API}/matchs/status/scheduled`);
   expect(res.status()).toBe(200);
   const json: any = await res.json();
   expect(Array.isArray(json.data) || json.success === true).toBe(true);
@@ -555,5 +556,30 @@ test.describe('issue #36 : erreurs propres (pas de fuite SQLx / texte brut)', ()
     expect(json.message).toContain('pending');
 
     await request.delete(`${API}/championnats/${id}`, { headers: auth(superAdmin) });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Issue #37 : GET /matchs/status/{status} avec un statut inconnu -> 400
+// (avant : fallback silencieux sur "scheduled").
+// ---------------------------------------------------------------------------
+
+test.describe('issue #37 : filtre par statut invalide -> 400 explicite', () => {
+  test('GET /matchs/status/foobar -> 400 JSON avec les valeurs possibles', async ({ request }) => {
+    const res = await request.get(`${API}/matchs/status/foobar`);
+    expect(res.status()).toBe(400);
+    const json: any = await res.json();
+    expect(json.success).toBe(false);
+    expect(json.message).toContain('foobar');
+    expect(json.message).toContain('scheduled');
+    expect(json.message).toContain('in_progress');
+  });
+
+  test('GET /matchs/status/scheduled -> 200 + liste (pas de régression)', async ({ request }) => {
+    const res = await request.get(`${API}/matchs/status/scheduled`);
+    expect(res.status(), await res.text()).toBe(200);
+    const json: any = await res.json();
+    expect(json.success).toBe(true);
+    expect(Array.isArray(json.data)).toBe(true);
   });
 });

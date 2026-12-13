@@ -182,15 +182,17 @@ pub async fn get_matches_by_status(
     state: web::Data<AppState>,
     status: web::Path<String>,
 ) -> impl Responder {
-    // Parse status from string
-    let match_status = match status.as_str() {
-        "scheduled" => MatchStatus::Scheduled,
-        "in_progress" => MatchStatus::InProgress,
-        "completed" => MatchStatus::Completed,
-        "postponed" => MatchStatus::Postponed,
-        "cancelled" => MatchStatus::Cancelled,
-        "disputed" => MatchStatus::Disputed,
-        _ => MatchStatus::Scheduled,
+    // Issue #37 : un statut inconnu doit être un 400 explicite, pas un
+    // fallback silencieux sur "scheduled".
+    let match_status = match status.as_str().parse::<MatchStatus>() {
+        Ok(s) => s,
+        Err(msg) => {
+            return HttpResponse::BadRequest().json(ApiResponse::<()> {
+                data: (),
+                message: Some(msg),
+                success: false,
+            });
+        }
     };
 
     match state.db.matches.get_matches_by_status(match_status).await {
