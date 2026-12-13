@@ -655,3 +655,34 @@ test.describe('issue #40 : effectif équipe (doublon 409, joueur inconnu 404)', 
     await request.delete(`${API}/equipes/${teamId}`, { headers: auth(superAdmin) });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Issue #41 : validation stricte de l'email à l'inscription (avant :
+// `xss<script>@example.com` accepté en 201).
+// ---------------------------------------------------------------------------
+
+test.describe('issue #41 : email invalide rejeté à l\'inscription', () => {
+  test('POST /auth/register avec `xss<script>@example.com` -> 400', async ({ request }) => {
+    const res = await request.post(`${API}/auth/register`, {
+      data: { email: 'xss<script>@example.com', password: 'Password123!', first_name: 'X', last_name: 'SS' },
+    });
+    expect(res.status(), await res.text()).toBe(400);
+    const json: any = await res.json();
+    expect(json.success).toBe(false);
+    expect(json.message).toContain('email invalide');
+  });
+
+  test('POST /auth/register avec email sans point dans le domaine -> 400', async ({ request }) => {
+    const res = await request.post(`${API}/auth/register`, {
+      data: { email: 'user@localhost', password: 'Password123!', first_name: 'U', last_name: 'S' },
+    });
+    expect(res.status()).toBe(400);
+  });
+
+  test('POST /auth/register avec email valide -> 201 (pas de régression)', async ({ request }) => {
+    const res = await request.post(`${API}/auth/register`, {
+      data: { email: `e2e41-${Date.now()}@example.com`, password: 'Password123!', first_name: 'Jean', last_name: 'Dupont' },
+    });
+    expect(res.status(), await res.text()).toBe(201);
+  });
+});

@@ -84,6 +84,25 @@ test('inscription avec un email déjà pris -> message métier 409, pas de brut 
   expect(page.url()).toContain('/inscription');
 });
 
+test('inscription avec un email invalide (user@localhost, sans point) -> erreur côté formulaire', async ({ page }) => {
+  await page.goto('/inscription');
+  await page.getByLabel(/Prénom/i).fill('Jean');
+  await page.getByLabel(/^Nom/i).fill('Dupont');
+  // NB : un <input type=email> avec "xss<script>@..." est bloqué nativement par
+  // le navigateur (pas d'événement submit) ; on prend un email que le navigateur
+  // accepte mais que la validation stricte (API + formulaire) rejette.
+  await page.getByLabel(/Email/i).fill('user@localhost');
+  await page.getByLabel(/Mot de passe/i).first().fill('Password123!');
+  await page.getByLabel(/Confirmer/i).fill('Password123!');
+  await page.getByRole('button', { name: /Créer mon compte/i }).click();
+  await page.waitForSelector('.page-error', { timeout: 10_000 });
+  const err = await page.locator('.page-error').innerText();
+  console.log('erreur email invalide affichée:', err);
+  // issue #41 : rejeté dès le formulaire (validation partagée avec l'API)
+  expect(err).toContain('email invalide');
+  expect(page.url()).toContain('/inscription');
+});
+
 test('inscription avec mots de passe différents -> erreur de validation', async ({ page }) => {
   await page.goto('/inscription');
   await page.getByLabel(/Prénom/i).fill('Jean');

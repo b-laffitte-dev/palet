@@ -325,19 +325,33 @@ pub struct RegisterRequest {
     pub last_name: String,
 }
 
+/// Validation stricte d'une adresse email (issue #41) via la crate
+/// `validator` : un seul @, partie locale non vide, domaine avec un point,
+/// pas d'espaces ni de caractères de contrôle.
+#[must_use]
+pub fn is_valid_email(email: &str) -> bool {
+    use validator::ValidateEmail;
+    if !email.validate_email() {
+        return false;
+    }
+    // La spec HTML5 de `validator` accepte les domaines sans point
+    // (ex. user@localhost) : on exige un domaine avec au moins un point.
+    match email.rsplit_once('@') {
+        Some((_, domain)) => {
+            domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.')
+        }
+        None => false,
+    }
+}
+
 impl RegisterRequest {
     /// Normalise l'email (trim + minuscules) et valide la requête.
     ///
     /// Retourne l'email normalisé ou un message d'erreur pour un 400.
     pub fn validated(&self) -> Result<String, String> {
         let email = self.email.trim().to_lowercase();
-        let local = email.split('@').next().unwrap_or("");
-        let domain = email.split('@').nth(1).unwrap_or("");
-        if local.is_empty()
-            || !domain.contains('.')
-            || domain.starts_with('.')
-            || domain.ends_with('.')
-        {
+        // Issue #41 : validation stricte (remplace le split('@') maison).
+        if !is_valid_email(&email) {
             return Err(format!("Adresse email invalide : {}", self.email));
         }
         if self.password.len() < 8 {
@@ -1816,6 +1830,46 @@ pub struct CompetitionStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Issue #41 : validation stricte de l'email à l'inscription
+    /// (avant : split('@') maison acceptait `xss<script>@example.com`).
+    #[test]
+    fn register_request_rejette_les_emails_invalides() {
+        let base = |email: &str| RegisterRequest {
+            email: email.to_string(),
+            password: "Password123!".to_string(),
+            first_name: "Jean".to_string(),
+            last_name: "Dupont".to_string(),
+        };
+        for mauvais in [
+            "xss<script>@example.com",
+            "user @example.com", // espace
+            "user@exam ple.com", // espace dans le domaine
+            "user@ex	ample.com", // contrôle
+            "user@example",      // pas de point dans le domaine
+            "@example.com",      // partie locale vide
+            "user@.com",         // domaine commençant par un point
+            "user@example.",     // domaine finissant par un point
+            "user@@example.com", // double @
+            "user@example..com", // double point
+        ] {
+            assert!(
+                base(mauvais).validated().is_err(),
+                "accepté à tort : {mauvais:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn register_request_accepte_et_normalise_un_email_valide() {
+        let r = RegisterRequest {
+            email: "  Jean.DUPONT@Example.FR ".to_string(),
+            password: "Password123!".to_string(),
+            first_name: "Jean".to_string(),
+            last_name: "Dupont".to_string(),
+        };
+        assert_eq!(r.validated().unwrap(), "jean.dupont@example.fr");
+    }
 
     /// Issue #37 : MatchStatus doit se parser depuis sa forme snake_case et
     /// refuser toute autre valeur avec la liste des valeurs possibles.

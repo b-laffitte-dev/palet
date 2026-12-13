@@ -6,6 +6,7 @@ authors = ["Palet Vendéen Team"]
 description = "Shared types and utilities for Palet Vendéen Rust project"
 
 [dependencies]
+validator = { version = "0.21", default-features = false }
 # Serialization
 serde = { workspace = true }
 serde_json = { workspace = true }
