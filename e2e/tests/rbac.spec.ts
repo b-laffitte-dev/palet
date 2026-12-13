@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { API, ACCOUNTS, ensureSession, seedSession, sessionFor } from './session';
+import { API, ACCOUNTS, ensureSession, seedSession, sessionFor, sessionForClub } from './session';
 
 // ---------------------------------------------------------------------------
 // RBAC : matrice d'accès des routes (garde de route) et endpoints /admin.
@@ -326,6 +326,70 @@ test.describe('RBAC espace club (API /clubs)', () => {
     expect((await ok.json()).data.id).toBe(clubId);
   });
 
+  test("issue #33 : club_id forgé à l’inscription est ignoré, détail club -> 403", async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}` };
+    const list = await request.get(`${API}/clubs`, { headers: h });
+    const clubId = (await list.json()).data.data[0].id;
+
+    // un fan tente de s'inscrire EN CLAIMANT un club_id et une licence
+    const email = `e2e-forge-${Date.now()}@example.com`;
+    const reg = await request.post(`${API}/auth/register`, {
+      data: {
+        email,
+        password: 'Password123!',
+        first_name: 'Forge',
+        last_name: 'Test',
+        club_id: clubId,
+        license_number: '79-99999',
+      },
+    });
+    expect(reg.status(), await reg.text()).toBe(201);
+    const regJson: any = await reg.json();
+    expect(regJson.data.user.role).toBe('fan');
+    expect(regJson.data.user.club_id).toBeNull();
+    expect(regJson.data.user.license_number).toBeNull();
+
+    const login = await request.post(`${API}/auth/login`, {
+      data: { email, password: 'Password123!' },
+    });
+    const session: any = await login.json();
+    expect(session.data.user.club_id).toBeNull();
+
+    const ko = await request.get(`${API}/clubs/${clubId}`, {
+      headers: { Authorization: `Bearer ${session.data.token.access_token}` },
+    });
+    expect(ko.status(), await ko.text()).toBe(403);
+  });
+
+  test('club rattaché à son club : 200 sur le sien, 403 sur un autre', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}` };
+    const list = await request.get(`${API}/clubs`, { headers: h });
+    const clubs: any[] = (await list.json()).data.data;
+    const monClub = clubs[0].id;
+    const autre = clubs.length > 1 ? clubs[1].id : clubs[0].id;
+
+    const session = await sessionForClub(request, monClub);
+    expect(JSON.parse(session.user).club_id).toBe(monClub);
+    const ch = { Authorization: `Bearer ${session.access}` };
+
+    const ok = await request.get(`${API}/clubs/${monClub}`, { headers: ch });
+    expect(ok.status(), await ok.text()).toBe(200);
+
+    const ko = await request.get(`${API}/clubs/${autre}`, { headers: ch });
+    expect(ko.status(), await ko.text()).toBe(403);
+
+    // club_id hors rôle club -> 400 (réservé au rôle club)
+    const users = (await (await request.get(`${API}/admin/users`, { headers: h })).json()).data;
+    const joueur = users.find((u: any) => u.email === ACCOUNTS.joueur.email);
+    const bad = await request.patch(`${API}/admin/users/${joueur.id}/role`, {
+      headers: h,
+      data: { role: 'joueur', club_id: monClub },
+    });
+    expect(bad.status()).toBe(400);
+  });
+
   test('POST /clubs avec un joueur -> 403 (gestion réservée à la fédération+)', async ({ request }) => {
     const joueur = await sessionFor(request, 'joueur');
     const res = await request.post(`${API}/clubs`, {
@@ -360,6 +424,19 @@ test.describe('garde de route /clubs/{id} (périmètre club)', () => {
     await page.goto(route, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await page.waitForSelector('#main *', { timeout: 20_000 });
     expect(new URL(page.url()).pathname).toBe(route);
+
+    // responsable de club rattaché : accès à SON club, redirection sur un autre
+    const clubs: any[] = (await list.json()).data.data;
+    const autreId = clubs.length > 1 ? clubs[1].id : clubId;
+    const clubSession = await sessionForClub(request, clubId);
+    seedSession(page, clubSession);
+    await page.goto(route, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForSelector('#main *', { timeout: 20_000 });
+    expect(new URL(page.url()).pathname).toBe(route);
+    if (autreId !== clubId) {
+      await page.goto(`/clubs/${autreId}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      await page.waitForURL(/\/clubs$/, { timeout: 20_000 });
+    }
   });
 });
 

@@ -58,11 +58,13 @@ export async function ensureSession(
 }
 
 /// Promeut un compte au rôle donné via l'API admin (super admin requis).
+/// `clubId` optionnel : rattache le compte à ce club (réservé au rôle club).
 export async function promote(
   request: APIRequestContext,
   superAdmin: Session,
   email: string,
   role: string,
+  clubId?: string,
 ): Promise<void> {
   const list = await request.get(`${API}/admin/users`, {
     headers: { Authorization: `Bearer ${superAdmin.access}` },
@@ -72,7 +74,7 @@ export async function promote(
   if (!target) throw new Error(`compte ${email} introuvable dans /admin/users`);
   const res = await request.patch(`${API}/admin/users/${target.id}/role`, {
     headers: { Authorization: `Bearer ${superAdmin.access}` },
-    data: { role },
+    data: { role, ...(clubId ? { club_id: clubId } : {}) },
   });
   if (!res.ok()) {
     throw new Error(`promotion ${email} -> ${role}: ${res.status()} ${await res.text()}`);
@@ -103,6 +105,23 @@ export async function sessionFor(request: APIRequestContext, role: RoleKey): Pro
   }
   if (session.role !== apiRole) {
     throw new Error(`compte ${account.email} a le rôle ${session.role}, attendu ${apiRole}`);
+  }
+  return session;
+}
+
+/// Session du compte `club` rattaché au club `clubId` (promu via l'admin RBAC,
+/// re-login pour avoir les nouveaux claims dans le JWT).
+export async function sessionForClub(
+  request: APIRequestContext,
+  clubId: string,
+): Promise<Session> {
+  const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+  const account = ACCOUNTS.club;
+  let session = await ensureSession(request, account);
+  const user = JSON.parse(session.user);
+  if (session.role !== API_ROLES.club || user.club_id !== clubId) {
+    await promote(request, superAdmin, account.email, API_ROLES.club, clubId);
+    session = await ensureSession(request, account);
   }
   return session;
 }

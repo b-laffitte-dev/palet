@@ -57,13 +57,16 @@ pub fn PlayerDetail(id: String) -> Element {
                 };
                 let p = api.get_joueur(u).await?;
                 // Hors fédération+, la fiche club n'est lisible que pour son
-                // propre club : on ne fait pas l'appel API sinon (403).
+                // propre club, et seulement par un responsable de club (issue
+                // #33 : un club_id forgé ne doit pas suffire) : on ne fait pas
+                // l'appel API sinon (403).
                 let fiche_visible = auth
                     .read()
                     .user
                     .as_ref()
                     .map(|me| {
-                        me.role.at_least(UserRole::Federation) || me.club_id == Some(p.club_id)
+                        me.role.at_least(UserRole::Federation)
+                            || (me.role.at_least(UserRole::Club) && me.club_id == Some(p.club_id))
                     })
                     .unwrap_or(false);
                 if fiche_visible {

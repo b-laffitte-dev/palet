@@ -75,7 +75,6 @@ async function ensureSession(request: APIRequestContext): Promise<Session> {
       password: TEST_PASSWORD,
       first_name: 'Test',
       last_name: 'E2E',
-      license_number: 'LIC-E2E-1',
     },
   });
   const res = await request.post(`${API}/auth/login`, {

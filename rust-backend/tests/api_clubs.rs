@@ -226,27 +226,27 @@ async fn get_club_joueur_sans_club_403_sur_tout() {
 }
 
 #[actix_web::test]
-async fn get_club_joueur_voit_son_propre_club_mais_pas_les_autres() {
+async fn get_club_joueur_ou_fan_refuse_meme_avec_club_id_forge_issue33() {
+    // Issue #33 : hors fédération+, seul un responsable de club (role Club)
+    // peut lire un détail club. Un fan/joueur porteur d'un club_id forgé
+    // (ex. posé à l'inscription avant le correctif) est refusé partout.
     let (a, b) = deux_clubs();
     let app = app_clubs!(a, b);
 
-    // son club -> 200
-    let req = test::TestRequest::get()
-        .uri(&format!("/clubs/{a}"))
-        .insert_header(bearer(&token_for(UserRole::Joueur, Some(a))))
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body: ApiResponse<Club> = test::read_body_json(resp).await;
-    assert_eq!(body.data.id, a);
-
-    // un autre club -> 403
-    let req = test::TestRequest::get()
-        .uri(&format!("/clubs/{b}"))
-        .insert_header(bearer(&token_for(UserRole::Joueur, Some(a))))
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    for role in [UserRole::Fan, UserRole::Joueur] {
+        for id in [a, b] {
+            let req = test::TestRequest::get()
+                .uri(&format!("/clubs/{id}"))
+                .insert_header(bearer(&token_for(role, Some(a))))
+                .to_request();
+            let resp = test::call_service(&app, req).await;
+            assert_eq!(
+                resp.status(),
+                StatusCode::FORBIDDEN,
+                "{role:?} avec club_id {a} sur /clubs/{id}"
+            );
+        }
+    }
 }
 
 #[actix_web::test]

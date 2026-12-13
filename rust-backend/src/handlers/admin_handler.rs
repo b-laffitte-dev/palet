@@ -9,7 +9,9 @@ use crate::middleware::auth::SuperAdminUser;
 use crate::services::auth_service::{AuthError, AuthService};
 use crate::AppState;
 use actix_web::{web, HttpResponse, Responder};
-use palet_shared::{ApiResponse, UpdateUserRoleRequest, UpdateUserStatusRequest, UserProfile};
+use palet_shared::{
+    ApiResponse, UpdateUserRoleRequest, UpdateUserStatusRequest, UserProfile, UserRole,
+};
 use uuid::Uuid;
 
 /// Liste tous les comptes (super admin uniquement).
@@ -66,10 +68,28 @@ pub async fn update_user_role(
             "Impossible de modifier son propre rôle".to_string(),
         ));
     }
+    let request = request.into_inner();
+    // Issue #33 : un club_id n'a de sens que pour un responsable de club.
+    // Il est refusé pour tout autre rôle et forcé à NULL (un fan/joueur ne
+    // doit jamais porter de club_id, même posé par un admin par erreur).
+    if request.club_id.is_some() && request.role != UserRole::Club {
+        return Err(AuthError::Validation(
+            "club_id ne peut être renseigné que pour le rôle club".to_string(),
+        ));
+    }
+    let club_id = (request.role == UserRole::Club)
+        .then_some(request.club_id)
+        .flatten();
+    if let Some(cid) = club_id {
+        // Le club doit exister, sinon la FK ferait échouer l'UPDATE en 500.
+        if state.db.clubs.get_club(cid).await?.is_none() {
+            return Err(AuthError::NotFound(format!("Club {cid} introuvable")));
+        }
+    }
     let user = state
         .db
         .users
-        .update_user_role(target, &request.role)
+        .update_user_role(target, &request.role, club_id, request.license_number)
         .await?;
     // Changement de rôle : on révoque les sessions pour forcer un re-login
     // avec le nouveau rôle dans le JWT.

@@ -12,7 +12,6 @@ pub fn Inscription() -> Element {
     let mut first_name = use_signal(String::new);
     let mut last_name = use_signal(String::new);
     let mut email = use_signal(String::new);
-    let mut license = use_signal(String::new);
     let mut password = use_signal(String::new);
     let mut confirm = use_signal(String::new);
     let mut busy = use_signal(|| false);
@@ -21,11 +20,10 @@ pub fn Inscription() -> Element {
 
     let on_submit = move |evt: FormEvent| {
         evt.prevent_default();
-        let (first, last, email, lic, pw, conf) = (
+        let (first, last, email, pw, conf) = (
             first_name.read().clone(),
             last_name.read().clone(),
             email.read().clone(),
-            license.read().clone(),
             password.read().clone(),
             confirm.read().clone(),
         );
@@ -47,17 +45,13 @@ pub fn Inscription() -> Element {
         local_error.set(None);
         busy.set(true);
         spawn(async move {
+            // Issue #33 : aucun club_id / license_number à l'inscription,
+            // le rattachement se fait ensuite via l'admin RBAC.
             let request = RegisterRequest {
                 email,
                 password: pw,
                 first_name: first,
                 last_name: last,
-                club_id: None,
-                license_number: if lic.trim().is_empty() {
-                    None
-                } else {
-                    Some(lic.trim().to_string())
-                },
             };
             match register(request).await {
                 Ok(()) => {
@@ -82,7 +76,9 @@ pub fn Inscription() -> Element {
             main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
                 div { class: "max-w-7xl mx-auto",
                     h1 { class: "page-title", "Inscription" }
-                    p { class: "page-sub", "Créez votre compte de joueur (licence FNSMR)." }
+                    p { class: "page-sub",
+                        "Créez votre compte. Le rattachement à votre club et votre licence FNSMR se fait ensuite auprès de votre responsable de club."
+                    }
                     form { class: "page-form", onsubmit: on_submit,
                         label {
                             "Prénom"
@@ -95,10 +91,6 @@ pub fn Inscription() -> Element {
                         label {
                             "Email"
                             input { class: "page-input", r#type: "email", placeholder: "vous@exemple.fr", value: "{email}", oninput: move |evt: FormEvent| email.set(evt.value()) }
-                        }
-                        label {
-                            "Numéro de licence (optionnel)"
-                            input { class: "page-input", r#type: "text", placeholder: "79-12345", value: "{license}", oninput: move |evt: FormEvent| license.set(evt.value()) }
                         }
                         label {
                             "Mot de passe (8 caractères min.)"

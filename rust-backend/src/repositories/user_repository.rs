@@ -17,10 +17,15 @@ pub trait UserRepository: Send + Sync {
     async fn find_by_license(&self, license: &str) -> Result<Option<UserAccount>, DatabaseError>;
     async fn update_last_login(&self, id: Uuid) -> Result<(), DatabaseError>;
     async fn list_users(&self) -> Result<Vec<UserAccount>, DatabaseError>;
+    /// Change le rôle d'un compte et applique le rattachement club/licence :
+    /// `club_id` est posé tel quel (le handler le force à `None` hors rôle
+    /// `club`), `license_number` est posé seulement si `Some` (COALESCE).
     async fn update_user_role(
         &self,
         id: Uuid,
         role: &palet_shared::UserRole,
+        club_id: Option<Uuid>,
+        license_number: Option<String>,
     ) -> Result<UserAccount, DatabaseError>;
     async fn update_user_status(
         &self,
@@ -159,14 +164,20 @@ impl UserRepository for PostgresUserRepository {
         &self,
         id: Uuid,
         role: &palet_shared::UserRole,
+        club_id: Option<Uuid>,
+        license_number: Option<String>,
     ) -> Result<UserAccount, DatabaseError> {
-        let row =
-            sqlx::query("UPDATE users SET role = $1, updated_at = $2 WHERE id = $3 RETURNING *")
-                .bind(enum_to_db_string(role))
-                .bind(OffsetDateTime::now_utc())
-                .bind(id)
-                .fetch_optional(&*self.pool)
-                .await?;
+        let row = sqlx::query(
+            r#"UPDATE users SET role = $1, club_id = $2, license_number = COALESCE($3, license_number), updated_at = $4
+               WHERE id = $5 RETURNING *"#,
+        )
+        .bind(enum_to_db_string(role))
+        .bind(club_id)
+        .bind(license_number)
+        .bind(OffsetDateTime::now_utc())
+        .bind(id)
+        .fetch_optional(&*self.pool)
+        .await?;
         row.map(Self::row_to_user)
             .transpose()?
             .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))

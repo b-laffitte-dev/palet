@@ -683,7 +683,11 @@ impl ApiService {
             .request_json(
                 "PATCH",
                 &format!("/admin/users/{id}/role"),
-                Some(&palet_shared::UpdateUserRoleRequest { role }),
+                Some(&palet_shared::UpdateUserRoleRequest {
+                    role,
+                    club_id: None,
+                    license_number: None,
+                }),
             )
             .await?;
         Ok(response.data)

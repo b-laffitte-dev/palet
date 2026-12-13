@@ -149,11 +149,13 @@ impl AuthService {
                 password_hash,
                 first_name: request.first_name.trim().to_string(),
                 last_name: request.last_name.trim().to_string(),
-                // Compte simple à l'inscription ; le rôle Joueur (licence) est
-                // attribué ensuite par un club ou la fédération via l'admin RBAC.
+                // Compte simple à l'inscription : ni rôle supérieur, ni
+                // club_id, ni licence (issue #33 — un club_id choisi par le
+                // client serait un IDOR sur le périmètre club). Le rattachement
+                // club/licence se fait ensuite via l'admin RBAC.
                 role: UserRole::Fan,
-                club_id: request.club_id,
-                license_number: request.license_number,
+                club_id: None,
+                license_number: None,
             })
             .await?;
         let token = self.issue_tokens(&user).await?;
@@ -377,6 +379,8 @@ mod tests {
             &self,
             id: Uuid,
             role: &UserRole,
+            club_id: Option<Uuid>,
+            license_number: Option<String>,
         ) -> Result<UserAccount, DatabaseError> {
             let mut users = self.users.lock().unwrap();
             let user = users
@@ -384,6 +388,10 @@ mod tests {
                 .find(|u| u.id == id)
                 .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))?;
             user.role = *role;
+            user.club_id = club_id;
+            if let Some(l) = license_number {
+                user.license_number = Some(l);
+            }
             Ok(user.clone())
         }
 
@@ -459,8 +467,6 @@ mod tests {
             password: "motdepasse-solide".to_string(),
             first_name: "Jean".to_string(),
             last_name: "Dupont".to_string(),
-            club_id: None,
-            license_number: None,
         }
     }
 

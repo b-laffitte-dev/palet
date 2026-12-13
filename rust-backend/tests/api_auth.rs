@@ -9,7 +9,7 @@ use palet_backend::{
     db::{Database, DatabaseError, DivisionRepository, UserRepository},
     handlers::{auth_handler, division_handler},
     models::user::{NewUser, RefreshToken, UserAccount},
-    services::auth_service::{create_token, Claims, ACCESS_TOKEN_TYPE},
+    services::auth_service::{create_token, validate_token, Claims, ACCESS_TOKEN_TYPE},
     AppState,
 };
 use palet_shared::{
@@ -123,6 +123,8 @@ impl UserRepository for MockUserRepository {
         &self,
         id: Uuid,
         role: &UserRole,
+        club_id: Option<Uuid>,
+        license_number: Option<String>,
     ) -> Result<UserAccount, DatabaseError> {
         let mut users = self.users.lock().unwrap();
         let user = users
@@ -130,6 +132,10 @@ impl UserRepository for MockUserRepository {
             .find(|u| u.id == id)
             .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))?;
         user.role = *role;
+        user.club_id = club_id;
+        if let Some(l) = license_number {
+            user.license_number = Some(l);
+        }
         Ok(user.clone())
     }
 
@@ -339,6 +345,36 @@ async fn register_returns_201_with_tokens_and_profile() {
     assert!(!body.data.token.access_token.is_empty());
     assert!(!body.data.token.refresh_token.is_empty());
     assert_eq!(body.data.token.token_type, "Bearer");
+}
+
+#[actix_web::test]
+async fn register_ignore_club_id_et_license_forces_issue33() {
+    // Régression issue #33 : un club_id / license_number envoyé à
+    // l'inscription ne doit JAMAIS être stocké ni mis dans le JWT
+    // (sinon IDOR sur le périmètre club via check_club_scope).
+    let app = init_app!();
+    let mut body = register_body();
+    let club_id = Uuid::new_v4();
+    body["club_id"] = serde_json::json!(club_id.to_string());
+    body["license_number"] = serde_json::json!("79-99999");
+    let resp = post_json!(&app, "/auth/register", body, None::<String>);
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body: ApiResponse<AuthResponse> = test::read_body_json(resp).await;
+    assert_eq!(
+        body.data.user.club_id, None,
+        "club_id forgé doit être ignoré"
+    );
+    assert_eq!(body.data.user.license_number, None);
+    let claims = validate_token(
+        &AppConfig::default().jwt_secret,
+        &body.data.token.access_token,
+        ACCESS_TOKEN_TYPE,
+    )
+    .expect("claims du token");
+    assert_eq!(
+        claims.club_id, None,
+        "le JWT ne doit pas contenir le club_id forgé"
+    );
 }
 
 #[actix_web::test]

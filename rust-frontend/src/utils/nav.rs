@@ -69,9 +69,11 @@ pub(crate) fn required_role(route: &Route) -> Option<UserRole> {
 /// - Route protégée : il faut un rôle suffisant (`role.at_least(required)`) ;
 ///   un anonyme est redirigé vers la page fédération (accueil public), un
 ///   connecté sans le rôle suffisant vers la home.
-/// - Détail club `/clubs/{id}` : hors rôle fédération+, seul le détail de
-///   son propre club est autorisé ; les autres redirigent vers `/clubs`
-///   (la liste, elle, reste visible par tous les comptes connectés).
+/// - Détail club `/clubs/{id}` : hors rôle fédération+, seul un
+///   **responsable de club** (`role >= Club`) dont le `club_id` correspond
+///   est autorisé ; les autres (fan/joueur, ou club sans correspondance)
+///   redirigent vers `/clubs` (la liste reste visible par tous les comptes
+///   connectés). Issue #33 : un `club_id` forgé à l'inscription ne suffit plus.
 pub(crate) fn guard_action(
     route: &Route,
     role: Option<UserRole>,
@@ -84,10 +86,16 @@ pub(crate) fn guard_action(
         return match role {
             None => GuardAction::Redirect(Route::Federation),
             Some(role) if role.at_least(UserRole::Federation) => GuardAction::Allow,
-            Some(_) => match (Uuid::parse_str(id), club_id) {
+            // Hors fédération+, seul un responsable de club (rôle Club) voit
+            // le détail de SON propre club. Un fan/joueur est toujours
+            // redirigé vers la liste, même s'il porte un club_id (issue #33 :
+            // un club_id forgé à l'inscription ne donnait auparavant accès
+            // au détail de n'importe quel club).
+            Some(role) if role.at_least(UserRole::Club) => match (Uuid::parse_str(id), club_id) {
                 (Ok(wanted), Some(own)) if wanted == own => GuardAction::Allow,
                 _ => GuardAction::Redirect(Route::Clubs),
             },
+            Some(_) => GuardAction::Redirect(Route::Clubs),
         };
     }
     match required_role(route) {
@@ -391,7 +399,38 @@ mod tests {
     fn detail_club_hors_federation_seul_son_propre_club_est_autorise() {
         let mon_club = Uuid::new_v4();
         let autre = Uuid::new_v4();
-        for role in [UserRole::Fan, UserRole::Joueur, UserRole::Club] {
+        // Seul un responsable de club (rôle Club) voit le détail d'un club :
+        // son propre club est autorisé, tout autre redirige vers la liste.
+        assert_eq!(
+            guard_action(
+                &Route::ClubDetail {
+                    id: mon_club.to_string()
+                },
+                Some(UserRole::Club),
+                Some(mon_club)
+            ),
+            GuardAction::Allow,
+            "club sur son club"
+        );
+        assert_eq!(
+            guard_action(
+                &Route::ClubDetail {
+                    id: autre.to_string()
+                },
+                Some(UserRole::Club),
+                Some(mon_club)
+            ),
+            GuardAction::Redirect(Route::Clubs),
+            "club sur un autre club"
+        );
+    }
+
+    #[test]
+    fn detail_club_fan_ou_joueur_jamais_autorise_meme_avec_club_id() {
+        // Régression issue #33 : un club_id forgé (ex. à l'inscription) ne
+        // doit plus donner accès au détail club à un fan/joueur.
+        let mon_club = Uuid::new_v4();
+        for role in [UserRole::Fan, UserRole::Joueur] {
             assert_eq!(
                 guard_action(
                     &Route::ClubDetail {
@@ -400,19 +439,8 @@ mod tests {
                     Some(role),
                     Some(mon_club)
                 ),
-                GuardAction::Allow,
-                "{role:?} sur son club"
-            );
-            assert_eq!(
-                guard_action(
-                    &Route::ClubDetail {
-                        id: autre.to_string()
-                    },
-                    Some(role),
-                    Some(mon_club)
-                ),
                 GuardAction::Redirect(Route::Clubs),
-                "{role:?} sur un autre club"
+                "{role:?} avec club_id forgé ne doit pas voir le détail club"
             );
         }
     }

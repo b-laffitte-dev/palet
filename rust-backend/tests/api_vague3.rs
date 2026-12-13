@@ -516,6 +516,8 @@ impl UserRepository for MockUserRepository {
         &self,
         _id: Uuid,
         _role: &palet_shared::UserRole,
+        _club_id: Option<Uuid>,
+        _license_number: Option<String>,
     ) -> Result<UserAccount, DatabaseError> {
         unimplemented!()
     }

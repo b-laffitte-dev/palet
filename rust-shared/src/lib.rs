@@ -310,15 +310,19 @@ pub struct AuthToken {
     pub token_type: String,
 }
 
-/// Inscription d'un nouveau compte (rôle `player` attribué par défaut).
+/// Inscription d'un nouveau compte (rôle `fan` attribué par défaut).
+///
+/// Sécurité (issue #33) : `club_id` et `license_number` ne sont **pas**
+/// des champs d'inscription — un client ne peut pas choisir son club à la
+/// création du compte (sinon IDOR sur le périmètre club). Le rattachement
+/// se fait ensuite via l'admin RBAC (`PATCH /admin/users/{id}/role`).
+/// Un JSON contenant ces clés est accepté mais les clés sont ignorées.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct RegisterRequest {
     pub email: String,
     pub password: String,
     pub first_name: String,
     pub last_name: String,
-    pub club_id: Option<Uuid>,
-    pub license_number: Option<String>,
 }
 
 impl RegisterRequest {
@@ -358,9 +362,19 @@ pub struct RefreshTokenRequest {
 }
 
 /// Changement de rôle d'un utilisateur — réservé au super admin (RBAC).
+///
+/// `club_id` (resp. `license_number`) permet de rattacher le compte à un club
+/// (resp. une licence FNSMR) lors du changement de rôle ; omis = inchangé pour
+/// la licence, et pour `club_id` : renseigné si le rôle visé est `club`,
+/// forcé à `NULL` sinon (un club_id n'a de sens que pour un responsable de
+/// club — voir issue #33).
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct UpdateUserRoleRequest {
     pub role: UserRole,
+    #[serde(default)]
+    pub club_id: Option<Uuid>,
+    #[serde(default)]
+    pub license_number: Option<String>,
 }
 
 /// Changement de statut d'un compte — réservé au super admin (RBAC).
@@ -1887,9 +1901,38 @@ mod tests {
             password: "motdepasse-solide".to_string(),
             first_name: "Jean".to_string(),
             last_name: "Dupont".to_string(),
-            club_id: None,
-            license_number: None,
         }
+    }
+
+    #[test]
+    fn register_request_ignore_les_champs_club_id_et_license_forces() {
+        // Issue #33 : un client ne peut pas choisir son club à l'inscription.
+        // Les clés inconnues sont ignorées (pas d'erreur 400 pour rester
+        // rétrocompatible), elles n'existent tout simplement plus sur le type.
+        let json = serde_json::json!({
+            "email": "jean@example.fr",
+            "password": "motdepasse-solide",
+            "first_name": "Jean",
+            "last_name": "Dupont",
+            "club_id": "e7dc17c0-a2db-49f1-a0d6-9ef9cda493bb",
+            "license_number": "79-99999"
+        });
+        let req: RegisterRequest = serde_json::from_value(json).expect("désérialisation");
+        assert_eq!(req.email, "jean@example.fr");
+    }
+
+    #[test]
+    fn update_user_role_request_club_id_et_license_optionnels() {
+        let minimal: UpdateUserRoleRequest =
+            serde_json::from_str(r#"{"role":"club"}"#).expect("sans club_id");
+        assert_eq!(minimal.club_id, None);
+        assert_eq!(minimal.license_number, None);
+        let complet: UpdateUserRoleRequest = serde_json::from_str(
+            r#"{"role":"club","club_id":"e7dc17c0-a2db-49f1-a0d6-9ef9cda493bb","license_number":"79-12345"}"#,
+        )
+        .expect("avec club_id");
+        assert!(complet.club_id.is_some());
+        assert_eq!(complet.license_number.as_deref(), Some("79-12345"));
     }
 
     #[test]

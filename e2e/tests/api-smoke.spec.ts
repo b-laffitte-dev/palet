@@ -158,7 +158,6 @@ test.describe('endpoints /auth', () => {
         password,
         first_name: 'Smoke',
         last_name: 'E2E',
-        license_number: `LIC-SMK-${Date.now()}`,
       },
     });
     expect(res.status(), await res.text()).toBeLessThan(300);

@@ -96,6 +96,8 @@ impl UserRepository for MockUserRepository {
         &self,
         id: Uuid,
         role: &UserRole,
+        club_id: Option<Uuid>,
+        license_number: Option<String>,
     ) -> Result<UserAccount, DatabaseError> {
         let mut users = self.users.lock().unwrap();
         let user = users
@@ -103,6 +105,10 @@ impl UserRepository for MockUserRepository {
             .find(|u| u.id == id)
             .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))?;
         user.role = *role;
+        user.club_id = club_id;
+        if let Some(l) = license_number {
+            user.license_number = Some(l);
+        }
         Ok(user.clone())
     }
     async fn update_user_status(
@@ -263,6 +269,8 @@ async fn update_user_role_changes_role() {
         ))
         .set_json(UpdateUserRoleRequest {
             role: UserRole::Club,
+            club_id: None,
+            license_number: None,
         })
         .to_request();
     let resp = test::call_service(&app, req).await;
@@ -286,6 +294,8 @@ async fn update_user_role_forbidden_on_self_and_federation() {
         ))
         .set_json(UpdateUserRoleRequest {
             role: UserRole::Fan,
+            club_id: None,
+            license_number: None,
         })
         .to_request();
     let resp = test::call_service(&app, req).await;
@@ -300,6 +310,8 @@ async fn update_user_role_forbidden_on_self_and_federation() {
         ))
         .set_json(UpdateUserRoleRequest {
             role: UserRole::SuperAdmin,
+            club_id: None,
+            license_number: None,
         })
         .to_request();
     let resp = test::call_service(&app, req).await;
@@ -319,6 +331,8 @@ async fn update_user_role_unknown_user_is_404() {
         ))
         .set_json(UpdateUserRoleRequest {
             role: UserRole::Joueur,
+            club_id: None,
+            license_number: None,
         })
         .to_request();
     let resp = test::call_service(&app, req).await;
