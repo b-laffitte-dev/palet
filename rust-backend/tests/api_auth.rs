@@ -29,15 +29,6 @@ struct MockUserRepository {
     tokens: Mutex<Vec<RefreshToken>>,
 }
 
-impl MockUserRepository {
-    fn new() -> Self {
-        Self {
-            users: Mutex::new(Vec::new()),
-            tokens: Mutex::new(Vec::new()),
-        }
-    }
-}
-
 #[async_trait]
 impl UserRepository for MockUserRepository {
     async fn find_by_license(&self, license: &str) -> Result<Option<UserAccount>, DatabaseError> {
@@ -252,13 +243,20 @@ impl DivisionRepository for MockDivisionRepository {
 // ============================================
 
 fn test_state() -> web::Data<AppState> {
+    test_state_with(Vec::new())
+}
+
+fn test_state_with(users: Vec<UserAccount>) -> web::Data<AppState> {
     let pool = PgPoolOptions::new()
         .max_connections(1)
         .acquire_timeout(std::time::Duration::from_millis(500))
         .connect_lazy("postgres://palet:palet@localhost:5432/palet")
         .expect("création du pool lazy");
     let mut db = Database::new(pool);
-    db.users = Arc::new(MockUserRepository::new());
+    db.users = Arc::new(MockUserRepository {
+        users: Mutex::new(users),
+        tokens: Mutex::new(Vec::new()),
+    });
     db.divisions = Arc::new(MockDivisionRepository {
         divisions: Mutex::new(Vec::new()),
     });
@@ -268,11 +266,51 @@ fn test_state() -> web::Data<AppState> {
     })
 }
 
+/// Compte actif en mock + son access token (sub réel) — issue #34 : les
+/// extracteurs relisent le compte en base, il faut un sub qui existe.
+fn user_and_token(role: UserRole) -> (UserAccount, String) {
+    let now = OffsetDateTime::now_utc();
+    let user = UserAccount {
+        id: Uuid::new_v4(),
+        email: format!("{}-{role:?}-@example.fr", Uuid::new_v4().simple()),
+        username: None,
+        password_hash: "hash".to_string(),
+        first_name: "Test".to_string(),
+        last_name: "User".to_string(),
+        role,
+        club_id: None,
+        license_number: None,
+        category: "senior".to_string(),
+        status: UserStatus::Active,
+        email_verified: true,
+        last_login: None,
+        created_at: now,
+        updated_at: now,
+    };
+    let token = create_token(
+        &AppConfig::default().jwt_secret,
+        &Claims {
+            sub: user.id.to_string(),
+            email: user.email.clone(),
+            role,
+            club_id: None,
+            token_type: ACCESS_TOKEN_TYPE.to_string(),
+            iat: now.unix_timestamp(),
+            exp: (now + Duration::hours(1)).unix_timestamp(),
+        },
+    )
+    .expect("token");
+    (user, token)
+}
+
 macro_rules! init_app {
     () => {
+        init_app!(test_state())
+    };
+    ($state:expr) => {
         test::init_service(
             App::new()
-                .app_data(test_state())
+                .app_data($state)
                 .service(
                     web::scope("/auth")
                         .route("/register", web::post().to(auth_handler::register))
@@ -298,22 +336,6 @@ macro_rules! post_json {
         }
         test::call_service($app, req.to_request()).await
     }};
-}
-
-fn claims_for(role: UserRole) -> Claims {
-    Claims {
-        sub: Uuid::new_v4().to_string(),
-        email: "test@example.fr".to_string(),
-        role,
-        club_id: None,
-        token_type: ACCESS_TOKEN_TYPE.to_string(),
-        iat: OffsetDateTime::now_utc().unix_timestamp(),
-        exp: (OffsetDateTime::now_utc() + Duration::hours(1)).unix_timestamp(),
-    }
-}
-
-fn token_for(role: UserRole) -> String {
-    create_token(&AppConfig::default().jwt_secret, &claims_for(role)).expect("token")
 }
 
 fn register_body() -> serde_json::Value {
@@ -508,7 +530,9 @@ async fn logout_revokes_refresh_token() {
 
 #[actix_web::test]
 async fn protected_write_requires_admin_role() {
-    let app = init_app!();
+    let (joueur, joueur_token) = user_and_token(UserRole::Joueur);
+    let (fed, fed_token) = user_and_token(UserRole::Federation);
+    let app = init_app!(test_state_with(vec![joueur, fed]));
     let body = serde_json::json!({
         "name": "D1",
         "league": "Deux-Sèvres",
@@ -518,19 +542,9 @@ async fn protected_write_requires_admin_role() {
     let resp = post_json!(&app, "/divisions", body.clone(), None::<String>);
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 
-    let resp = post_json!(
-        &app,
-        "/divisions",
-        body.clone(),
-        Some(token_for(UserRole::Joueur))
-    );
+    let resp = post_json!(&app, "/divisions", body.clone(), Some(joueur_token));
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 
-    let resp = post_json!(
-        &app,
-        "/divisions",
-        body,
-        Some(token_for(UserRole::Federation))
-    );
+    let resp = post_json!(&app, "/divisions", body, Some(fed_token));
     assert_eq!(resp.status(), StatusCode::CREATED);
 }

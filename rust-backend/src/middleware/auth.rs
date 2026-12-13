@@ -9,11 +9,15 @@ use crate::AppState;
 use actix_web::dev::Payload;
 use actix_web::http::header;
 use actix_web::{web, Error, FromRequest, HttpRequest};
-use palet_shared::UserRole;
-use std::future::{ready, Ready};
+use palet_shared::{UserRole, UserStatus};
+use std::future::Future;
+use std::pin::Pin;
 use uuid::Uuid;
 
-pub fn extract_access_claims(req: &HttpRequest) -> Result<Claims, AuthError> {
+/// Future boxée des extracteurs (le contrôle du compte en base est async).
+type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + 'static>>;
+
+pub async fn extract_access_claims(req: &HttpRequest) -> Result<Claims, AuthError> {
     let Some(state) = req.app_data::<web::Data<AppState>>() else {
         return Err(AuthError::Internal(
             "État de l'application indisponible".to_string(),
@@ -33,8 +37,28 @@ pub fn extract_access_claims(req: &HttpRequest) -> Result<Claims, AuthError> {
             "Format attendu : Bearer <token>".to_string(),
         ));
     };
-    validate_token(&state.config.jwt_secret, token, ACCESS_TOKEN_TYPE)
-        .map_err(|_| AuthError::Unauthorized("Token invalide ou expiré".to_string()))
+    let mut claims = validate_token(&state.config.jwt_secret, token, ACCESS_TOKEN_TYPE)
+        .map_err(|_| AuthError::Unauthorized("Token invalide ou expiré".to_string()))?;
+
+    // Issue #34 : un JWT access reste valable 24 h, ce qui laissait un
+    // compte suspendu (ou un rôle révoqué) utiliser l'API jusqu'à expiry.
+    // Le compte est donc relu en base à chaque requête authentifiée : statut
+    // actif exigé, rôle et club_id resynchronisés (décisions admin immédiates).
+    let user_id = Uuid::parse_str(&claims.sub)
+        .map_err(|_| AuthError::Unauthorized("Claim sub invalide".to_string()))?;
+    let user = state
+        .db
+        .users
+        .find_by_id(user_id)
+        .await
+        .map_err(|e| AuthError::Internal(format!("lecture du compte: {e}")))?
+        .ok_or_else(|| AuthError::Unauthorized("Compte introuvable".to_string()))?;
+    if user.status != UserStatus::Active {
+        return Err(AuthError::Unauthorized("Compte désactivé".to_string()));
+    }
+    claims.role = user.role;
+    claims.club_id = user.club_id.map(|c| c.to_string());
+    Ok(claims)
 }
 
 /// Fédération ou super admin : l'administration fédéral englobe tout.
@@ -59,15 +83,18 @@ pub struct ClubManagerUser(pub Claims);
 
 impl FromRequest for ClubManagerUser {
     type Error = Error;
-    type Future = Ready<Result<Self, Error>>;
+    type Future = BoxFuture<Result<Self, Error>>;
 
     fn from_request(req: &HttpRequest, _payload: &mut Payload) -> Self::Future {
-        ready(match extract_access_claims(req) {
-            Ok(claims) if is_club_manager(&claims.role) => Ok(ClubManagerUser(claims)),
-            Ok(_) => Err(Error::from(AuthError::Forbidden(
-                "Rôle responsable de club ou administrateur requis".to_string(),
-            ))),
-            Err(e) => Err(Error::from(e)),
+        let req = req.clone();
+        Box::pin(async move {
+            match extract_access_claims(&req).await {
+                Ok(claims) if is_club_manager(&claims.role) => Ok(ClubManagerUser(claims)),
+                Ok(_) => Err(Error::from(AuthError::Forbidden(
+                    "Rôle responsable de club ou administrateur requis".to_string(),
+                ))),
+                Err(e) => Err(Error::from(e)),
+            }
         })
     }
 }
@@ -102,14 +129,16 @@ pub struct AuthUser(pub Claims);
 
 impl FromRequest for AuthUser {
     type Error = Error;
-    type Future = Ready<Result<Self, Error>>;
+    type Future = BoxFuture<Result<Self, Error>>;
 
     fn from_request(req: &HttpRequest, _payload: &mut Payload) -> Self::Future {
-        ready(
-            extract_access_claims(req)
+        let req = req.clone();
+        Box::pin(async move {
+            extract_access_claims(&req)
+                .await
                 .map(AuthUser)
-                .map_err(Error::from),
-        )
+                .map_err(Error::from)
+        })
     }
 }
 
@@ -118,15 +147,18 @@ pub struct SuperAdminUser(pub Claims);
 
 impl FromRequest for SuperAdminUser {
     type Error = Error;
-    type Future = Ready<Result<Self, Error>>;
+    type Future = BoxFuture<Result<Self, Error>>;
 
     fn from_request(req: &HttpRequest, _payload: &mut Payload) -> Self::Future {
-        ready(match extract_access_claims(req) {
-            Ok(claims) if claims.role.is_super_admin() => Ok(SuperAdminUser(claims)),
-            Ok(_) => Err(Error::from(AuthError::Forbidden(
-                "Rôle super admin requis".to_string(),
-            ))),
-            Err(e) => Err(Error::from(e)),
+        let req = req.clone();
+        Box::pin(async move {
+            match extract_access_claims(&req).await {
+                Ok(claims) if claims.role.is_super_admin() => Ok(SuperAdminUser(claims)),
+                Ok(_) => Err(Error::from(AuthError::Forbidden(
+                    "Rôle super admin requis".to_string(),
+                ))),
+                Err(e) => Err(Error::from(e)),
+            }
         })
     }
 }
@@ -136,15 +168,18 @@ pub struct AdminUser(pub Claims);
 
 impl FromRequest for AdminUser {
     type Error = Error;
-    type Future = Ready<Result<Self, Error>>;
+    type Future = BoxFuture<Result<Self, Error>>;
 
     fn from_request(req: &HttpRequest, _payload: &mut Payload) -> Self::Future {
-        ready(match extract_access_claims(req) {
-            Ok(claims) if is_admin(&claims.role) => Ok(AdminUser(claims)),
-            Ok(_) => Err(Error::from(AuthError::Forbidden(
-                "Rôle administrateur (commission) requis".to_string(),
-            ))),
-            Err(e) => Err(Error::from(e)),
+        let req = req.clone();
+        Box::pin(async move {
+            match extract_access_claims(&req).await {
+                Ok(claims) if is_admin(&claims.role) => Ok(AdminUser(claims)),
+                Ok(_) => Err(Error::from(AuthError::Forbidden(
+                    "Rôle administrateur (commission) requis".to_string(),
+                ))),
+                Err(e) => Err(Error::from(e)),
+            }
         })
     }
 }
@@ -154,15 +189,18 @@ pub struct OfficialUser(pub Claims);
 
 impl FromRequest for OfficialUser {
     type Error = Error;
-    type Future = Ready<Result<Self, Error>>;
+    type Future = BoxFuture<Result<Self, Error>>;
 
     fn from_request(req: &HttpRequest, _payload: &mut Payload) -> Self::Future {
-        ready(match extract_access_claims(req) {
-            Ok(claims) if is_match_official(&claims.role) => Ok(OfficialUser(claims)),
-            Ok(_) => Err(Error::from(AuthError::Forbidden(
-                "Rôle arbitre ou administrateur requis".to_string(),
-            ))),
-            Err(e) => Err(Error::from(e)),
+        let req = req.clone();
+        Box::pin(async move {
+            match extract_access_claims(&req).await {
+                Ok(claims) if is_match_official(&claims.role) => Ok(OfficialUser(claims)),
+                Ok(_) => Err(Error::from(AuthError::Forbidden(
+                    "Rôle arbitre ou administrateur requis".to_string(),
+                ))),
+                Err(e) => Err(Error::from(e)),
+            }
         })
     }
 }

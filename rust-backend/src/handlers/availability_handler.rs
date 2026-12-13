@@ -91,7 +91,7 @@ pub async fn set_dispo(
     id: web::Path<Uuid>,
     body: web::Json<SetAvailabilityRequest>,
 ) -> impl Responder {
-    let claims = match extract_access_claims(&req) {
+    let claims = match extract_access_claims(&req).await {
         Ok(c) => c,
         Err(e) => return auth_error_response(e),
     };

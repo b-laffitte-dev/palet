@@ -8,15 +8,17 @@ use palet_backend::{
     config::AppConfig,
     db::{
         CompetitionRepository, Database, DatabaseError, MatchRepository, NewsRepository,
-        PlayerRepository, TeamRepository,
+        PlayerRepository, TeamRepository, UserRepository,
     },
     handlers::{competition_handler, news_handler, player_handler, team_handler},
+    models::user::{RefreshToken, UserAccount},
     services::auth_service::{create_token, Claims, ACCESS_TOKEN_TYPE},
     AppState,
 };
 use palet_shared::*;
 use sqlx::postgres::PgPoolOptions;
-use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
@@ -24,9 +26,106 @@ use uuid::Uuid;
 // HELPERS
 // ============================================
 
+/// Registre sub -> (rôle, club_id) alimenté par claims_for : issue #34, les
+/// extracteurs relisent le compte en base, le sub du token doit exister dans
+/// le mock users avec le bon rôle/club_id.
+type SubRegistry = Mutex<HashMap<Uuid, (UserRole, Option<Uuid>)>>;
+
+static SUB_REGISTRY: OnceLock<SubRegistry> = OnceLock::new();
+
+fn registry() -> &'static SubRegistry {
+    SUB_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Mock users : find_by_id résout via le registre (compte toujours actif).
+struct MockUserRepository;
+
+#[async_trait]
+impl UserRepository for MockUserRepository {
+    async fn create_user(
+        &self,
+        _n: palet_backend::models::user::NewUser,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn find_by_email(&self, _e: &str) -> Result<Option<UserAccount>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<UserAccount>, DatabaseError> {
+        let found = registry().lock().unwrap().get(&id).cloned();
+        Ok(found.map(|(role, club_id)| {
+            let now = OffsetDateTime::now_utc();
+            UserAccount {
+                id,
+                email: format!("{id}-@example.fr"),
+                username: None,
+                password_hash: "hash".to_string(),
+                first_name: "Test".to_string(),
+                last_name: "User".to_string(),
+                role,
+                club_id,
+                license_number: None,
+                category: "senior".to_string(),
+                status: UserStatus::Active,
+                email_verified: true,
+                last_login: None,
+                created_at: now,
+                updated_at: now,
+            }
+        }))
+    }
+    async fn find_by_license(&self, _l: &str) -> Result<Option<UserAccount>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn update_last_login(&self, _id: Uuid) -> Result<(), DatabaseError> {
+        Ok(())
+    }
+    async fn list_users(&self) -> Result<Vec<UserAccount>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn update_user_role(
+        &self,
+        _id: Uuid,
+        _r: &UserRole,
+        _c: Option<Uuid>,
+        _l: Option<String>,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn update_user_status(
+        &self,
+        _id: Uuid,
+        _s: &UserStatus,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn create_refresh_token(
+        &self,
+        _u: Uuid,
+        _t: String,
+        _e: OffsetDateTime,
+    ) -> Result<RefreshToken, DatabaseError> {
+        unimplemented!()
+    }
+    async fn find_refresh_token(&self, _t: &str) -> Result<Option<RefreshToken>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn revoke_refresh_token(&self, _t: &str) -> Result<(), DatabaseError> {
+        Ok(())
+    }
+    async fn revoke_all_user_tokens(&self, _u: Uuid) -> Result<(), DatabaseError> {
+        Ok(())
+    }
+    async fn delete_expired_tokens(&self, _n: OffsetDateTime) -> Result<u64, DatabaseError> {
+        Ok(0)
+    }
+}
+
 fn claims_for(role: UserRole, club_id: Option<Uuid>) -> Claims {
+    let sub = Uuid::new_v4();
+    registry().lock().unwrap().insert(sub, (role, club_id));
     Claims {
-        sub: Uuid::new_v4().to_string(),
+        sub: sub.to_string(),
         email: "test@example.fr".to_string(),
         role,
         club_id: club_id.map(|c| c.to_string()),
@@ -852,6 +951,7 @@ fn test_state() -> web::Data<AppState> {
     db.news = Arc::new(MockNewsRepository {
         articles: Mutex::new(Vec::new()),
     });
+    db.users = Arc::new(MockUserRepository);
     web::Data::new(AppState {
         db: Arc::new(db),
         config: Arc::new(AppConfig::default()),

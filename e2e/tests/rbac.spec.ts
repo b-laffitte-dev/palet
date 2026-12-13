@@ -445,6 +445,94 @@ test.describe('garde de route /clubs/{id} (périmètre club)', () => {
 // gestion (POST/DELETE) réservée à la fédération+.
 // ---------------------------------------------------------------------------
 
+test.describe('issue #34 : suspension révoque l\'accès immédiat (access token relu en base)', () => {
+  test('compte suspendu -> 401 sur route protégée + refresh révoqué, réactivé -> 200', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}` };
+
+    // compte jetable
+    const email = `e2e-suspend-${Date.now()}@example.com`;
+    await request.post(`${API}/auth/register`, {
+      data: { email, password: 'Password123!', first_name: 'Sus', last_name: 'Pended' },
+    });
+    const login = await request.post(`${API}/auth/login`, {
+      data: { email, password: 'Password123!' },
+    });
+    const session: any = await login.json();
+    const token = session.data.token.access_token;
+    const refresh = session.data.token.refresh_token;
+    const userId = session.data.user.id;
+    const th = { Authorization: `Bearer ${token}` };
+
+    // compte actif : la route protégée répond 200
+    const ok = await request.get(`${API}/divisions`, { headers: th });
+    expect(ok.status(), await ok.text()).toBe(200);
+
+    // suspension par le super admin
+    const susp = await request.patch(`${API}/admin/users/${userId}/status`, {
+      headers: h,
+      data: { status: 'suspended' },
+    });
+    expect(susp.status()).toBe(200);
+
+    // le MÊME access token (émis avant) est désormais refusé partout
+    const ko = await request.get(`${API}/divisions`, { headers: th });
+    expect(ko.status(), await ko.text()).toBe(401);
+    const koClubs = await request.get(`${API}/clubs`, { headers: th });
+    expect(koClubs.status()).toBe(401);
+    // et le refresh token est révoqué aussi
+    const koRefresh = await request.post(`${API}/auth/refresh`, { data: { refresh_token: refresh } });
+    expect(koRefresh.status()).toBe(401);
+    // login bloqué tant que suspendu
+    const koLogin = await request.post(`${API}/auth/login`, { data: { email, password: 'Password123!' } });
+    expect(koLogin.status()).toBe(401);
+
+    // réactivation : l'ancien access token remarche (statut relu en base)
+    const react = await request.patch(`${API}/admin/users/${userId}/status`, {
+      headers: h,
+      data: { status: 'active' },
+    });
+    expect(react.status()).toBe(200);
+    const ok2 = await request.get(`${API}/divisions`, { headers: th });
+    expect(ok2.status(), await ok2.text()).toBe(200);
+  });
+
+  test('changement de rôle effectif immédiatement sur un ancien access token', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}` };
+
+    const email = `e2e-promote-${Date.now()}@example.com`;
+    await request.post(`${API}/auth/register`, {
+      data: { email, password: 'Password123!', first_name: 'Pro', last_name: 'Mote' },
+    });
+    const login = await request.post(`${API}/auth/login`, {
+      data: { email, password: 'Password123!' },
+    });
+    const session: any = await login.json();
+    const token = session.data.token.access_token;
+    const userId = session.data.user.id;
+
+    // fan : POST /divisions (réservé fédération+) -> 403
+    const before = await request.post(`${API}/divisions`, {
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      data: { name: `E2E34${Date.now() % 100000}`, league: 'TEST', season: '2026-2027' },
+    });
+    expect(before.status()).toBe(403);
+
+    // promotion en fédération : l'ancien token (rôle resynchronisé en base) passe
+    const promo = await request.patch(`${API}/admin/users/${userId}/role`, {
+      headers: h,
+      data: { role: 'federation' },
+    });
+    expect(promo.status()).toBe(200);
+    const after = await request.post(`${API}/divisions`, {
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      data: { name: `E2E34${Date.now() % 100000}`, league: 'TEST', season: '2026-2027' },
+    });
+    expect(after.status(), await after.text()).toBeLessThan(300);
+  });
+});
+
 test.describe('RBAC espace fédéral (API /divisions)', () => {
   test('GET /divisions et /divisions/{id} : 401 sans token, 200 avec un joueur', async ({ request }) => {
     const ko = await request.get(`${API}/divisions`);

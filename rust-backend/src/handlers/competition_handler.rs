@@ -297,7 +297,7 @@ pub async fn get_inscriptions(
         )));
     };
     if !event.is_public {
-        let claims = extract_access_claims(&req)?;
+        let claims = extract_access_claims(&req).await?;
         if !is_admin(&claims.role) {
             return Err(AuthError::Forbidden(
                 "Inscriptions d'une compétition non publique : administrateur requis".to_string(),

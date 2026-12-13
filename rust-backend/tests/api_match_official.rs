@@ -9,14 +9,15 @@ use actix_web::{http::StatusCode, test, web, App};
 use async_trait::async_trait;
 use palet_backend::{
     config::AppConfig,
-    db::{Database, DatabaseError, MatchRepository},
+    db::{Database, DatabaseError, MatchRepository, UserRepository},
     handlers::match_handler,
+    models::user::{RefreshToken, UserAccount},
     services::auth_service::{create_token, Claims, ACCESS_TOKEN_TYPE},
     AppState,
 };
 use palet_shared::{
     ApiResponse, CompetitionType, CreateMatchRequest, MancheScore, Match, MatchStatus, MatchWinner,
-    UpdateMatchRequest,
+    UpdateMatchRequest, UserStatus,
 };
 use sqlx::postgres::PgPoolOptions;
 use std::sync::{Arc, Mutex};
@@ -378,6 +379,100 @@ impl MatchRepository for MockMatchRepository {
 // APP DE TEST
 // ============================================
 
+/// Mock users — issue #34 : les extracteurs relisent le compte en base,
+/// les tokens de test utilisent un sub déterministe par rôle (sub_for).
+struct MockUserRepository {
+    users: Mutex<Vec<UserAccount>>,
+}
+
+fn fixture_user(role: UserRole) -> UserAccount {
+    let now = OffsetDateTime::now_utc();
+    UserAccount {
+        id: sub_for(role),
+        email: format!("{role:?}-@example.fr"),
+        username: None,
+        password_hash: "hash".to_string(),
+        first_name: "Test".to_string(),
+        last_name: "User".to_string(),
+        role,
+        club_id: None,
+        license_number: None,
+        category: "senior".to_string(),
+        status: UserStatus::Active,
+        email_verified: true,
+        last_login: None,
+        created_at: now,
+        updated_at: now,
+    }
+}
+
+#[async_trait]
+impl UserRepository for MockUserRepository {
+    async fn create_user(
+        &self,
+        _n: palet_backend::models::user::NewUser,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn find_by_email(&self, _e: &str) -> Result<Option<UserAccount>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<UserAccount>, DatabaseError> {
+        Ok(self
+            .users
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|u| u.id == id)
+            .cloned())
+    }
+    async fn find_by_license(&self, _l: &str) -> Result<Option<UserAccount>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn update_last_login(&self, _id: Uuid) -> Result<(), DatabaseError> {
+        Ok(())
+    }
+    async fn list_users(&self) -> Result<Vec<UserAccount>, DatabaseError> {
+        Ok(self.users.lock().unwrap().clone())
+    }
+    async fn update_user_role(
+        &self,
+        _id: Uuid,
+        _r: &UserRole,
+        _c: Option<Uuid>,
+        _l: Option<String>,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn update_user_status(
+        &self,
+        _id: Uuid,
+        _s: &UserStatus,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn create_refresh_token(
+        &self,
+        _u: Uuid,
+        _t: String,
+        _e: OffsetDateTime,
+    ) -> Result<RefreshToken, DatabaseError> {
+        unimplemented!()
+    }
+    async fn find_refresh_token(&self, _t: &str) -> Result<Option<RefreshToken>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn revoke_refresh_token(&self, _t: &str) -> Result<(), DatabaseError> {
+        Ok(())
+    }
+    async fn revoke_all_user_tokens(&self, _u: Uuid) -> Result<(), DatabaseError> {
+        Ok(())
+    }
+    async fn delete_expired_tokens(&self, _n: OffsetDateTime) -> Result<u64, DatabaseError> {
+        Ok(0)
+    }
+}
+
 fn test_state(matches_repo: Arc<MockMatchRepository>) -> web::Data<AppState> {
     let pool = PgPoolOptions::new()
         .max_connections(1)
@@ -386,6 +481,9 @@ fn test_state(matches_repo: Arc<MockMatchRepository>) -> web::Data<AppState> {
         .expect("pool lazy");
     let mut db = Database::new(pool);
     db.matches = matches_repo;
+    db.users = Arc::new(MockUserRepository {
+        users: Mutex::new(UserRole::ALL.iter().map(|&r| fixture_user(r)).collect()),
+    });
     web::Data::new(AppState {
         db: Arc::new(db),
         config: Arc::new(AppConfig::default()),
@@ -422,9 +520,15 @@ macro_rules! init_app {
     };
 }
 
-fn claims_for(role: UserRole, sub: Uuid) -> Claims {
+/// Sub déterministe par rôle — issue #34 : les extracteurs relisent le compte
+/// en base, il faut un sub semé dans le mock users.
+fn sub_for(role: UserRole) -> Uuid {
+    Uuid::from_u128(0x6ab5_0000_0000_0000_0000_0000_0000_0000 + role as u128)
+}
+
+fn claims_for(role: UserRole, _sub: Uuid) -> Claims {
     Claims {
-        sub: sub.to_string(),
+        sub: sub_for(role).to_string(),
         email: "officiel@example.fr".to_string(),
         role,
         club_id: None,
@@ -489,7 +593,7 @@ async fn official_runs_full_match_flow_then_verifies() {
     let id = m.id;
     repo.push(m);
     let app = init_app!(repo);
-    let referee = Uuid::new_v4();
+    let referee = sub_for(UserRole::Federation);
     let auth = auth_header(UserRole::Federation, referee);
 
     // start

@@ -7,7 +7,9 @@ use palet_backend::{
     config::AppConfig,
     db::{Database, DatabaseError, UserRepository},
     handlers::admin_handler,
+    middleware::auth::extract_access_claims,
     models::user::{NewUser, RefreshToken, UserAccount},
+    services::auth_service::AuthError,
     services::auth_service::{create_token, Claims, ACCESS_TOKEN_TYPE},
     AppState,
 };
@@ -199,8 +201,9 @@ macro_rules! init_app {
     };
 }
 
-/// Construit un état dont le mock est pré-rempli (un super admin, un fan).
-async fn seeded_state() -> (web::Data<AppState>, Uuid, Uuid) {
+/// Construit un état dont le mock est pré-rempli (super admin, fan, fédération).
+/// Le 4e élément est l'id du compte fédération (pour forger un token à sub réel).
+async fn seeded_state() -> (web::Data<AppState>, Uuid, Uuid, Uuid) {
     let pool = PgPoolOptions::new()
         .max_connections(1)
         .connect_lazy("postgres://localhost:5432/palet_test")
@@ -209,12 +212,13 @@ async fn seeded_state() -> (web::Data<AppState>, Uuid, Uuid) {
     let mock = MockUserRepository::new();
     let super_admin = mock.push_user("superadmin@example.fr", UserRole::SuperAdmin);
     let fan = mock.push_user("fan@example.fr", UserRole::Fan);
+    let fed = mock.push_user("federation@example.fr", UserRole::Federation);
     db.users = Arc::new(mock);
     let state = web::Data::new(AppState {
         db: Arc::new(db),
         config: Arc::new(AppConfig::default()),
     });
-    (state, super_admin.id, fan.id)
+    (state, super_admin.id, fan.id, fed.id)
 }
 
 // ============================================
@@ -223,7 +227,7 @@ async fn seeded_state() -> (web::Data<AppState>, Uuid, Uuid) {
 
 #[actix_web::test]
 async fn list_users_requires_super_admin() {
-    let (state, sa_id, _fan_id) = seeded_state().await;
+    let (state, sa_id, _fan_id, fed_id) = seeded_state().await;
     let app = init_app!(state);
 
     // Sans token : 401
@@ -236,7 +240,7 @@ async fn list_users_requires_super_admin() {
         .uri("/admin/users")
         .insert_header((
             "Authorization",
-            format!("Bearer {}", token_for(Uuid::new_v4(), UserRole::Federation)),
+            format!("Bearer {}", token_for(fed_id, UserRole::Federation)),
         ))
         .to_request();
     let resp = test::call_service(&app, req).await;
@@ -253,12 +257,12 @@ async fn list_users_requires_super_admin() {
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::OK);
     let body: ApiResponse<Vec<UserProfile>> = test::read_body_json(resp).await;
-    assert_eq!(body.data.len(), 2);
+    assert_eq!(body.data.len(), 3);
 }
 
 #[actix_web::test]
 async fn update_user_role_changes_role() {
-    let (state, sa_id, fan_id) = seeded_state().await;
+    let (state, sa_id, fan_id, _fed_id) = seeded_state().await;
     let app = init_app!(state);
 
     let req = test::TestRequest::patch()
@@ -282,7 +286,7 @@ async fn update_user_role_changes_role() {
 
 #[actix_web::test]
 async fn update_user_role_forbidden_on_self_and_federation() {
-    let (state, sa_id, fan_id) = seeded_state().await;
+    let (state, sa_id, fan_id, fed_id) = seeded_state().await;
     let app = init_app!(state);
 
     // Modifier son propre rôle : 403 (anti-verrouillage)
@@ -306,7 +310,7 @@ async fn update_user_role_forbidden_on_self_and_federation() {
         .uri(&format!("/admin/users/{fan_id}/role"))
         .insert_header((
             "Authorization",
-            format!("Bearer {}", token_for(Uuid::new_v4(), UserRole::Federation)),
+            format!("Bearer {}", token_for(fed_id, UserRole::Federation)),
         ))
         .set_json(UpdateUserRoleRequest {
             role: UserRole::SuperAdmin,
@@ -320,7 +324,7 @@ async fn update_user_role_forbidden_on_self_and_federation() {
 
 #[actix_web::test]
 async fn update_user_role_unknown_user_is_404() {
-    let (state, sa_id, _fan_id) = seeded_state().await;
+    let (state, sa_id, _fan_id, _fed_id) = seeded_state().await;
     let app = init_app!(state);
 
     let req = test::TestRequest::patch()
@@ -341,7 +345,7 @@ async fn update_user_role_unknown_user_is_404() {
 
 #[actix_web::test]
 async fn update_user_status_suspends_account() {
-    let (state, sa_id, fan_id) = seeded_state().await;
+    let (state, sa_id, fan_id, _fed_id) = seeded_state().await;
     let app = init_app!(state);
 
     let req = test::TestRequest::patch()
@@ -358,4 +362,100 @@ async fn update_user_status_suspends_account() {
     assert_eq!(resp.status(), StatusCode::OK);
     let body: ApiResponse<UserProfile> = test::read_body_json(resp).await;
     assert_eq!(body.data.status, UserStatus::Suspended);
+}
+
+// ---------------------------------------------------------------------------
+// Issue #34 : un access token émis avant suspension / changement de rôle ne
+// doit plus être accepté tel quel — extract_access_claims resynchronise le
+// compte depuis la base à chaque requête authentifiée.
+// ---------------------------------------------------------------------------
+
+fn req_with_token(state: &web::Data<AppState>, token: &str) -> actix_web::HttpRequest {
+    test::TestRequest::get()
+        .app_data(state.clone())
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_http_request()
+}
+
+#[actix_web::test]
+async fn extract_access_claims_rejette_un_compte_suspendu_issue34() {
+    let (state, sa_id, fan_id, _fed_id) = seeded_state().await;
+    let app = init_app!(state.clone());
+
+    let fan_token = token_for(fan_id, UserRole::Fan);
+    let req = req_with_token(&state, &fan_token);
+    // compte actif : le token est accepté
+    assert!(extract_access_claims(&req).await.is_ok());
+
+    // le super admin suspend le compte fan
+    let resp = test::call_service(
+        &app,
+        test::TestRequest::patch()
+            .uri(&format!("/admin/users/{fan_id}/status"))
+            .insert_header((
+                "Authorization",
+                format!("Bearer {}", token_for(sa_id, UserRole::SuperAdmin)),
+            ))
+            .set_json(palet_shared::UpdateUserStatusRequest {
+                status: UserStatus::Suspended,
+            })
+            .to_request(),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // le MÊME access token (émis avant la suspension) doit maintenant être
+    // refusé par l'extracteur, sur n'importe quelle route protégée
+    let err = extract_access_claims(&req)
+        .await
+        .expect_err("token suspendu");
+    assert!(
+        matches!(err, AuthError::Unauthorized(_)),
+        "attendu Unauthorized, reçu {err:?}"
+    );
+}
+
+#[actix_web::test]
+async fn extract_access_claims_resynchronise_le_role_depuis_la_base_issue34() {
+    let (state, sa_id, fan_id, _fed_id) = seeded_state().await;
+    let app = init_app!(state.clone());
+
+    let fan_token = token_for(fan_id, UserRole::Fan);
+    let req = req_with_token(&state, &fan_token);
+    let claims = extract_access_claims(&req).await.expect("token actif");
+    assert_eq!(claims.role, UserRole::Fan);
+
+    // promotion en club via l'API admin
+    let resp = test::call_service(
+        &app,
+        test::TestRequest::patch()
+            .uri(&format!("/admin/users/{fan_id}/role"))
+            .insert_header((
+                "Authorization",
+                format!("Bearer {}", token_for(sa_id, UserRole::SuperAdmin)),
+            ))
+            .set_json(palet_shared::UpdateUserRoleRequest {
+                role: UserRole::Club,
+                club_id: None,
+                license_number: None,
+            })
+            .to_request(),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // l'ancien token reflète immédiatement le nouveau rôle (resync depuis la base)
+    let claims = extract_access_claims(&req)
+        .await
+        .expect("token après promotion");
+    assert_eq!(claims.role, UserRole::Club);
+}
+
+#[actix_web::test]
+async fn extract_access_claims_rejette_un_compte_inconnu_issue34() {
+    let (state, _sa_id, _fan_id, _fed_id) = seeded_state().await;
+    // sub aléatoire : aucun compte en base
+    let req = req_with_token(&state, &token_for(Uuid::new_v4(), UserRole::Fan));
+    let err = extract_access_claims(&req).await.expect_err("sub inconnu");
+    assert!(matches!(err, AuthError::Unauthorized(_)));
 }

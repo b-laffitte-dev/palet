@@ -14,13 +14,14 @@ use async_trait::async_trait;
 use palet_backend::services::auth_service::{create_token, Claims, ACCESS_TOKEN_TYPE};
 use palet_backend::{
     config::AppConfig,
-    db::{ClubRepository, Database, DatabaseError},
+    db::{ClubRepository, Database, DatabaseError, UserRepository},
     handlers::club_handler,
+    models::user::{RefreshToken, UserAccount},
     AppState,
 };
 use palet_shared::{
     ApiResponse, Club, ClubStatus, CreateClubRequest, PaginatedResponse, SocialLinks,
-    UpdateClubRequest, UserRole,
+    UpdateClubRequest, UserRole, UserStatus,
 };
 use sqlx::postgres::PgPoolOptions;
 use std::sync::{Arc, Mutex};
@@ -75,6 +76,82 @@ impl ClubRepository for MockClubRepository {
     }
 }
 
+/// Mock users : find_by_id suffit (issue #34 — les extracteurs relisent le
+/// compte en base à chaque requête authentifiée).
+struct MockUserRepository {
+    users: Mutex<Vec<UserAccount>>,
+}
+
+#[async_trait]
+impl UserRepository for MockUserRepository {
+    async fn create_user(
+        &self,
+        _new_user: palet_backend::models::user::NewUser,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn find_by_email(&self, _email: &str) -> Result<Option<UserAccount>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<UserAccount>, DatabaseError> {
+        Ok(self
+            .users
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|u| u.id == id)
+            .cloned())
+    }
+    async fn find_by_license(&self, _license: &str) -> Result<Option<UserAccount>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn update_last_login(&self, _id: Uuid) -> Result<(), DatabaseError> {
+        Ok(())
+    }
+    async fn list_users(&self) -> Result<Vec<UserAccount>, DatabaseError> {
+        Ok(self.users.lock().unwrap().clone())
+    }
+    async fn update_user_role(
+        &self,
+        _id: Uuid,
+        _role: &UserRole,
+        _club_id: Option<Uuid>,
+        _license_number: Option<String>,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn update_user_status(
+        &self,
+        _id: Uuid,
+        _status: &UserStatus,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn create_refresh_token(
+        &self,
+        _user_id: Uuid,
+        _token: String,
+        _expires_at: OffsetDateTime,
+    ) -> Result<RefreshToken, DatabaseError> {
+        unimplemented!()
+    }
+    async fn find_refresh_token(
+        &self,
+        _token: &str,
+    ) -> Result<Option<RefreshToken>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn revoke_refresh_token(&self, _token: &str) -> Result<(), DatabaseError> {
+        Ok(())
+    }
+    async fn revoke_all_user_tokens(&self, _user_id: Uuid) -> Result<(), DatabaseError> {
+        Ok(())
+    }
+    async fn delete_expired_tokens(&self, _now: OffsetDateTime) -> Result<u64, DatabaseError> {
+        Ok(0)
+    }
+}
+
 fn fixture_club(id: Uuid, name: &str, code: &str) -> Club {
     let now = OffsetDateTime::now_utc();
     Club {
@@ -100,7 +177,7 @@ fn fixture_club(id: Uuid, name: &str, code: &str) -> Club {
     }
 }
 
-fn test_state(clubs: Vec<Club>) -> web::Data<AppState> {
+fn test_state(clubs: Vec<Club>, users: Vec<UserAccount>) -> web::Data<AppState> {
     let pool = PgPoolOptions::new()
         .max_connections(1)
         .acquire_timeout(std::time::Duration::from_millis(500))
@@ -109,6 +186,9 @@ fn test_state(clubs: Vec<Club>) -> web::Data<AppState> {
     let mut db = Database::new(pool);
     db.clubs = Arc::new(MockClubRepository {
         clubs: Mutex::new(clubs),
+    });
+    db.users = Arc::new(MockUserRepository {
+        users: Mutex::new(users),
     });
     web::Data::new(AppState {
         db: Arc::new(db),
@@ -130,20 +210,41 @@ macro_rules! init_app {
     };
 }
 
-fn claims_for(role: UserRole, club_id: Option<Uuid>) -> Claims {
-    Claims {
-        sub: Uuid::new_v4().to_string(),
-        email: "test@example.fr".to_string(),
+/// Compte actif en mock + son access token (sub réel) — issue #34 : les
+/// extracteurs relisent le compte en base, le sub du token doit exister.
+fn user_and_token(role: UserRole, club_id: Option<Uuid>) -> (UserAccount, String) {
+    let now = OffsetDateTime::now_utc();
+    let user = UserAccount {
+        id: Uuid::new_v4(),
+        email: format!("{}-{role:?}-@example.fr", Uuid::new_v4().simple()),
+        username: None,
+        password_hash: "hash".to_string(),
+        first_name: "Test".to_string(),
+        last_name: "User".to_string(),
         role,
-        club_id: club_id.map(|c| c.to_string()),
-        token_type: ACCESS_TOKEN_TYPE.to_string(),
-        iat: OffsetDateTime::now_utc().unix_timestamp(),
-        exp: (OffsetDateTime::now_utc() + time::Duration::hours(1)).unix_timestamp(),
-    }
-}
-
-fn token_for(role: UserRole, club_id: Option<Uuid>) -> String {
-    create_token(&AppConfig::default().jwt_secret, &claims_for(role, club_id)).expect("token")
+        club_id,
+        license_number: None,
+        category: "senior".to_string(),
+        status: UserStatus::Active,
+        email_verified: true,
+        last_login: None,
+        created_at: now,
+        updated_at: now,
+    };
+    let token = create_token(
+        &AppConfig::default().jwt_secret,
+        &Claims {
+            sub: user.id.to_string(),
+            email: user.email.clone(),
+            role,
+            club_id: club_id.map(|c| c.to_string()),
+            token_type: ACCESS_TOKEN_TYPE.to_string(),
+            iat: now.unix_timestamp(),
+            exp: (now + time::Duration::hours(1)).unix_timestamp(),
+        },
+    )
+    .expect("token");
+    (user, token)
 }
 
 fn bearer(token: &str) -> (actix_web::http::header::HeaderName, String) {
@@ -159,10 +260,19 @@ fn deux_clubs() -> (Uuid, Uuid) {
 
 macro_rules! app_clubs {
     ($a:expr, $b:expr) => {
-        init_app!(test_state(vec![
-            fixture_club($a, "Club A", "CLB-A"),
-            fixture_club($b, "Club B", "CLB-B"),
-        ]))
+        app_clubs_users!($a, $b, Vec::<UserAccount>::new())
+    };
+}
+
+macro_rules! app_clubs_users {
+    ($a:expr, $b:expr, $users:expr) => {
+        init_app!(test_state(
+            vec![
+                fixture_club($a, "Club A", "CLB-A"),
+                fixture_club($b, "Club B", "CLB-B"),
+            ],
+            $users
+        ))
     };
 }
 
@@ -182,11 +292,20 @@ async fn get_clubs_sans_token_401() {
 #[actix_web::test]
 async fn get_clubs_joueur_voit_tous_les_clubs() {
     let (a, b) = deux_clubs();
-    let app = app_clubs!(a, b);
-    for role in [UserRole::Fan, UserRole::Joueur, UserRole::Club] {
+    let pairs: Vec<(UserAccount, String)> = [UserRole::Fan, UserRole::Joueur, UserRole::Club]
+        .iter()
+        .map(|&r| user_and_token(r, None))
+        .collect();
+    let users: Vec<UserAccount> = pairs.iter().map(|(u, _)| u.clone()).collect();
+    let tokens: Vec<String> = pairs.iter().map(|(_, t)| t.clone()).collect();
+    let app = app_clubs_users!(a, b, users);
+    for (i, role) in [UserRole::Fan, UserRole::Joueur, UserRole::Club]
+        .iter()
+        .enumerate()
+    {
         let req = test::TestRequest::get()
             .uri("/clubs")
-            .insert_header(bearer(&token_for(role, None)))
+            .insert_header(bearer(&tokens[i]))
             .to_request();
         let resp = test::call_service(&app, req).await;
         assert_eq!(resp.status(), StatusCode::OK, "rôle {role:?}");
@@ -214,11 +333,12 @@ async fn get_club_sans_token_401() {
 #[actix_web::test]
 async fn get_club_joueur_sans_club_403_sur_tout() {
     let (a, b) = deux_clubs();
-    let app = app_clubs!(a, b);
+    let (user, token) = user_and_token(UserRole::Joueur, None);
+    let app = app_clubs_users!(a, b, vec![user]);
     for id in [a, b] {
         let req = test::TestRequest::get()
             .uri(&format!("/clubs/{id}"))
-            .insert_header(bearer(&token_for(UserRole::Joueur, None)))
+            .insert_header(bearer(&token))
             .to_request();
         let resp = test::call_service(&app, req).await;
         assert_eq!(resp.status(), StatusCode::FORBIDDEN);
@@ -231,13 +351,19 @@ async fn get_club_joueur_ou_fan_refuse_meme_avec_club_id_forge_issue33() {
     // peut lire un détail club. Un fan/joueur porteur d'un club_id forgé
     // (ex. posé à l'inscription avant le correctif) est refusé partout.
     let (a, b) = deux_clubs();
-    let app = app_clubs!(a, b);
+    let pairs: Vec<(UserAccount, String)> = [UserRole::Fan, UserRole::Joueur]
+        .iter()
+        .map(|&r| user_and_token(r, Some(a)))
+        .collect();
+    let users: Vec<UserAccount> = pairs.iter().map(|(u, _)| u.clone()).collect();
+    let tokens: Vec<String> = pairs.iter().map(|(_, t)| t.clone()).collect();
+    let app = app_clubs_users!(a, b, users);
 
-    for role in [UserRole::Fan, UserRole::Joueur] {
+    for (i, role) in [UserRole::Fan, UserRole::Joueur].iter().enumerate() {
         for id in [a, b] {
             let req = test::TestRequest::get()
                 .uri(&format!("/clubs/{id}"))
-                .insert_header(bearer(&token_for(role, Some(a))))
+                .insert_header(bearer(&tokens[i]))
                 .to_request();
             let resp = test::call_service(&app, req).await;
             assert_eq!(
@@ -252,18 +378,19 @@ async fn get_club_joueur_ou_fan_refuse_meme_avec_club_id_forge_issue33() {
 #[actix_web::test]
 async fn get_club_role_club_limite_a_son_club() {
     let (a, b) = deux_clubs();
-    let app = app_clubs!(a, b);
+    let (user, token) = user_and_token(UserRole::Club, Some(a));
+    let app = app_clubs_users!(a, b, vec![user]);
 
     let req = test::TestRequest::get()
         .uri(&format!("/clubs/{a}"))
-        .insert_header(bearer(&token_for(UserRole::Club, Some(a))))
+        .insert_header(bearer(&token))
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::OK);
 
     let req = test::TestRequest::get()
         .uri(&format!("/clubs/{b}"))
-        .insert_header(bearer(&token_for(UserRole::Club, Some(a))))
+        .insert_header(bearer(&token))
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
@@ -272,12 +399,21 @@ async fn get_club_role_club_limite_a_son_club() {
 #[actix_web::test]
 async fn get_club_federation_et_super_admin_voient_tous_les_clubs() {
     let (a, b) = deux_clubs();
-    let app = app_clubs!(a, b);
-    for role in [UserRole::Federation, UserRole::SuperAdmin] {
+    let pairs: Vec<(UserAccount, String)> = [UserRole::Federation, UserRole::SuperAdmin]
+        .iter()
+        .map(|&r| user_and_token(r, None))
+        .collect();
+    let users: Vec<UserAccount> = pairs.iter().map(|(u, _)| u.clone()).collect();
+    let tokens: Vec<String> = pairs.iter().map(|(_, t)| t.clone()).collect();
+    let app = app_clubs_users!(a, b, users);
+    for (i, role) in [UserRole::Federation, UserRole::SuperAdmin]
+        .iter()
+        .enumerate()
+    {
         for id in [a, b] {
             let req = test::TestRequest::get()
                 .uri(&format!("/clubs/{id}"))
-                .insert_header(bearer(&token_for(role, None)))
+                .insert_header(bearer(&tokens[i]))
                 .to_request();
             let resp = test::call_service(&app, req).await;
             assert_eq!(resp.status(), StatusCode::OK, "rôle {role:?} club {id}");
@@ -288,10 +424,11 @@ async fn get_club_federation_et_super_admin_voient_tous_les_clubs() {
 #[actix_web::test]
 async fn get_club_inconnu_404_pour_la_federation() {
     let (a, b) = deux_clubs();
-    let app = app_clubs!(a, b);
+    let (user, token) = user_and_token(UserRole::Federation, None);
+    let app = app_clubs_users!(a, b, vec![user]);
     let req = test::TestRequest::get()
         .uri(&format!("/clubs/{}", Uuid::new_v4()))
-        .insert_header(bearer(&token_for(UserRole::Federation, None)))
+        .insert_header(bearer(&token))
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
@@ -304,7 +441,8 @@ async fn get_club_inconnu_404_pour_la_federation() {
 #[actix_web::test]
 async fn create_club_sans_token_401_joueur_403() {
     let (a, b) = deux_clubs();
-    let app = app_clubs!(a, b);
+    let (user, token) = user_and_token(UserRole::Joueur, Some(a));
+    let app = app_clubs_users!(a, b, vec![user]);
     let body = serde_json::json!({
         "name": "Nouveau", "code": "NEW", "city": "Niort",
         "league": "D1", "division": "D1", "federation_id": Uuid::new_v4(),
@@ -319,7 +457,7 @@ async fn create_club_sans_token_401_joueur_403() {
 
     let req = test::TestRequest::post()
         .uri("/clubs")
-        .insert_header(bearer(&token_for(UserRole::Joueur, Some(a))))
+        .insert_header(bearer(&token))
         .set_json(&body)
         .to_request();
     let resp = test::call_service(&app, req).await;
