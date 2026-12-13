@@ -4,7 +4,9 @@
 //! It implements the TDD harness requirements for Palet-specific functionality.
 
 use async_trait::async_trait;
-use palet_shared::{Championship, CompetitionType, Match, MatchStatus, MatchWinner};
+use palet_shared::{
+    Championship, CompetitionType, Match, MatchStatus, MatchWinner, UpdateMatchRequest,
+};
 use uuid::Uuid;
 
 // ============================================
@@ -398,6 +400,171 @@ impl PaletRulesService for PaletRulesServiceImpl {
 
         Ok(())
     }
+}
+
+// ============================================
+// VALIDATION DU CYCLE DE VIE DES MATCHS (issue #35)
+// Fonctions pures appelées par les handlers avant toute écriture.
+// ============================================
+
+/// Cible de points du match : `best_of` si renseigné, sinon règle par phase
+/// (13 points, 15 en finale « la balle »).
+pub fn match_points_target(m: &Match) -> i32 {
+    m.best_of.unwrap_or_else(|| {
+        PaletRulesServiceImpl::new()
+            .get_match_points_target(m.competition_type.clone(), m.phase.clone())
+    })
+}
+
+/// Scores cumulés courants d'un match (current_scores, sinon somme des manches).
+fn current_totals(m: &Match) -> (i32, i32) {
+    if let Some(cs) = &m.current_scores {
+        return (cs.team1, cs.team2);
+    }
+    let (t1, t2) = m
+        .manches
+        .clone()
+        .unwrap_or_default()
+        .iter()
+        .fold((0, 0), |(a, b), mc| (a + mc.team1, b + mc.team2));
+    (t1, t2)
+}
+
+/// Validation de la création d'un match (issue #35) :
+/// une équipe ne joue pas contre elle-même, `best_of` vaut 13 ou 15.
+pub fn validate_create_match(
+    team1_id: Uuid,
+    team2_id: Uuid,
+    best_of: Option<i32>,
+) -> Result<(), PaletRulesError> {
+    if team1_id == team2_id {
+        return Err(PaletRulesError::RuleViolation(
+            "Une équipe ne peut pas jouer contre elle-même".to_string(),
+        ));
+    }
+    if let Some(b) = best_of {
+        if b != 13 && b != 15 {
+            return Err(PaletRulesError::RuleViolation(format!(
+                "best_of invalide : 13 ou 15 attendu, reçu {b}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Validation d'une manche (issue #35) : match en cours, numéro de manche
+/// = courant + 1, scores conformes aux règles (0..=6 par équipe, total ≤ 6),
+/// et cible pas déjà atteinte.
+pub fn validate_manche(
+    m: &Match,
+    team1: i32,
+    team2: i32,
+    numero: i32,
+) -> Result<(), PaletRulesError> {
+    let rules = PaletRulesServiceImpl::new();
+    if m.status != MatchStatus::InProgress {
+        return Err(PaletRulesError::RuleViolation(
+            "Seul un match en cours accepte des manches".to_string(),
+        ));
+    }
+    let attendu = m.current_manche.unwrap_or(0) + 1;
+    if numero != attendu {
+        return Err(PaletRulesError::ValidationError(format!(
+            "Numéro de manche attendu : {attendu}, reçu {numero}"
+        )));
+    }
+    rules.validate_manche_score(team1, team2, numero)?;
+    let target = match_points_target(m);
+    let (c1, c2) = current_totals(m);
+    if rules.is_match_completed(c1, c2, target) {
+        return Err(PaletRulesError::RuleViolation(format!(
+            "La cible ({target}) est déjà atteinte ({c1}-{c2}) : clôturez le match"
+        )));
+    }
+    Ok(())
+}
+
+/// Validation de la clôture d'un match (issue #35) : match en cours, cible
+/// atteinte, vainqueur cohérent avec le score.
+pub fn validate_complete(m: &Match, winner: MatchWinner) -> Result<(), PaletRulesError> {
+    let rules = PaletRulesServiceImpl::new();
+    if m.status != MatchStatus::InProgress {
+        return Err(PaletRulesError::RuleViolation(
+            "Seul un match en cours peut être terminé".to_string(),
+        ));
+    }
+    let target = match_points_target(m);
+    let (c1, c2) = current_totals(m);
+    if !rules.is_match_completed(c1, c2, target) {
+        return Err(PaletRulesError::RuleViolation(format!(
+            "La cible ({target}) n'est pas atteinte ({c1}-{c2})"
+        )));
+    }
+    let attendu = rules.determine_match_winner(c1, c2);
+    let ok = match (attendu, winner) {
+        (Some(w), winner) => w == winner,
+        (None, MatchWinner::Draw) => true, // score égal à la cible : match nul accepté
+        _ => false,
+    };
+    if !ok {
+        return Err(PaletRulesError::RuleViolation(format!(
+            "Vainqueur incohérent avec le score {c1}-{c2}"
+        )));
+    }
+    Ok(())
+}
+
+/// Validation d'un PUT /matchs/{id} (issue #35) : un match vérifié est
+/// immutable ; un match terminé ne peut pas changer de statut ; scores bornés ;
+/// vainqueur cohérent avec les scores.
+pub fn validate_update(m: &Match, req: &UpdateMatchRequest) -> Result<(), PaletRulesError> {
+    let rules = PaletRulesServiceImpl::new();
+    if m.verified {
+        return Err(PaletRulesError::RuleViolation(
+            "Match vérifié : aucune modification possible".to_string(),
+        ));
+    }
+    if m.status == MatchStatus::Completed {
+        if let Some(s) = req.status.clone() {
+            if s != MatchStatus::Completed {
+                return Err(PaletRulesError::RuleViolation(
+                    "Un match terminé ne peut pas changer de statut".to_string(),
+                ));
+            }
+        }
+    }
+    for s in [req.team1_score, req.team2_score].into_iter().flatten() {
+        if !(0..=15).contains(&s) {
+            return Err(PaletRulesError::InvalidScore(format!(
+                "Score hors bornes (0..=15) : {s}"
+            )));
+        }
+    }
+    // Cohérence vainqueur / scores quand l'un des deux est modifié.
+    if req.winner.is_some() || req.status == Some(MatchStatus::Completed) {
+        let t1 = req.team1_score.or(m.team1_score).unwrap_or(0);
+        let t2 = req.team2_score.or(m.team2_score).unwrap_or(0);
+        let target = match_points_target(m);
+        if req.status == Some(MatchStatus::Completed) && !rules.is_match_completed(t1, t2, target) {
+            return Err(PaletRulesError::RuleViolation(format!(
+                "Match terminé sans la cible atteinte ({t1}-{t2}, cible {target})"
+            )));
+        }
+        if let Some(w) = req.winner.clone() {
+            let attendu = rules.determine_match_winner(t1, t2);
+            let ok = match (attendu, w) {
+                (Some(aw), w) => aw == w,
+                (None, MatchWinner::Draw) => true,
+                _ => false,
+            };
+            if !ok {
+                return Err(PaletRulesError::RuleViolation(format!(
+                    "Vainqueur incohérent avec le score {t1}-{t2}"
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 // ============================================
@@ -972,5 +1139,183 @@ mod tests {
         } else {
             panic!("Expected RuleViolation error");
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Issue #35 : validation du cycle de vie des matchs (fonctions pures)
+    // ------------------------------------------------------------------
+
+    fn fixture_match(status: MatchStatus, verified: bool) -> Match {
+        let now = time::OffsetDateTime::now_utc();
+        Match {
+            id: Uuid::new_v4(),
+            competition_id: Uuid::new_v4(),
+            competition_type: CompetitionType::Tournament,
+            journee: Some(1),
+            phase: None,
+            round: None,
+            team1_id: Uuid::new_v4(),
+            team2_id: Uuid::new_v4(),
+            team1_score: None,
+            team2_score: None,
+            winner: None,
+            manches: None,
+            best_of: Some(13),
+            current_manche: Some(0),
+            current_scores: Some(palet_shared::CurrentScores {
+                team1: 0,
+                team2: 0,
+                manche: 0,
+            }),
+            status,
+            verified,
+            verified_by: None,
+            verified_at: None,
+            date: now,
+            time: None,
+            location: None,
+            duration: None,
+            created_at: now,
+            updated_at: now,
+            started_at: None,
+            ended_at: None,
+        }
+    }
+
+    #[test]
+    fn validate_create_match_refuse_equipe_contre_soi_meme_issue35() {
+        let t = Uuid::new_v4();
+        let res = validate_create_match(t, t, Some(13));
+        assert!(res.is_err(), "team1 == team2 doit être refusé");
+        assert!(validate_create_match(t, Uuid::new_v4(), Some(13)).is_ok());
+    }
+
+    #[test]
+    fn validate_create_match_refuse_best_of_invalide_issue35() {
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        assert!(validate_create_match(a, b, None).is_ok());
+        assert!(validate_create_match(a, b, Some(13)).is_ok());
+        assert!(validate_create_match(a, b, Some(15)).is_ok());
+        assert!(
+            validate_create_match(a, b, Some(7)).is_err(),
+            "best_of=7 doit être refusé"
+        );
+    }
+
+    #[test]
+    fn validate_manche_refuse_hors_match_en_cours_issue35() {
+        let m = fixture_match(MatchStatus::Scheduled, false);
+        assert!(
+            validate_manche(&m, 3, 2, 1).is_err(),
+            "manche sur match programmé"
+        );
+        let m = fixture_match(MatchStatus::Completed, false);
+        assert!(
+            validate_manche(&m, 3, 2, 1).is_err(),
+            "manche sur match terminé"
+        );
+    }
+
+    #[test]
+    fn validate_manche_refuse_scores_invalides_issue35() {
+        let mut m = fixture_match(MatchStatus::InProgress, false);
+        assert!(validate_manche(&m, -1, 2, 1).is_err(), "score négatif");
+        assert!(
+            validate_manche(&m, 7, 0, 1).is_err(),
+            "score > 6 par manche"
+        );
+        m.current_manche = Some(3);
+        assert!(
+            validate_manche(&m, 3, 2, 1).is_err(),
+            "numéro de manche désynchronisé (attendu 4)"
+        );
+        assert!(validate_manche(&m, 3, 2, 4).is_ok());
+    }
+
+    #[test]
+    fn validate_manche_refuse_si_cible_deja_atteinte_issue35() {
+        let mut m = fixture_match(MatchStatus::InProgress, false);
+        m.current_scores = Some(palet_shared::CurrentScores {
+            team1: 13,
+            team2: 4,
+            manche: 3,
+        });
+        m.current_manche = Some(3);
+        assert!(
+            validate_manche(&m, 2, 1, 4).is_err(),
+            "ne peut plus ajouter de manche à 13-4"
+        );
+    }
+
+    #[test]
+    fn validate_complete_exige_cible_atteinte_et_vainqueur_coherent_issue35() {
+        let mut m = fixture_match(MatchStatus::InProgress, false);
+        m.current_scores = Some(palet_shared::CurrentScores {
+            team1: 10,
+            team2: 8,
+            manche: 2,
+        });
+        m.team1_score = Some(10);
+        m.team2_score = Some(8);
+        // cible non atteinte -> refus
+        assert!(validate_complete(&m, MatchWinner::Team1).is_err());
+        // 13-8 : team1 gagne
+        m.current_scores = Some(palet_shared::CurrentScores {
+            team1: 13,
+            team2: 8,
+            manche: 3,
+        });
+        m.team1_score = Some(13);
+        m.team2_score = Some(8);
+        assert!(validate_complete(&m, MatchWinner::Team1).is_ok());
+        assert!(
+            validate_complete(&m, MatchWinner::Team2).is_err(),
+            "vainqueur incohérent avec 13-8"
+        );
+        // hors match en cours -> refus
+        let m2 = fixture_match(MatchStatus::Scheduled, false);
+        assert!(validate_complete(&m2, MatchWinner::Team1).is_err());
+    }
+
+    #[test]
+    fn validate_update_interdit_match_verifie_et_retour_arriere_issue35() {
+        let m = fixture_match(MatchStatus::Completed, true);
+        let req = palet_shared::UpdateMatchRequest {
+            team1_score: None,
+            team2_score: None,
+            status: Some(MatchStatus::Scheduled),
+            winner: None,
+            verified: None,
+        };
+        assert!(
+            validate_update(&m, &req).is_err(),
+            "match vérifié immutable"
+        );
+
+        let m = fixture_match(MatchStatus::Completed, false);
+        assert!(
+            validate_update(&m, &req).is_err(),
+            "pas de retour arrière depuis completed"
+        );
+        let req_ok = palet_shared::UpdateMatchRequest {
+            team1_score: Some(13),
+            team2_score: None,
+            status: None,
+            winner: Some(MatchWinner::Team1),
+            verified: None,
+        };
+        // completed 13-x : winner team1 cohérent -> ok (m.team2_score None -> 0? non, cohérence exige scores présents)
+        let mut m = fixture_match(MatchStatus::Completed, false);
+        m.team1_score = Some(13);
+        m.team2_score = Some(8);
+        assert!(validate_update(&m, &req_ok).is_ok());
+        let req_bad_score = palet_shared::UpdateMatchRequest {
+            team1_score: Some(-5),
+            ..req_ok.clone()
+        };
+        assert!(
+            validate_update(&m, &req_bad_score).is_err(),
+            "score négatif refusé"
+        );
     }
 }

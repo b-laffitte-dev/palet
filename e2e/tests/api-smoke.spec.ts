@@ -233,7 +233,7 @@ function bodies(): Record<string, any> {
     },
     dispo: { player_id: ids.joueur ?? UUID0, status: 'disponible' },
     matchUpdate: { team1_score: 13, team2_score: 7 },
-    manche: { team1_score: 13, team2_score: 5, current_manche: 1 },
+    manche: { team1_score: 5, team2_score: 1, current_manche: 0 },
     championnat: {
       name: `E2E Champ ${Date.now()}`, season: '2026-2027', league: 'D1',
       divisions: ['D1'], total_journees: 9,
@@ -401,7 +401,7 @@ test.describe('CRUD authentifié (super admin)', () => {
     await request.delete(`${API}/equipes/${team2}`, { headers: auth(superAdmin) });
   });
 
-  test('matchs : cycle complet create -> start -> manche -> complete -> verify -> unverify -> update -> delete', async ({ request }) => {
+  test('matchs : cycle complet create -> start -> manches -> complete -> verify -> unverify -> update -> delete', async ({ request }) => {
     const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
     const create = await request.post(`${API}/matchs`, { headers: h, data: bodies().match });
     expect(create.status(), await create.text()).toBeLessThan(300);
@@ -409,8 +409,16 @@ test.describe('CRUD authentifié (super admin)', () => {
 
     expect((await request.get(`${API}/matchs/${id}`)).status()).toBe(200);
     expect((await request.post(`${API}/matchs/${id}/start`, { headers: auth(superAdmin) })).status()).toBeLessThan(300);
-    const manche = await request.post(`${API}/matchs/${id}/manche`, { headers: h, data: bodies().manche });
-    expect(manche.status(), await manche.text()).toBeLessThan(300);
+    // manches conformes aux règles du palet (max 6 pts/équipe et 6 au total)
+    // jusqu'à la cible de 13 points (issue #35)
+    const manches: Array<[number, number, number]> = [[5, 1, 0], [5, 0, 1], [3, 0, 2]];
+    for (const [a, b, n] of manches) {
+      const manche = await request.post(`${API}/matchs/${id}/manche`, {
+        headers: h,
+        data: { team1_score: a, team2_score: b, current_manche: n },
+      });
+      expect(manche.status(), await manche.text()).toBeLessThan(300);
+    }
     const complete = await request.post(`${API}/matchs/${id}/complete?winner=team1`, { headers: auth(superAdmin) });
     expect(complete.status(), await complete.text()).toBeLessThan(300);
     expect((await request.post(`${API}/matchs/${id}/verify`, { headers: auth(superAdmin) })).status()).toBeLessThan(300);

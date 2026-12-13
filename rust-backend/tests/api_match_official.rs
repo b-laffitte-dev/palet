@@ -499,6 +499,7 @@ macro_rules! init_app {
                     web::scope("/matchs")
                         .route("", web::get().to(match_handler::get_matches))
                         .route("/{id}", web::get().to(match_handler::get_match))
+                        .route("/{id}", web::put().to(match_handler::update_match))
                         .route("/{id}/start", web::post().to(match_handler::start_match))
                         .route("/{id}/manche", web::post().to(match_handler::add_manche))
                         .route(
@@ -606,19 +607,19 @@ async fn official_runs_full_match_flow_then_verifies() {
     let body: ApiResponse<Match> = test::read_body_json(resp).await;
     assert_eq!(body.data.status, MatchStatus::InProgress);
 
-    // deux manches
-    for (t1, t2) in [(6, 4), (7, 6)] {
+    // trois manches (règles palet : <= 6 points par équipe et au total par manche)
+    for (i, (t1, t2)) in [(5, 1), (5, 0), (3, 0)].iter().enumerate() {
         let req = test::TestRequest::post()
             .uri(&format!("/matchs/{id}/manche"))
             .insert_header(auth.clone())
             .set_json(serde_json::json!({
                 "team1_score": t1,
                 "team2_score": t2,
-                "current_manche": if t1 == 6 { 0 } else { 1 },
+                "current_manche": i,
             }))
             .to_request();
         let resp = test::call_service(&app, req).await;
-        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(resp.status(), StatusCode::OK, "manche {i}");
     }
     let req = test::TestRequest::get()
         .uri(&format!("/matchs/{id}"))
@@ -626,8 +627,8 @@ async fn official_runs_full_match_flow_then_verifies() {
     let resp = test::call_service(&app, req).await;
     let body: ApiResponse<Match> = test::read_body_json(resp).await;
     assert_eq!(body.data.team1_score, Some(13));
-    assert_eq!(body.data.team2_score, Some(10));
-    assert_eq!(body.data.manches.as_ref().map(Vec::len), Some(2));
+    assert_eq!(body.data.team2_score, Some(1));
+    assert_eq!(body.data.manches.as_ref().map(Vec::len), Some(3));
 
     // complete
     let req = test::TestRequest::post()
@@ -677,7 +678,8 @@ async fn verify_rejects_match_not_completed() {
         .insert_header(auth_header(UserRole::Federation, Uuid::new_v4()))
         .to_request();
     let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+    // le match existe mais n'est pas terminé : 400 (pas 404)
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 }
 
 #[actix_web::test]
@@ -694,4 +696,178 @@ async fn start_rejects_match_already_in_progress() {
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}
+
+// ---------------------------------------------------------------------------
+// Issue #35 : validation du cycle de vie (handlers, via mock)
+// ---------------------------------------------------------------------------
+
+#[actix_web::test]
+async fn manche_refusee_si_match_pas_en_cours_issue35() {
+    let repo = Arc::new(MockMatchRepository::new());
+    let m = sample_match(MatchStatus::Scheduled);
+    let id = m.id;
+    repo.push(m);
+    let app = init_app!(repo);
+    let auth = auth_header(UserRole::Federation, sub_for(UserRole::Federation));
+
+    let req = test::TestRequest::post()
+        .uri(&format!("/matchs/{id}/manche"))
+        .insert_header(auth.clone())
+        .set_json(serde_json::json!({"team1_score": 3, "team2_score": 2, "current_manche": 0}))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(
+        resp.status(),
+        StatusCode::BAD_REQUEST,
+        "manche sur match programmé"
+    );
+}
+
+#[actix_web::test]
+async fn manche_refusee_si_scores_invalides_ou_numero_desynchronise_issue35() {
+    let repo = Arc::new(MockMatchRepository::new());
+    let m = sample_match(MatchStatus::InProgress);
+    let id = m.id;
+    repo.push(m);
+    let app = init_app!(repo);
+    let auth = auth_header(UserRole::Federation, sub_for(UserRole::Federation));
+
+    // score négatif
+    let req = test::TestRequest::post()
+        .uri(&format!("/matchs/{id}/manche"))
+        .insert_header(auth.clone())
+        .set_json(serde_json::json!({"team1_score": -1, "team2_score": 2, "current_manche": 0}))
+        .to_request();
+    assert_eq!(
+        test::call_service(&app, req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    // score > 6 par manche (règle palet)
+    let req = test::TestRequest::post()
+        .uri(&format!("/matchs/{id}/manche"))
+        .insert_header(auth.clone())
+        .set_json(serde_json::json!({"team1_score": 7, "team2_score": 0, "current_manche": 0}))
+        .to_request();
+    assert_eq!(
+        test::call_service(&app, req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    // current_manche désynchronisé (attendu 0, reçu 5)
+    let req = test::TestRequest::post()
+        .uri(&format!("/matchs/{id}/manche"))
+        .insert_header(auth.clone())
+        .set_json(serde_json::json!({"team1_score": 3, "team2_score": 2, "current_manche": 5}))
+        .to_request();
+    assert_eq!(
+        test::call_service(&app, req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[actix_web::test]
+async fn complete_refuse_si_cible_pas_atteinte_ou_vainqueur_incoherent_issue35() {
+    let repo = Arc::new(MockMatchRepository::new());
+    let mut m = sample_match(MatchStatus::InProgress);
+    m.team1_score = Some(10);
+    m.team2_score = Some(8);
+    m.current_scores = Some(palet_shared::CurrentScores {
+        team1: 10,
+        team2: 8,
+        manche: 2,
+    });
+    m.current_manche = Some(2);
+    let id = m.id;
+    repo.push(m);
+    let app = init_app!(repo);
+    let auth = auth_header(UserRole::Federation, sub_for(UserRole::Federation));
+
+    // cible (13) non atteinte -> 400
+    let req = test::TestRequest::post()
+        .uri(&format!("/matchs/{id}/complete?winner=team1"))
+        .insert_header(auth.clone())
+        .to_request();
+    assert_eq!(
+        test::call_service(&app, req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    // 13-8 mais winner=team2 -> 400 (incohérent)
+    let repo2 = Arc::new(MockMatchRepository::new());
+    let mut m2 = sample_match(MatchStatus::InProgress);
+    m2.team1_score = Some(13);
+    m2.team2_score = Some(8);
+    m2.current_scores = Some(palet_shared::CurrentScores {
+        team1: 13,
+        team2: 8,
+        manche: 3,
+    });
+    m2.current_manche = Some(3);
+    let id2 = m2.id;
+    repo2.push(m2);
+    let app2 = init_app!(repo2);
+    let req = test::TestRequest::post()
+        .uri(&format!("/matchs/{id2}/complete?winner=team2"))
+        .insert_header(auth.clone())
+        .to_request();
+    assert_eq!(
+        test::call_service(&app2, req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    // winner=team1 -> 200
+    let req = test::TestRequest::post()
+        .uri(&format!("/matchs/{id2}/complete?winner=team1"))
+        .insert_header(auth.clone())
+        .to_request();
+    assert_eq!(
+        test::call_service(&app2, req).await.status(),
+        StatusCode::OK
+    );
+}
+
+#[actix_web::test]
+async fn update_refuse_match_verifie_et_retour_arriere_depuis_completed_issue35() {
+    let repo = Arc::new(MockMatchRepository::new());
+    let mut m = sample_match(MatchStatus::Completed);
+    m.verified = true;
+    m.team1_score = Some(13);
+    m.team2_score = Some(8);
+    m.winner = Some(MatchWinner::Team1);
+    let id = m.id;
+    repo.push(m);
+    let app = init_app!(repo);
+    let auth = auth_header(UserRole::Federation, sub_for(UserRole::Federation));
+
+    // match vérifié : PUT interdit
+    let req = test::TestRequest::put()
+        .uri(&format!("/matchs/{id}"))
+        .insert_header(auth.clone())
+        .set_json(serde_json::json!({"status": "scheduled"}))
+        .to_request();
+    assert_eq!(
+        test::call_service(&app, req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    // match terminé non vérifié : pas de retour à "scheduled"
+    let repo2 = Arc::new(MockMatchRepository::new());
+    let mut m2 = sample_match(MatchStatus::Completed);
+    m2.team1_score = Some(13);
+    m2.team2_score = Some(8);
+    m2.winner = Some(MatchWinner::Team1);
+    let id2 = m2.id;
+    repo2.push(m2);
+    let app2 = init_app!(repo2);
+    let req = test::TestRequest::put()
+        .uri(&format!("/matchs/{id2}"))
+        .insert_header(auth.clone())
+        .set_json(serde_json::json!({"status": "scheduled"}))
+        .to_request();
+    assert_eq!(
+        test::call_service(&app2, req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
 }

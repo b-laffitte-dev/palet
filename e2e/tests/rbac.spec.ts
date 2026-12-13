@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, APIRequestContext } from '@playwright/test';
 import { API, ACCOUNTS, ensureSession, seedSession, sessionFor, sessionForClub } from './session';
 
 // ---------------------------------------------------------------------------
@@ -564,5 +564,146 @@ test.describe('RBAC espace fédéral (API /divisions)', () => {
 
     const del = await request.delete(`${API}/divisions/00000000-0000-0000-0000-000000000000`, { headers: h });
     expect(del.status()).toBe(403);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Issue #35 : cycle de vie des matchs sans validation (création, manches,
+// complétion, PUT) -> pré-checks métier avant toute écriture.
+// ---------------------------------------------------------------------------
+
+async function seedCompetitionAndTeams(request: APIRequestContext) {
+  const compsRes = await request.get(`${API}/competitions`);
+  const compsJson: any = await compsRes.json();
+  const competitions: any[] = compsJson?.data?.data ?? compsJson?.data ?? [];
+  const teamsRes = await request.get(`${API}/equipes`);
+  const teamsJson: any = await teamsRes.json();
+  const teams: any[] = teamsJson?.data?.data ?? teamsJson?.data ?? [];
+  return { competitionId: competitions[0]?.id, teamIds: teams.map((t: any) => t.id) };
+}
+
+function matchPayload(competitionId: string, team1: string, team2: string, bestOf?: number) {
+  return {
+    competition_id: competitionId,
+    competition_type: 'championship',
+    team1_id: team1,
+    team2_id: team2,
+    date: '2026-06-01T15:00:00Z',
+    location: 'Terrain E2E',
+    journee: 1,
+    phase: 'aller',
+    round: 'J1',
+    best_of: bestOf ?? 13,
+  };
+}
+
+test.describe('issue #35 : validation du cycle de vie des matchs', () => {
+  test('création invalide -> 400/404 (self-match, best_of, ids inconnus), valide -> 201', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' };
+    const { competitionId, teamIds } = await seedCompetitionAndTeams(request);
+    expect(competitionId).toBeTruthy();
+    expect(teamIds.length).toBeGreaterThanOrEqual(2);
+    const [t1, t2] = teamIds;
+
+    // self-match (team1 == team2) -> 400
+    let res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(competitionId, t1, t1) });
+    expect(res.status(), await res.text()).toBe(400);
+
+    // best_of hors {13, 15} -> 400
+    res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(competitionId, t1, t2, 7) });
+    expect(res.status(), await res.text()).toBe(400);
+
+    // compétition inconnue -> 404
+    res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload('00000000-0000-0000-0000-000000000000', t1, t2) });
+    expect(res.status(), await res.text()).toBe(404);
+
+    // équipe inconnue -> 404
+    res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(competitionId, t1, '00000000-0000-0000-0000-000000000000') });
+    expect(res.status(), await res.text()).toBe(404);
+
+    // création valide -> 201
+    res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(competitionId, t1, t2) });
+    expect(res.status(), await res.text()).toBe(201);
+    const json: any = await res.json();
+    expect(json.success).toBe(true);
+    expect(json.data.status).toBe('scheduled');
+  });
+
+  test('manches, complétion et PUT validés (statut, scores, cible, vainqueur, verrouillage)', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' };
+    const { competitionId, teamIds } = await seedCompetitionAndTeams(request);
+    const [t1, t2] = teamIds;
+
+    const created = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(competitionId, t1, t2) });
+    expect(created.status(), await created.text()).toBe(201);
+    const matchId = (await created.json()).data.id;
+
+    // manche sur un match encore programmé -> 400
+    let res = await request.post(`${API}/matchs/${matchId}/manche`, {
+      headers: h,
+      data: { team1_score: 5, team2_score: 1, current_manche: 0 },
+    });
+    expect(res.status(), await res.text()).toBe(400);
+
+    // démarrage -> 200, puis double démarrage -> 400
+    res = await request.post(`${API}/matchs/${matchId}/start`, { headers: h });
+    expect(res.status(), await res.text()).toBe(200);
+    res = await request.post(`${API}/matchs/${matchId}/start`, { headers: h });
+    expect(res.status(), await res.text()).toBe(400);
+
+    // complétion avant la cible atteinte -> 400
+    res = await request.post(`${API}/matchs/${matchId}/complete?winner=team1`, { headers: h });
+    expect(res.status(), await res.text()).toBe(400);
+
+    // manche 13-0 (max 6 par équipe et 6 au total) -> 400
+    res = await request.post(`${API}/matchs/${matchId}/manche`, {
+      headers: h,
+      data: { team1_score: 13, team2_score: 0, current_manche: 0 },
+    });
+    expect(res.status(), await res.text()).toBe(400);
+
+    // score négatif -> 400
+    res = await request.post(`${API}/matchs/${matchId}/manche`, {
+      headers: h,
+      data: { team1_score: -1, team2_score: 0, current_manche: 0 },
+    });
+    expect(res.status(), await res.text()).toBe(400);
+
+    // numéro de manche désynchronisé -> 400
+    res = await request.post(`${API}/matchs/${matchId}/manche`, {
+      headers: h,
+      data: { team1_score: 5, team2_score: 1, current_manche: 7 },
+    });
+    expect(res.status(), await res.text()).toBe(400);
+
+    // manches valides jusqu'à la cible (13-1 pour team1)
+    const manches: Array<[number, number, number]> = [[5, 1, 0], [5, 0, 1], [3, 0, 2]];
+    for (const [a, b, n] of manches) {
+      res = await request.post(`${API}/matchs/${matchId}/manche`, {
+        headers: h,
+        data: { team1_score: a, team2_score: b, current_manche: n },
+      });
+      expect(res.status(), await res.text()).toBe(200);
+    }
+
+    // complétion avec vainqueur incohérent (score 13-1) -> 400
+    res = await request.post(`${API}/matchs/${matchId}/complete?winner=team2`, { headers: h });
+    expect(res.status(), await res.text()).toBe(400);
+
+    // complétion cohérente -> 200
+    res = await request.post(`${API}/matchs/${matchId}/complete?winner=team1`, { headers: h });
+    expect(res.status(), await res.text()).toBe(200);
+
+    // vérification -> 200, puis PUT sur un match vérifié -> 400 (immutable)
+    res = await request.post(`${API}/matchs/${matchId}/verify`, { headers: h });
+    expect(res.status(), await res.text()).toBe(200);
+    res = await request.put(`${API}/matchs/${matchId}`, { headers: h, data: { verified: false } });
+    expect(res.status(), await res.text()).toBe(400);
+
+    // PUT : retour arrière completed -> scheduled -> 400
+    res = await request.put(`${API}/matchs/${matchId}`, { headers: h, data: { status: 'scheduled' } });
+    expect(res.status(), await res.text()).toBe(400);
   });
 });

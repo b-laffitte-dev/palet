@@ -405,10 +405,15 @@ impl MatchRepository for PostgresMatchRepository {
 
         let row = sqlx::query(query)
             .bind(match_id)
-            .fetch_one(&*self.pool)
+            .fetch_optional(&*self.pool)
             .await?;
 
-        Self::row_to_match(row).await.map_err(DatabaseError::from)
+        match row {
+            Some(row) => Self::row_to_match(row).await.map_err(DatabaseError::from),
+            None => Err(DatabaseError::ValidationError(
+                "Seul un match programmé peut être démarré (ou match introuvable)".to_string(),
+            )),
+        }
     }
 
     async fn complete_match(
@@ -429,10 +434,15 @@ impl MatchRepository for PostgresMatchRepository {
         let row = sqlx::query(query)
             .bind(match_id)
             .bind(enum_to_db_string(&winner))
-            .fetch_one(&*self.pool)
+            .fetch_optional(&*self.pool)
             .await?;
 
-        Self::row_to_match(row).await.map_err(DatabaseError::from)
+        match row {
+            Some(row) => Self::row_to_match(row).await.map_err(DatabaseError::from),
+            None => Err(DatabaseError::ValidationError(
+                "Seul un match en cours peut être terminé (ou match introuvable)".to_string(),
+            )),
+        }
     }
 
     async fn add_manche(
@@ -475,7 +485,7 @@ impl MatchRepository for PostgresMatchRepository {
                 team1_score = $5,
                 team2_score = $6,
                 updated_at = NOW()
-            WHERE id = $1
+            WHERE id = $1 AND status = 'in_progress'
             RETURNING *
         "#;
 
@@ -486,10 +496,15 @@ impl MatchRepository for PostgresMatchRepository {
             .bind(sqlx::types::Json(Some(current_scores)))
             .bind(Some(team1_total))
             .bind(Some(team2_total))
-            .fetch_one(&*self.pool)
+            .fetch_optional(&*self.pool)
             .await?;
 
-        Self::row_to_match(row).await.map_err(DatabaseError::from)
+        match row {
+            Some(row) => Self::row_to_match(row).await.map_err(DatabaseError::from),
+            None => Err(DatabaseError::ValidationError(
+                "Manche impossible hors match en cours".to_string(),
+            )),
+        }
     }
 
     async fn update_manche(
@@ -562,10 +577,15 @@ impl MatchRepository for PostgresMatchRepository {
         let row = sqlx::query(query)
             .bind(match_id)
             .bind(verifier_id)
-            .fetch_one(&*self.pool)
+            .fetch_optional(&*self.pool)
             .await?;
 
-        Self::row_to_match(row).await.map_err(DatabaseError::from)
+        match row {
+            Some(row) => Self::row_to_match(row).await.map_err(DatabaseError::from),
+            None => Err(DatabaseError::ValidationError(
+                "Seul un match terminé peut être vérifié (ou match introuvable)".to_string(),
+            )),
+        }
     }
 
     async fn unverify_match(&self, match_id: Uuid) -> Result<Match, DatabaseError> {
@@ -575,16 +595,21 @@ impl MatchRepository for PostgresMatchRepository {
                 verified_by = NULL,
                 verified_at = NULL,
                 updated_at = NOW()
-            WHERE id = $1
+            WHERE id = $1 AND verified = true
             RETURNING *
         "#;
 
         let row = sqlx::query(query)
             .bind(match_id)
-            .fetch_one(&*self.pool)
+            .fetch_optional(&*self.pool)
             .await?;
 
-        Self::row_to_match(row).await.map_err(DatabaseError::from)
+        match row {
+            Some(row) => Self::row_to_match(row).await.map_err(DatabaseError::from),
+            None => Err(DatabaseError::ValidationError(
+                "Seul un match vérifié peut être dé-vérifié (ou match introuvable)".to_string(),
+            )),
+        }
     }
 
     async fn get_matches_by_date_range(

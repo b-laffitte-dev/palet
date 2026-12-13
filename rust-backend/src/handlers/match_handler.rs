@@ -12,7 +12,63 @@ use uuid::Uuid;
 
 use crate::db::DatabaseError;
 use crate::middleware::auth::OfficialUser;
+use crate::services::palet_rules_service::{
+    validate_complete, validate_create_match, validate_manche, validate_update, PaletRulesError,
+};
 use crate::AppState;
+
+/// Mappe une erreur repository vers une réponse HTTP propre :
+/// NotFound -> 404, ValidationError -> 400 (message métier), sinon 500.
+fn db_error_response(e: DatabaseError, action: &str) -> HttpResponse {
+    match e {
+        DatabaseError::NotFound(m) => HttpResponse::NotFound().json(ApiResponse::<()> {
+            data: (),
+            message: Some(m),
+            success: false,
+        }),
+        DatabaseError::ValidationError(m) => HttpResponse::BadRequest().json(ApiResponse::<()> {
+            data: (),
+            message: Some(m),
+            success: false,
+        }),
+        other => {
+            log::error!("{action}: {other:?}");
+            HttpResponse::InternalServerError().json(ApiResponse::<()> {
+                data: (),
+                message: Some(format!("{action} : erreur interne")),
+                success: false,
+            })
+        }
+    }
+}
+
+/// Erreur de règle métier (issue #35) -> 400 avec le message de la règle.
+fn rules_error_response(e: PaletRulesError) -> HttpResponse {
+    HttpResponse::BadRequest().json(ApiResponse::<()> {
+        data: (),
+        message: Some(e.to_string()),
+        success: false,
+    })
+}
+
+/// Récupère un match ou renvoie 404.
+async fn require_match(state: &web::Data<AppState>, id: Uuid) -> Result<Match, Box<HttpResponse>> {
+    state
+        .db
+        .matches
+        .get_match(id)
+        .await
+        .map_err(|e| Box::new(db_error_response(e, "lecture du match")))
+        .and_then(|m| {
+            m.ok_or_else(|| {
+                Box::new(HttpResponse::NotFound().json(ApiResponse::<()> {
+                    data: (),
+                    message: Some("Match not found".to_string()),
+                    success: false,
+                }))
+            })
+        })
+}
 
 /// Get all matches
 #[utoipa::path(
@@ -24,6 +80,7 @@ use crate::AppState;
         (status = 500, description = "Internal server error")
     )
 )]
+
 pub async fn get_matches(state: web::Data<AppState>) -> impl Responder {
     match state.db.matches.get_matches().await {
         Ok(matches) => {
@@ -194,7 +251,41 @@ pub async fn create_match(
     state: web::Data<AppState>,
     request: web::Json<CreateMatchRequest>,
 ) -> impl Responder {
-    match state.db.matches.create_match(request.into_inner()).await {
+    let request = request.into_inner();
+    // Issue #35 : validation avant insertion (pas de FK sur matches).
+    if let Err(e) = validate_create_match(request.team1_id, request.team2_id, request.best_of) {
+        return rules_error_response(e);
+    }
+    let comp = match state
+        .db
+        .competitions
+        .get_competition(request.competition_id)
+        .await
+    {
+        Ok(c) => c,
+        Err(e) => return db_error_response(e, "lecture compétition"),
+    };
+    if comp.is_none() {
+        return HttpResponse::NotFound().json(ApiResponse::<()> {
+            data: (),
+            message: Some("Compétition introuvable".to_string()),
+            success: false,
+        });
+    }
+    for team_id in [request.team1_id, request.team2_id] {
+        let team = match state.db.teams.get_team(team_id).await {
+            Ok(t) => t,
+            Err(e) => return db_error_response(e, "lecture équipe"),
+        };
+        if team.is_none() {
+            return HttpResponse::NotFound().json(ApiResponse::<()> {
+                data: (),
+                message: Some("Équipe introuvable".to_string()),
+                success: false,
+            });
+        }
+    }
+    match state.db.matches.create_match(request).await {
         Ok(match_obj) => HttpResponse::Created().json(ApiResponse {
             data: match_obj,
             message: Some("Match created successfully".to_string()),
@@ -207,14 +298,7 @@ pub async fn create_match(
                 success: false,
             })
         }
-        Err(e) => {
-            log::error!("Failed to create match: {:?}", e);
-            HttpResponse::InternalServerError().json(ApiResponse::<()> {
-                data: (),
-                message: Some("Failed to create match".to_string()),
-                success: false,
-            })
-        }
+        Err(e) => db_error_response(e, "create match"),
     }
 }
 
@@ -239,12 +323,17 @@ pub async fn update_match(
     id: web::Path<Uuid>,
     request: web::Json<UpdateMatchRequest>,
 ) -> impl Responder {
-    match state
-        .db
-        .matches
-        .update_match(*id, request.into_inner())
-        .await
-    {
+    let request = request.into_inner();
+    // Issue #35 : un match vérifié est immutable, pas de retour arrière depuis
+    // "completed", scores bornés, vainqueur cohérent.
+    let m = match require_match(&state, *id).await {
+        Ok(m) => m,
+        Err(resp) => return *resp,
+    };
+    if let Err(e) = validate_update(&m, &request) {
+        return rules_error_response(e);
+    }
+    match state.db.matches.update_match(*id, request).await {
         Ok(Some(match_obj)) => HttpResponse::Ok().json(ApiResponse {
             data: match_obj,
             message: Some("Match updated successfully".to_string()),
@@ -255,14 +344,7 @@ pub async fn update_match(
             message: Some("Match not found".to_string()),
             success: false,
         }),
-        Err(e) => {
-            log::error!("Failed to update match: {:?}", e);
-            HttpResponse::InternalServerError().json(ApiResponse::<()> {
-                data: (),
-                message: Some("Failed to update match".to_string()),
-                success: false,
-            })
-        }
+        Err(e) => db_error_response(e, "update match"),
     }
 }
 
@@ -301,14 +383,7 @@ pub async fn delete_match(
                 })
             }
         }
-        Err(e) => {
-            log::error!("Failed to delete match: {:?}", e);
-            HttpResponse::InternalServerError().json(ApiResponse::<()> {
-                data: (),
-                message: Some("Failed to delete match".to_string()),
-                success: false,
-            })
-        }
+        Err(e) => db_error_response(e, "delete match"),
     }
 }
 
@@ -332,20 +407,24 @@ pub async fn start_match(
     state: web::Data<AppState>,
     id: web::Path<Uuid>,
 ) -> impl Responder {
+    let m = match require_match(&state, *id).await {
+        Ok(m) => m,
+        Err(resp) => return *resp,
+    };
+    if m.status != MatchStatus::Scheduled {
+        return HttpResponse::BadRequest().json(ApiResponse::<()> {
+            data: (),
+            message: Some("Seul un match programmé peut être démarré".to_string()),
+            success: false,
+        });
+    }
     match state.db.matches.start_match(*id).await {
         Ok(match_obj) => HttpResponse::Ok().json(ApiResponse {
             data: match_obj,
             message: Some("Match started successfully".to_string()),
             success: true,
         }),
-        Err(e) => {
-            log::error!("Failed to start match: {:?}", e);
-            HttpResponse::BadRequest().json(ApiResponse::<()> {
-                data: (),
-                message: Some(format!("Failed to start match: {}", e)),
-                success: false,
-            })
-        }
+        Err(e) => db_error_response(e, "start match"),
     }
 }
 
@@ -371,6 +450,14 @@ pub async fn complete_match(
     id: web::Path<Uuid>,
     query: web::Query<CompleteMatchQuery>,
 ) -> impl Responder {
+    // Issue #35 : la cible doit être atteinte et le vainqueur cohérent.
+    let m = match require_match(&state, *id).await {
+        Ok(m) => m,
+        Err(resp) => return *resp,
+    };
+    if let Err(e) = validate_complete(&m, query.winner.clone()) {
+        return rules_error_response(e);
+    }
     match state
         .db
         .matches
@@ -382,14 +469,7 @@ pub async fn complete_match(
             message: Some("Match completed successfully".to_string()),
             success: true,
         }),
-        Err(e) => {
-            log::error!("Failed to complete match: {:?}", e);
-            HttpResponse::BadRequest().json(ApiResponse::<()> {
-                data: (),
-                message: Some(format!("Failed to complete match: {}", e)),
-                success: false,
-            })
-        }
+        Err(e) => db_error_response(e, "complete match"),
     }
 }
 
@@ -415,13 +495,32 @@ pub async fn add_manche(
     id: web::Path<Uuid>,
     request: web::Json<AddMancheRequest>,
 ) -> impl Responder {
+    let request = request.into_inner();
+    // Issue #35 : match en cours, numéro de manche = courant + 1 (calculé
+    // serveur, le champ du body doit être cohérent), scores conformes aux
+    // règles du palet, cible pas déjà atteinte.
+    let m = match require_match(&state, *id).await {
+        Ok(m) => m,
+        Err(resp) => return *resp,
+    };
+    let numero = m.current_manche.unwrap_or(0) + 1;
+    if request.current_manche != numero - 1 {
+        return rules_error_response(PaletRulesError::ValidationError(format!(
+            "current_manche attendu : {}, reçu {}",
+            numero - 1,
+            request.current_manche
+        )));
+    }
+    if let Err(e) = validate_manche(&m, request.team1_score, request.team2_score, numero) {
+        return rules_error_response(e);
+    }
     match state
         .db
         .matches
         .add_manche(
             *id,
             MancheScore {
-                number: request.current_manche + 1,
+                number: numero,
                 team1: request.team1_score,
                 team2: request.team2_score,
                 winner: None,
@@ -434,14 +533,7 @@ pub async fn add_manche(
             message: Some("Manche added successfully".to_string()),
             success: true,
         }),
-        Err(e) => {
-            log::error!("Failed to add manche: {:?}", e);
-            HttpResponse::BadRequest().json(ApiResponse::<()> {
-                data: (),
-                message: Some(format!("Failed to add manche: {}", e)),
-                success: false,
-            })
-        }
+        Err(e) => db_error_response(e, "add manche"),
     }
 }
 
@@ -475,6 +567,18 @@ pub async fn verify_match(
             })
         }
     };
+    // Issue #35 : on ne vérifie qu'un match terminé.
+    let m = match require_match(&state, *id).await {
+        Ok(m) => m,
+        Err(resp) => return *resp,
+    };
+    if m.status != MatchStatus::Completed {
+        return HttpResponse::BadRequest().json(ApiResponse::<()> {
+            data: (),
+            message: Some("Seul un match terminé peut être vérifié".to_string()),
+            success: false,
+        });
+    }
     match state.db.matches.verify_match(*id, verifier_id).await {
         Ok(match_obj) => {
             // Notifications aux membres des deux équipes ayant un compte utilisateur
@@ -490,14 +594,7 @@ pub async fn verify_match(
             message: Some(msg),
             success: false,
         }),
-        Err(e) => {
-            log::error!("Failed to verify match: {:?}", e);
-            HttpResponse::BadRequest().json(ApiResponse::<()> {
-                data: (),
-                message: Some(format!("Vérification impossible : {e}")),
-                success: false,
-            })
-        }
+        Err(e) => db_error_response(e, "Vérification impossible "),
     }
 }
 
@@ -520,6 +617,18 @@ pub async fn unverify_match(
     state: web::Data<AppState>,
     id: web::Path<Uuid>,
 ) -> impl Responder {
+    // Issue #35 : on ne peut dé-vérifier que ce qui est vérifié.
+    let m = match require_match(&state, *id).await {
+        Ok(m) => m,
+        Err(resp) => return *resp,
+    };
+    if !m.verified {
+        return HttpResponse::BadRequest().json(ApiResponse::<()> {
+            data: (),
+            message: Some("Le match n'est pas vérifié".to_string()),
+            success: false,
+        });
+    }
     match state.db.matches.unverify_match(*id).await {
         Ok(match_obj) => HttpResponse::Ok().json(ApiResponse {
             data: match_obj,
@@ -531,14 +640,7 @@ pub async fn unverify_match(
             message: Some(msg),
             success: false,
         }),
-        Err(e) => {
-            log::error!("Failed to unverify match: {:?}", e);
-            HttpResponse::InternalServerError().json(ApiResponse::<()> {
-                data: (),
-                message: Some("Failed to unverify match".to_string()),
-                success: false,
-            })
-        }
+        Err(e) => db_error_response(e, "unverify match"),
     }
 }
 
