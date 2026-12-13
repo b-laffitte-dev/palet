@@ -583,3 +583,42 @@ test.describe('issue #37 : filtre par statut invalide -> 400 explicite', () => {
     expect(Array.isArray(json.data)).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Issue #39 : UUID invalide en path -> 400 JSON ApiResponse sur TOUS les
+// endpoints (avant : 404 text/plain "UUID parsing failed..." hors contrat).
+// ---------------------------------------------------------------------------
+
+test.describe('issue #39 : UUID invalide en path -> 400 JSON uniforme', () => {
+  const endpoints = ['/matchs/abc', '/equipes/abc', '/actualites/abc', '/stats/joueur/1', '/stats/club/abc', '/competitions/abc', '/championnats/abc', '/joueurs/abc'];
+
+  for (const ep of endpoints) {
+    test(`GET ${ep} -> 400 JSON ApiResponse (pas de texte brut)`, async ({ request }) => {
+      const res = await request.get(`${API}${ep}`);
+      expect(res.status(), `${ep} -> ${res.status()}`).toBe(400);
+      expect(res.headers()['content-type']).toContain('application/json');
+      const json: any = await res.json();
+      expect(json.success).toBe(false);
+      expect(json.message).toContain('UUID');
+      expect(JSON.stringify(json)).not.toContain('UUID parsing failed');
+    });
+  }
+
+  test('GET /clubs/abc : 401 sans token (auth prioritaire), 400 JSON avec token', async ({ request }) => {
+    const ko = await request.get(`${API}/clubs/abc`);
+    expect(ko.status()).toBe(401);
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const ok = await request.get(`${API}/clubs/abc`, { headers: auth(superAdmin) });
+    expect(ok.status()).toBe(400);
+    const json: any = await ok.json();
+    expect(json.success).toBe(false);
+    expect(json.message).toContain('UUID');
+  });
+
+  test('sanity : UUID valide mais inconnu -> 404 JSON ApiResponse (contrat conservé)', async ({ request }) => {
+    const res = await request.get(`${API}/matchs/${UUID0}`);
+    expect(res.status()).toBe(404);
+    const json: any = await res.json();
+    expect(json.success).toBe(false);
+  });
+});
