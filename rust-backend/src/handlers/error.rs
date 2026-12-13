@@ -41,6 +41,15 @@ pub fn db_error_response(e: DatabaseError, action: &str) -> HttpResponse {
     }
 }
 
+/// 400 JSON `ApiResponse` avec un message métier (validation des query params).
+pub fn bad_request(msg: String) -> HttpResponse {
+    HttpResponse::BadRequest().json(ApiResponse::<()> {
+        data: (),
+        message: Some(msg),
+        success: false,
+    })
+}
+
 /// Erreur d'extraction d'un paramètre de chemin (ex. UUID malformé) -> 400
 /// JSON au lieu du texte brut par défaut d'Actix.
 pub fn path_error_handler(err: PathError, _req: &HttpRequest) -> Error {

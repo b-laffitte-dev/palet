@@ -4,14 +4,14 @@
 
 use actix_web::{web, HttpResponse, Responder};
 use palet_shared::{
-    ApiResponse, CreateMatchRequest, MancheScore, Match, MatchStatus, MatchWinner,
-    PaginatedResponse, Pagination, UpdateMatchRequest,
+    paginate_slice, ApiResponse, CreateMatchRequest, MancheScore, Match, MatchStatus, MatchWinner,
+    PaginatedResponse, PaginationParams, UpdateMatchRequest,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::db::DatabaseError;
-use crate::handlers::error::db_error_response;
+use crate::handlers::error::{bad_request, db_error_response};
 use crate::middleware::auth::OfficialUser;
 use crate::services::palet_rules_service::{
     validate_complete, validate_create_match, validate_manche, validate_update, PaletRulesError,
@@ -57,23 +57,21 @@ async fn require_match(state: &web::Data<AppState>, id: Uuid) -> Result<Match, B
     )
 )]
 
-pub async fn get_matches(state: web::Data<AppState>) -> impl Responder {
+pub async fn get_matches(
+    state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
+) -> impl Responder {
+    // Issue #42 : pagination réelle (page >= 1, 1 <= limit <= 100), 400 sinon.
+    let (page, limit) = match params.validated() {
+        Ok(p) => p,
+        Err(msg) => return bad_request(msg),
+    };
     match state.db.matches.get_matches().await {
         Ok(matches) => {
-            let pagination = Pagination {
-                current: 1,
-                total: 1,
-                page_size: matches.len() as i64,
-                total_items: matches.len() as i64,
-                has_next: false,
-                has_previous: false,
-            };
+            let (data, pagination) = paginate_slice(&matches, page, limit);
 
             HttpResponse::Ok().json(ApiResponse {
-                data: PaginatedResponse {
-                    data: matches,
-                    pagination,
-                },
+                data: PaginatedResponse { data, pagination },
                 message: Some("Matchs retrieved successfully".to_string()),
                 success: true,
             })

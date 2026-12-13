@@ -968,3 +968,72 @@ async fn status_connu_renvoie_200_avec_la_liste() {
     assert_eq!(body["success"], true);
     assert!(!body["data"].as_array().unwrap().is_empty());
 }
+
+// ============================================
+// ISSUE #42 : pagination réelle sur GET /matchs (page/limit), 400 si invalide
+// ============================================
+
+#[actix_web::test]
+async fn pagination_invalide_renvoie_400() {
+    let repo = Arc::new(MockMatchRepository::new());
+    let app = init_app!(repo);
+    for uri in [
+        "/matchs?page=-5",
+        "/matchs?page=0",
+        "/matchs?limit=0",
+        "/matchs?limit=101",
+        "/matchs?limit=abc",
+    ] {
+        let req = test::TestRequest::get().uri(uri).to_request();
+        let resp = test::call_service(&app, req).await;
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{uri}");
+        let body: serde_json::Value = test::read_body_json(resp).await;
+        assert_eq!(body["success"], false, "{uri}");
+    }
+}
+
+#[actix_web::test]
+async fn pagination_reelle_avec_metadonnees_vraies() {
+    let repo = Arc::new(MockMatchRepository::new());
+    for _ in 0..3 {
+        repo.push(sample_match(MatchStatus::Scheduled));
+    }
+    let app = init_app!(repo);
+
+    // défaut : page 1, limit 20
+    let req = test::TestRequest::get().uri("/matchs").to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = test::read_body_json(resp).await;
+    assert_eq!(body["data"]["data"].as_array().unwrap().len(), 3);
+    assert_eq!(body["data"]["pagination"]["total_items"], 3);
+    assert_eq!(body["data"]["pagination"]["page_size"], 20);
+    assert_eq!(body["data"]["pagination"]["total"], 1);
+    assert_eq!(body["data"]["pagination"]["has_next"], false);
+
+    // page 2, limit 1 -> 1 item, métadonnées réelles
+    let req = test::TestRequest::get()
+        .uri("/matchs?page=2&limit=1")
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = test::read_body_json(resp).await;
+    assert_eq!(body["data"]["data"].as_array().unwrap().len(), 1);
+    let p = &body["data"]["pagination"];
+    assert_eq!(p["current"], 2);
+    assert_eq!(p["page_size"], 1);
+    assert_eq!(p["total_items"], 3);
+    assert_eq!(p["total"], 3);
+    assert_eq!(p["has_next"], true);
+    assert_eq!(p["has_previous"], true);
+
+    // page hors bornes -> liste vide mais métadonnées cohérentes
+    let req = test::TestRequest::get()
+        .uri("/matchs?page=99&limit=20")
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = test::read_body_json(resp).await;
+    assert_eq!(body["data"]["data"].as_array().unwrap().len(), 0);
+    assert_eq!(body["data"]["pagination"]["total_items"], 3);
+}

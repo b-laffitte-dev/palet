@@ -2,11 +2,15 @@
 //! responsables de club (périmètre club) et administrateurs.
 
 use crate::db::DatabaseError;
+use crate::handlers::error::bad_request;
 use crate::middleware::auth::{check_club_scope, ClubManagerUser};
 use crate::services::auth_service::AuthError;
 use crate::AppState;
 use actix_web::{web, HttpResponse};
-use palet_shared::{ApiResponse, CreatePlayerRequest, LicenseStatus, Player, PlayerStatus};
+use palet_shared::{
+    paginate_slice, ApiResponse, CreatePlayerRequest, LicenseStatus, PaginationParams, Player,
+    PlayerStatus,
+};
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -18,6 +22,9 @@ pub struct PlayerQuery {
     pub status: Option<PlayerStatus>,
     pub license_status: Option<LicenseStatus>,
     pub q: Option<String>,
+    // Issue #42 : pagination
+    pub page: Option<i64>,
+    pub limit: Option<i64>,
 }
 
 fn db_error_response(e: DatabaseError) -> HttpResponse {
@@ -85,12 +92,25 @@ pub async fn get_players(
     state: web::Data<AppState>,
     query: web::Query<PlayerQuery>,
 ) -> HttpResponse {
+    // Issue #42 : page/limit pris en compte, 400 sur valeurs invalides.
+    let params = PaginationParams {
+        page: query.page,
+        limit: query.limit,
+    };
+    let (page, limit) = match params.validated() {
+        Ok(p) => p,
+        Err(msg) => return bad_request(msg),
+    };
     match state.db.players.get_players().await {
-        Ok(players) => HttpResponse::Ok().json(ApiResponse {
-            data: apply_filters(players, &query),
-            message: Some("Joueurs récupérés".to_string()),
-            success: true,
-        }),
+        Ok(players) => {
+            let filtered = apply_filters(players, &query);
+            let (data, _) = paginate_slice(&filtered, page, limit);
+            HttpResponse::Ok().json(ApiResponse {
+                data,
+                message: Some("Joueurs récupérés".to_string()),
+                success: true,
+            })
+        }
         Err(e) => db_error_response(e),
     }
 }

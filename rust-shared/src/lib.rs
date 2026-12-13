@@ -1516,6 +1516,70 @@ pub struct PaginatedResponse<T> {
     pub pagination: Pagination,
 }
 
+/// Paramètres de pagination `?page=&limit=` (issue #42).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct PaginationParams {
+    pub page: Option<i64>,
+    pub limit: Option<i64>,
+}
+
+/// Défauts et bornes : page >= 1 (défaut 1), 1 <= limit <= 100 (défaut 20).
+pub const DEFAULT_PAGE: i64 = 1;
+pub const DEFAULT_LIMIT: i64 = 20;
+pub const MAX_LIMIT: i64 = 100;
+
+impl PaginationParams {
+    /// Retourne `(page, limit)` validés ou un message d'erreur pour un 400.
+    pub fn validated(&self) -> Result<(i64, i64), String> {
+        let page = self.page.unwrap_or(DEFAULT_PAGE);
+        let limit = self.limit.unwrap_or(DEFAULT_LIMIT);
+        if page < 1 {
+            return Err(format!("Paramètre page invalide : {page} (attendu >= 1)"));
+        }
+        if !(1..=MAX_LIMIT).contains(&limit) {
+            return Err(format!(
+                "Paramètre limit invalide : {limit} (attendu entre 1 et {MAX_LIMIT})"
+            ));
+        }
+        Ok((page, limit))
+    }
+}
+
+impl Pagination {
+    /// Construit une `Pagination` réelle à partir du nombre total d'items.
+    #[must_use]
+    pub fn compute(total_items: i64, page: i64, page_size: i64) -> Self {
+        let total = if total_items <= 0 {
+            0
+        } else {
+            (total_items + page_size - 1) / page_size
+        };
+        Pagination {
+            current: page,
+            total,
+            page_size,
+            total_items,
+            has_next: page < total,
+            has_previous: page > 1,
+        }
+    }
+}
+
+/// Découpe une liste en page et construit la `Pagination` réelle (issue #42).
+#[must_use]
+pub fn paginate_slice<T: Clone>(items: &[T], page: i64, limit: i64) -> (Vec<T>, Pagination) {
+    let total_items = items.len() as i64;
+    let start = (page - 1) * limit;
+    let data = if start >= total_items {
+        Vec::new()
+    } else {
+        let end = (start + limit).min(total_items) as usize;
+        items[start as usize..end].to_vec()
+    };
+    let pagination = Pagination::compute(total_items, page, limit);
+    (data, pagination)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct HealthCheck {
     pub statut: String,
@@ -1830,6 +1894,61 @@ pub struct CompetitionStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Issue #42 : paramètres de pagination validés (page >= 1, 1 <= limit <= 100).
+    #[test]
+    fn pagination_params_valides_et_bornes() {
+        // défauts
+        assert_eq!(PaginationParams::default().validated().unwrap(), (1, 20));
+        // valides
+        assert_eq!(
+            PaginationParams {
+                page: Some(3),
+                limit: Some(100)
+            }
+            .validated()
+            .unwrap(),
+            (3, 100)
+        );
+        // invalides -> Err (400 côté handler)
+        for (p, l) in [
+            (Some(0), None),
+            (Some(-5), None),
+            (None, Some(0)),
+            (None, Some(101)),
+            (None, Some(-1)),
+        ] {
+            assert!(
+                PaginationParams { page: p, limit: l }.validated().is_err(),
+                "accepté à tort : page={p:?} limit={l:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn pagination_compute_et_paginate_slice_reelles() {
+        let items: Vec<i32> = (1..=45).collect();
+        let (page1, meta1) = paginate_slice(&items, 1, 20);
+        assert_eq!(page1.len(), 20);
+        assert_eq!(meta1.total_items, 45);
+        assert_eq!(meta1.total, 3);
+        assert!(meta1.has_next && !meta1.has_previous);
+
+        let (page3, meta3) = paginate_slice(&items, 3, 20);
+        assert_eq!(page3, vec![41, 42, 43, 44, 45]);
+        assert!(!meta3.has_next && meta3.has_previous);
+
+        // page hors bornes -> liste vide, has_next false
+        let (vide, meta_vide) = paginate_slice(&items, 99, 20);
+        assert!(vide.is_empty());
+        assert!(!meta_vide.has_next);
+
+        // liste vide
+        let (rien, meta_rien) = paginate_slice::<i32>(&[], 1, 20);
+        assert!(rien.is_empty());
+        assert_eq!(meta_rien.total, 0);
+        assert_eq!(meta_rien.total_items, 0);
+    }
 
     /// Issue #41 : validation stricte de l'email à l'inscription
     /// (avant : split('@') maison acceptait `xss<script>@example.com`).

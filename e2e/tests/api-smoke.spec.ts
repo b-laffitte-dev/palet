@@ -686,3 +686,48 @@ test.describe('issue #41 : email invalide rejeté à l\'inscription', () => {
     expect(res.status(), await res.text()).toBe(201);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Issue #42 : pagination réelle (page/limit pris en compte, métadonnées
+// vraies), 400 sur valeurs invalides (avant : ignorés, Pagination factice).
+// ---------------------------------------------------------------------------
+
+test.describe('issue #42 : pagination réelle + 400 sur valeurs invalides', () => {
+  test('GET /matchs?page=-5, ?limit=0, ?limit=101 -> 400 JSON', async ({ request }) => {
+    for (const q of ['page=-5', 'page=0', 'limit=0', 'limit=101', 'limit=abc']) {
+      const res = await request.get(`${API}/matchs?${q}`);
+      expect(res.status(), `?${q} -> ${res.status()}`).toBe(400);
+      const json: any = await res.json();
+      expect(json.success).toBe(false);
+    }
+  });
+
+  test('GET /matchs?limit=1 -> 1 item + métadonnées réelles (total_items, total, has_next)', async ({ request }) => {
+    const res = await request.get(`${API}/matchs?limit=1`);
+    expect(res.status(), await res.text()).toBe(200);
+    const json: any = await res.json();
+    expect(json.data.data.length).toBeLessThanOrEqual(1);
+    const p = json.data.pagination;
+    expect(p.page_size).toBe(1);
+    expect(p.current).toBe(1);
+    expect(p.total_items).toBeGreaterThanOrEqual(json.data.data.length);
+    expect(p.total).toBe(Math.ceil(p.total_items / 1));
+    expect(p.has_next).toBe(p.total > 1);
+  });
+
+  test('GET /matchs sans params -> défauts page=1 limit=20', async ({ request }) => {
+    const res = await request.get(`${API}/matchs`);
+    expect(res.status()).toBe(200);
+    const json: any = await res.json();
+    expect(json.data.pagination.current).toBe(1);
+    expect(json.data.pagination.page_size).toBe(20);
+    expect(json.data.data.length).toBeLessThanOrEqual(20);
+  });
+
+  test('GET /joueurs?page=0 -> 400 (pagination aussi sur /joueurs)', async ({ request }) => {
+    const res = await request.get(`${API}/joueurs?page=0`);
+    expect(res.status()).toBe(400);
+    const json: any = await res.json();
+    expect(json.success).toBe(false);
+  });
+});

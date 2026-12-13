@@ -4,13 +4,13 @@
 
 use actix_web::{web, HttpResponse, Responder};
 use palet_shared::{
-    ApiResponse, Championship, ChampionshipClassification, CreateChampionshipRequest,
-    PaginatedResponse, Pagination, UpdateChampionshipRequest,
+    paginate_slice, ApiResponse, Championship, ChampionshipClassification,
+    CreateChampionshipRequest, PaginatedResponse, PaginationParams, UpdateChampionshipRequest,
 };
 use uuid::Uuid;
 
 use crate::db::DatabaseError;
-use crate::handlers::error::db_error_response;
+use crate::handlers::error::{bad_request, db_error_response};
 use crate::middleware::auth::AdminUser;
 use crate::AppState;
 
@@ -24,23 +24,21 @@ use crate::AppState;
         (status = 500, description = "Internal server error")
     )
 )]
-pub async fn get_championships(state: web::Data<AppState>) -> impl Responder {
+pub async fn get_championships(
+    state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
+) -> impl Responder {
+    // Issue #42 : pagination réelle, 400 sur valeurs invalides.
+    let (page, limit) = match params.validated() {
+        Ok(p) => p,
+        Err(msg) => return bad_request(msg),
+    };
     match state.db.championships.get_championships().await {
         Ok(championships) => {
-            let pagination = Pagination {
-                current: 1,
-                total: 1,
-                page_size: championships.len() as i64,
-                total_items: championships.len() as i64,
-                has_next: false,
-                has_previous: false,
-            };
+            let (data, pagination) = paginate_slice(&championships, page, limit);
 
             HttpResponse::Ok().json(ApiResponse {
-                data: PaginatedResponse {
-                    data: championships,
-                    pagination,
-                },
+                data: PaginatedResponse { data, pagination },
                 message: Some("Championnats retrieved successfully".to_string()),
                 success: true,
             })

@@ -3,10 +3,14 @@
 //! Handles all club-related operations
 
 use actix_web::{web, HttpResponse, Responder};
-use palet_shared::{ApiResponse, Club, CreateClubRequest, PaginatedResponse, Pagination};
+use palet_shared::{
+    paginate_slice, ApiResponse, Club, CreateClubRequest, PaginatedResponse, PaginationParams,
+};
 use uuid::Uuid;
 
 use crate::db::DatabaseError;
+use crate::handlers::error::bad_request;
+
 use crate::middleware::auth::{check_club_scope, AdminUser, AuthUser};
 use crate::services::auth_service::AuthError;
 use crate::AppState;
@@ -22,23 +26,22 @@ use crate::AppState;
         (status = 500, description = "Internal server error")
     )
 )]
-pub async fn get_clubs(_user: AuthUser, state: web::Data<AppState>) -> impl Responder {
+pub async fn get_clubs(
+    _user: AuthUser,
+    state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
+) -> impl Responder {
+    // Issue #42 : pagination réelle, 400 sur valeurs invalides.
+    let (page, limit) = match params.validated() {
+        Ok(p) => p,
+        Err(msg) => return bad_request(msg),
+    };
     match state.db.clubs.get_clubs().await {
         Ok(clubs) => {
-            let pagination = Pagination {
-                current: 1,
-                total: 1,
-                page_size: clubs.len() as i64,
-                total_items: clubs.len() as i64,
-                has_next: false,
-                has_previous: false,
-            };
+            let (data, pagination) = paginate_slice(&clubs, page, limit);
 
             HttpResponse::Ok().json(ApiResponse {
-                data: PaginatedResponse {
-                    data: clubs,
-                    pagination,
-                },
+                data: PaginatedResponse { data, pagination },
                 message: Some("Clubs retrieved successfully".to_string()),
                 success: true,
             })

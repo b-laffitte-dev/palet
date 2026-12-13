@@ -195,7 +195,10 @@ impl ApiService {
 
     /// Get all clubs — GET /clubs
     pub async fn get_clubs(&self) -> Result<Vec<Club>, String> {
-        let response: ApiResponse<PaginatedResponse<Club>> = self.get_json("/clubs").await?;
+        // Issue #42 : la liste est paginée côté API (défaut 20) — on demande
+        // explicitement le max (100) car les pages résolvent les noms de clubs.
+        let response: ApiResponse<PaginatedResponse<Club>> =
+            self.get_json("/clubs?limit=100").await?;
         Ok(response.data.data)
     }
 
