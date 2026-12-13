@@ -68,6 +68,16 @@ jobs:
           docker compose logs --tail=50
           exit 1
 
+      - name: Garde anti-image périmée (le WASM servi sur :8080 doit contenir la route /admin)
+        # Issue #43 : une image web buildée avant une route UI ne la sert pas
+        # (404 SPA) — on vérifie le binaire servi avant les tests E2E.
+        run: |
+          JS=$(curl -sf http://localhost:8080/ | grep -o 'palet_frontend-[a-f0-9]*\.js' | head -1)
+          WASM=$(curl -sf "http://localhost:8080/pkg/$JS" | grep -o 'palet_frontend_bg-[a-f0-9]*\.wasm' | head -1)
+          curl -sf "http://localhost:8080/pkg/$WASM" -o /tmp/served.wasm
+          grep -aq '/admin' /tmp/served.wasm \
+            || { echo "Image web périmée : '/admin' absent du WASM servi sur :8080"; exit 1; }
+
       - name: Run e2e tests
         working-directory: e2e
         env:
