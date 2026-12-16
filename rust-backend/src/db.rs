@@ -226,14 +226,20 @@ async fn adopt_seeded_baseline(pool: &PgPool) -> Result<(), DatabaseError> {
     Ok(())
 }
 
-/// Applique les seeds de dev (fichiers SQL du dossier `seed_dir`) si la table
-/// `users` est vide. Appelé après les migrations, uniquement si `seed_dir` est
-/// non vide et l'environnement n'est pas "production" (voir main.rs).
+/// Email du compte super admin créé par défaut dans les migrations
+/// (`0011_seed_superadmin.sql`).
+pub const DEFAULT_SUPERADMIN_EMAIL: &str = "superadmin@palet-vendeen.fr";
+
+/// Applique les seeds de dev (fichiers SQL du dossier `seed_dir`) si aucun
+/// compte de démo n'existe. Le super admin par défaut (migration 0011) ne
+/// bloque pas le seed. Appelé après les migrations, uniquement si `seed_dir`
+/// est non vide et l'environnement n'est pas "production" (voir main.rs).
 pub async fn seed_dev_data(pool: &PgPool, seed_dir: &str) -> Result<(), DatabaseError> {
     if seed_dir.is_empty() {
         return Ok(());
     }
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE email <> $1")
+        .bind(DEFAULT_SUPERADMIN_EMAIL)
         .fetch_one(pool)
         .await?;
     if count > 0 {

@@ -18,7 +18,8 @@ Tables extraites : `championships`, `clubs`, `divisions`,
 
 Seeds Vague 1 (générés, pas des dumps) : `players.sql`, `teams.sql` (une équipe
 par club, `id = club_id`), `team_players.sql`, `users_seed.sql` (comptes de
-démo, mot de passe `Palet2026!`), `news.sql`, `competitions.sql` (tournois).
+démo, mot de passe `Palet2026!` ; le super admin `Super@Admin$000000` est inséré par la
+migration `0011_seed_superadmin.sql`), `news.sql`, `competitions.sql` (tournois).
 
 Ordre de chargement (dépendances FK, utilisé par `init-db.sh`) :
 `data.sql` → `players.sql` → `teams.sql` → `team_players.sql` →

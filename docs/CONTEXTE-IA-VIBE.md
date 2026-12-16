@@ -118,7 +118,7 @@ page `GET /admin` = `pages/admin.rs` (super admin seul). Côté API :
 `GET /clubs` et `GET /divisions*` exigent un compte connecté (`AuthUser`) ;
 `GET /clubs/{id}` applique `check_club_scope` (son club ou fédération+) ;
 `POST/DELETE` sur clubs/divisions = `AdminUser` (fédération+). Seed dev :
-compte `superadmin@palet-vendeen.fr` (mot de passe `Palet2026!`).
+compte `superadmin@palet-vendeen.fr` (mot de passe `Super@Admin$000000`, inséré par défaut par la migration `0011_seed_superadmin.sql`).
 
 **Fédérations** : CRUD super admin exposé sous `/admin/federations*` (repository `federation_repository.rs`, table `federations`).
 

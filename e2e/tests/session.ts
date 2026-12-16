@@ -9,7 +9,7 @@ export const ACCOUNTS = {
   joueur: { email: 'test.e2e@example.com', password: 'Password123!' },
   club: { email: 'e2e.club@example.com', password: 'Password123!' },
   federation: { email: 'e2e.federation@example.com', password: 'Password123!' },
-  superAdmin: { email: 'superadmin@palet-vendeen.fr', password: 'Palet2026!' },
+  superAdmin: { email: 'superadmin@palet-vendeen.fr', password: 'Super@Admin$000000' },
 } as const;
 
 export type RoleKey = keyof typeof ACCOUNTS;
