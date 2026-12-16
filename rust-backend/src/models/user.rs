@@ -35,6 +35,21 @@ pub struct NewUser {
     pub role: UserRole,
     pub club_id: Option<Uuid>,
     pub license_number: Option<String>,
+    pub status: UserStatus,
+}
+
+/// Mise à jour partielle d'un compte (super admin). `None` = inchangé ;
+/// pour `club_id` / `license_number`, `Some(None)` = effacer la valeur.
+#[derive(Debug, Clone, Default)]
+pub struct UpdateUserAccount {
+    pub email: Option<String>,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub password_hash: Option<String>,
+    pub role: Option<UserRole>,
+    pub club_id: Option<Option<Uuid>>,
+    pub license_number: Option<Option<String>>,
+    pub status: Option<UserStatus>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

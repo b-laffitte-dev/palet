@@ -31,6 +31,16 @@ struct MockUserRepository {
 
 #[async_trait]
 impl UserRepository for MockUserRepository {
+    async fn update_user(
+        &self,
+        _id: Uuid,
+        _changes: palet_backend::models::user::UpdateUserAccount,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn delete_user(&self, _id: Uuid) -> Result<bool, DatabaseError> {
+        unimplemented!()
+    }
     async fn find_by_license(&self, license: &str) -> Result<Option<UserAccount>, DatabaseError> {
         Ok(self
             .users
@@ -50,6 +60,7 @@ impl UserRepository for MockUserRepository {
             role,
             club_id,
             license_number,
+            status,
         } = new_user;
         if self.users.lock().unwrap().iter().any(|u| u.email == email) {
             return Err(DatabaseError::ValidationError(format!(
@@ -68,7 +79,7 @@ impl UserRepository for MockUserRepository {
             club_id,
             license_number,
             category: "senior".to_string(),
-            status: UserStatus::Active,
+            status,
             email_verified: false,
             last_login: None,
             created_at: now,
@@ -195,6 +206,13 @@ struct MockDivisionRepository {
 
 #[async_trait]
 impl DivisionRepository for MockDivisionRepository {
+    async fn update_division(
+        &self,
+        _id: Uuid,
+        _request: palet_shared::UpdateDivisionRequest,
+    ) -> Result<Option<Division>, DatabaseError> {
+        unimplemented!()
+    }
     async fn create_division(
         &self,
         request: CreateDivisionRequest,

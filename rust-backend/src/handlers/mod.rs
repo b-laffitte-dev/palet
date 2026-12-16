@@ -15,4 +15,5 @@ pub mod notification_handler;
 pub mod player_handler;
 pub mod search_handler;
 pub mod stats_handler;
+pub mod superadmin_handler;
 pub mod team_handler;

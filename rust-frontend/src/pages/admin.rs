@@ -1,41 +1,63 @@
-//! Administration RBAC — réservée au super admin (garde de route `/admin`) :
-//! liste des comptes, changement de rôle et de statut (via `/admin/users`).
+//! Espace super admin (`/admin`, garde de route `SuperAdmin`) : CRUD complet
+//! sur tous les objets métier de l'application — utilisateurs (tous rôles),
+//! clubs, fédérations, divisions, joueurs, équipes, compétitions (tournois),
+//! championnats, matchs et actualités — via les endpoints `/admin/*`.
 
-use crate::components::common::{Button, ButtonSize, ButtonVariant};
+use crate::components::admin::champions_panel::ChampionsPanel;
+use crate::components::admin::clubs_panel::ClubsPanel;
+use crate::components::admin::competitions_panel::CompetitionsPanel;
+use crate::components::admin::divisions_panel::DivisionsPanel;
+use crate::components::admin::federations_panel::FederationsPanel;
+use crate::components::admin::matchs_panel::MatchsPanel;
+use crate::components::admin::news_panel::NewsPanel;
+use crate::components::admin::players_panel::PlayersPanel;
+use crate::components::admin::teams_panel::TeamsPanel;
+use crate::components::admin::users_panel::UsersPanel;
 use crate::components::layout::Layout;
 use crate::hooks::use_auth::use_auth;
-use crate::services::api::ApiService;
-use crate::utils::labels::{is_super_admin, role_label, user_status_label};
+use crate::utils::labels::is_super_admin;
 use dioxus::prelude::*;
-use palet_shared::{UserProfile, UserRole, UserStatus};
-use uuid::Uuid;
 
-/// Page d'administration des utilisateurs (super admin uniquement).
+/// Onglets de l'espace super admin (un panel CRUD par objet métier).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AdminTab {
+    Users,
+    Clubs,
+    Federations,
+    Divisions,
+    Players,
+    Teams,
+    Competitions,
+    Championships,
+    Matchs,
+    News,
+}
+
+impl AdminTab {
+    const ALL: [(AdminTab, &str); 10] = [
+        (AdminTab::Users, "Utilisateurs"),
+        (AdminTab::Clubs, "Clubs"),
+        (AdminTab::Federations, "Fédérations"),
+        (AdminTab::Divisions, "Divisions"),
+        (AdminTab::Players, "Joueurs"),
+        (AdminTab::Teams, "Équipes"),
+        (AdminTab::Competitions, "Tournois"),
+        (AdminTab::Championships, "Championnats"),
+        (AdminTab::Matchs, "Matchs"),
+        (AdminTab::News, "Actualités"),
+    ];
+}
+
+/// Page d'administration super admin : onglets + panel CRUD de l'onglet actif.
 #[component]
 pub fn Admin() -> Element {
-    let api = ApiService::new();
     let auth = use_auth();
     let user = auth.read().user.clone();
     let allowed = user.as_ref().is_some_and(|u| is_super_admin(&u.role));
     let self_id = user.as_ref().map(|u| u.id);
+    let organizer_id = user.as_ref().map(|u| u.id).unwrap_or_default();
 
-    let mut version = use_signal(|| 0u32);
-    let users = use_resource({
-        let api = api.clone();
-        move || {
-            let api = api.clone();
-            let _v = version();
-            async move { api.get_admin_users().await }
-        }
-    });
-
-    let mut busy = use_signal(|| false);
-    let mut feedback = use_signal(|| Option::<(bool, String)>::None);
-
-    let users_list: Vec<UserProfile> = match &*users.read() {
-        Some(Ok(u)) => u.clone(),
-        _ => Vec::new(),
-    };
+    let mut tab = use_signal(|| AdminTab::Users);
 
     if !allowed {
         return rsx! {
@@ -47,7 +69,7 @@ pub fn Admin() -> Element {
                             p { class: "page-sub", "Vous devez être connecté avec un compte super admin." }
                             Link { to: "/connexion", class: "badge", "Se connecter" }
                         } else {
-                            p { class: "page-sub", "Cet espace est réservé au super admin (gestion des rôles et des comptes)." }
+                            p { class: "page-sub", "Cet espace est réservé au super admin (CRUD de tous les objets métier)." }
                         }
                     }
                 }
@@ -55,148 +77,37 @@ pub fn Admin() -> Element {
         };
     }
 
-    let change_role = {
-        let api = api.clone();
-        move |target: Uuid, role: UserRole| {
-            let api = api.clone();
-            busy.set(true);
-            feedback.set(None);
-            spawn(async move {
-                let result = api
-                    .set_user_role(target, role)
-                    .await
-                    .map(|u| format!("{} est désormais {}", u.email, role_label(&u.role)));
-                match result {
-                    Ok(msg) => feedback.set(Some((true, msg))),
-                    Err(e) => feedback.set(Some((false, e))),
-                }
-                version.set(version() + 1);
-                busy.set(false);
-            });
-        }
-    };
-    let change_status = {
-        let api = api.clone();
-        move |target: Uuid, status: UserStatus| {
-            let api = api.clone();
-            busy.set(true);
-            feedback.set(None);
-            spawn(async move {
-                let result = api
-                    .set_user_status(target, status)
-                    .await
-                    .map(|u| format!("{} : statut {}", u.email, user_status_label(&u.status)));
-                match result {
-                    Ok(msg) => feedback.set(Some((true, msg))),
-                    Err(e) => feedback.set(Some((false, e))),
-                }
-                version.set(version() + 1);
-                busy.set(false);
-            });
-        }
-    };
-    let rc_role = change_role.clone();
-    let rc_status = change_status.clone();
-
     rsx! {
         Layout {
             main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
                 div { class: "max-w-7xl mx-auto",
                     h1 { class: "page-title", "Administration" }
                     p { class: "page-sub",
-                        "Gestion RBAC des comptes : rôles (Fan → Joueur → Club → Fédération → Super admin) et statuts. Hiérarchie totale, {users_list.len()} compte(s)."
+                        "Espace super admin : ajout, modification, lecture et suppression de tous les objets métier de l'application."
                     }
-                    section { class: "page-card",
-                        h3 { "Utilisateurs ({users_list.len()})" }
-                        if users.read().is_some() && users_list.is_empty() {
-                            p { class: "page-empty", "Chargement ou aucun utilisateur…" }
-                        } else if users_list.is_empty() {
-                            p { class: "page-empty", "Aucun utilisateur." }
-                        } else {
-                            div { class: "table-wrap",
-                                table { class: "table",
-                                    thead {
-                                        tr {
-                                            th { "Utilisateur" } th { "Email" } th { "Rôle" } th { "Statut" } th { "" }
-                                        }
-                                    }
-                                    tbody {
-                                        for u in &users_list {
-                                            tr { key: "{u.id}",
-                                                td {
-                                                    "{u.first_name} {u.last_name}"
-                                                    if Some(u.id) == self_id {
-                                                        span { class: "badge", " (vous)" }
-                                                    }
-                                                }
-                                                td { "{u.email}" }
-                                                td {
-                                                    select {
-                                                        class: "page-input",
-                                                        disabled: busy() || Some(u.id) == self_id,
-                                                        onchange: {
-                                                            let mut rc = rc_role.clone();
-                                                            let id = u.id;
-                                                            move |evt: FormEvent| {
-                                                                if let Ok(role) = evt.value().parse::<UserRole>() {
-                                                                    rc(id, role);
-                                                                }
-                                                            }
-                                                        },
-                                                        for role in UserRole::ALL {
-                                                            if u.role == role {
-                                                                option { value: "{role.as_str()}", selected: true, "{role_label(&role)}" }
-                                                            } else {
-                                                                option { value: "{role.as_str()}", "{role_label(&role)}" }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                td {
-                                                    select {
-                                                        class: "page-input",
-                                                        disabled: busy() || Some(u.id) == self_id,
-                                                        onchange: {
-                                                            let mut rc = rc_status.clone();
-                                                            let id = u.id;
-                                                            move |evt: FormEvent| {
-                                                                if let Ok(status) = evt.value().parse::<UserStatus>() {
-                                                                    rc(id, status);
-                                                                }
-                                                            }
-                                                        },
-                                                        for status in UserStatus::ALL {
-                                                            if u.status == status {
-                                                                option { value: "{status.as_str()}", selected: true, "{user_status_label(&status)}" }
-                                                            } else {
-                                                                option { value: "{status.as_str()}", "{user_status_label(&status)}" }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                td {
-                                                    if Some(u.id) == self_id {
-                                                        Button {
-                                                            variant: ButtonVariant::Ghost,
-                                                            size: ButtonSize::S,
-                                                            disabled: true,
-                                                            "Protégé"
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+
+                    nav { class: "flex flex-wrap gap-2 mb-6",
+                        for (t, label) in AdminTab::ALL {
+                            button {
+                                key: "{label}",
+                                class: if tab() == t { "badge orange" } else { "badge" },
+                                onclick: move |_| tab.set(t),
+                                "{label}"
                             }
                         }
                     }
-                    if let Some((ok, msg)) = &*feedback.read() {
-                        if *ok {
-                            p { class: "page-sub", "{msg}" }
-                        } else {
-                            p { class: "page-error", "{msg}" }
-                        }
+
+                    match tab() {
+                        AdminTab::Users => rsx! { UsersPanel { self_id } },
+                        AdminTab::Clubs => rsx! { ClubsPanel {} },
+                        AdminTab::Federations => rsx! { FederationsPanel {} },
+                        AdminTab::Divisions => rsx! { DivisionsPanel {} },
+                        AdminTab::Players => rsx! { PlayersPanel {} },
+                        AdminTab::Teams => rsx! { TeamsPanel {} },
+                        AdminTab::Competitions => rsx! { CompetitionsPanel { organizer_id } },
+                        AdminTab::Championships => rsx! { ChampionsPanel { organizer_id } },
+                        AdminTab::Matchs => rsx! { MatchsPanel {} },
+                        AdminTab::News => rsx! { NewsPanel {} },
                     }
                 }
             }

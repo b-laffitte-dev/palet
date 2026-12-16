@@ -5,7 +5,7 @@
 //! home page renders one tab per division.
 
 use async_trait::async_trait;
-use palet_shared::{CreateDivisionRequest, Division};
+use palet_shared::{CreateDivisionRequest, Division, UpdateDivisionRequest};
 use sqlx::{PgPool, Row};
 use std::sync::Arc;
 use time::OffsetDateTime;
@@ -27,6 +27,11 @@ pub trait DivisionRepository {
     async fn get_division(&self, id: Uuid) -> Result<Option<Division>, DatabaseError>;
     /// List divisions, optionally filtered by league, ordered by position.
     async fn get_divisions(&self, league: Option<String>) -> Result<Vec<Division>, DatabaseError>;
+    async fn update_division(
+        &self,
+        id: Uuid,
+        request: UpdateDivisionRequest,
+    ) -> Result<Option<Division>, DatabaseError>;
     async fn delete_division(&self, id: Uuid) -> Result<bool, DatabaseError>;
 }
 
@@ -136,6 +141,41 @@ impl DivisionRepository for PostgresDivisionRepository {
         Ok(rows.into_iter().map(Self::row_to_division).collect())
     }
 
+    async fn update_division(
+        &self,
+        id: Uuid,
+        request: UpdateDivisionRequest,
+    ) -> Result<Option<Division>, DatabaseError> {
+        let (name, league, season) = request
+            .validated()
+            .map_err(DatabaseError::ValidationError)?;
+        let row = sqlx::query(
+            r#"UPDATE divisions SET
+                 name = COALESCE($2, name),
+                 league = COALESCE($3, league),
+                 season = COALESCE($4, season),
+                 updated_at = $5
+               WHERE id = $1 RETURNING *"#,
+        )
+        .bind(id)
+        .bind(name)
+        .bind(league)
+        .bind(season)
+        .bind(OffsetDateTime::now_utc())
+        .fetch_optional(&*self.pool)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
+                DatabaseError::ValidationError(
+                    "Cette division existe déjà pour cette ligue et cette saison".to_string(),
+                )
+            }
+            other => DatabaseError::from(other),
+        })?;
+
+        Ok(row.map(Self::row_to_division))
+    }
+
     async fn delete_division(&self, id: Uuid) -> Result<bool, DatabaseError> {
         let row = sqlx::query("DELETE FROM divisions WHERE id = $1 RETURNING id")
             .bind(id)
@@ -233,6 +273,31 @@ mod tests {
             Ok(divisions)
         }
 
+        async fn update_division(
+            &self,
+            id: Uuid,
+            request: UpdateDivisionRequest,
+        ) -> Result<Option<Division>, DatabaseError> {
+            let (name, league, season) = request
+                .validated()
+                .map_err(DatabaseError::ValidationError)?;
+            let mut divisions = self.divisions.lock().unwrap();
+            let Some(division) = divisions.iter_mut().find(|d| d.id == id) else {
+                return Ok(None);
+            };
+            if let Some(n) = name {
+                division.name = n;
+            }
+            if let Some(l) = league {
+                division.league = l;
+            }
+            if let Some(s) = season {
+                division.season = s;
+            }
+            division.updated_at = OffsetDateTime::now_utc();
+            Ok(Some(division.clone()))
+        }
+
         async fn delete_division(&self, id: Uuid) -> Result<bool, DatabaseError> {
             let mut divisions = self.divisions.lock().unwrap();
             let before = divisions.len();
@@ -247,6 +312,39 @@ mod tests {
             league: "Deux-Sèvres".to_string(),
             season: "2026-2027".to_string(),
         }
+    }
+
+    #[tokio::test]
+    async fn update_division_applies_partial_changes_and_reports_missing() {
+        let repo = MockDivisionRepository::new();
+        let d1 = repo.create_division(request("D1")).await.expect("d1");
+
+        let updated = repo
+            .update_division(
+                d1.id,
+                UpdateDivisionRequest {
+                    name: Some(" d5 ".to_string()),
+                    league: None,
+                    season: None,
+                },
+            )
+            .await
+            .expect("update")
+            .expect("précédemment créé");
+        assert_eq!(updated.name, "D5");
+        assert_eq!(updated.league, "Deux-Sèvres");
+
+        let missing = repo
+            .update_division(
+                Uuid::new_v4(),
+                UpdateDivisionRequest {
+                    name: Some("D9".to_string()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("pas d'erreur");
+        assert!(missing.is_none());
     }
 
     #[tokio::test]

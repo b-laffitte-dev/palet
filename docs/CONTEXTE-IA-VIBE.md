@@ -103,6 +103,7 @@ Base : `http://localhost:3000` — Swagger UI : `/api-docs`.
 | Championnats | `GET /championnats`, `POST /championnats`, `GET/PUT/DELETE /championnats/{id}`, `GET /championnats/league/{league}`, `GET /championnats/season/{season}`, `POST /championnats/{id}/start`, `POST /championnats/{id}/next-journee`, `GET/PUT /championnats/{id}/classification` |
 | Auth | `POST /auth/register|login|refresh|logout`, `GET /auth/me` (JWT HS256 + refresh opaque) |
 | Admin (RBAC) | `GET /admin/users`, `PATCH /admin/users/{id}/role`, `PATCH /admin/users/{id}/status` — **super admin uniquement** (`SuperAdminUser`) |
+| Admin (CRUD) | Sous `/admin/*`, **super admin uniquement** : `GET/POST /admin/{users,clubs,federations,divisions,joueurs,equipes,competitions,championnats,matchs,actualites}` + `GET/PUT/DELETE /admin/{...}/{id}` (50 handlers dans `handlers/superadmin_handler.rs`). Anti-verrouillage : jamais modifier son propre rôle/statut ni se supprimer (403). UI : page `/admin` à 10 onglets (`components/admin/*_panel.rs`) |
 
 Réponses enveloppées dans `ApiResponse<T>` (palet-shared). Le frontend consomme
 via `rust-frontend/src/services/api.rs` (`ApiResponse<PaginatedResponse<T>>`).
@@ -119,7 +120,7 @@ page `GET /admin` = `pages/admin.rs` (super admin seul). Côté API :
 `POST/DELETE` sur clubs/divisions = `AdminUser` (fédération+). Seed dev :
 compte `superadmin@palet-vendeen.fr` (mot de passe `Palet2026!`).
 
-**Non encore exposé** (repositories présents, handlers absents) : fédérations.
+**Fédérations** : CRUD super admin exposé sous `/admin/federations*` (repository `federation_repository.rs`, table `federations`).
 
 ---
 

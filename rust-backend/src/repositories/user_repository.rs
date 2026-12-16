@@ -1,7 +1,7 @@
 //! User Repository - opérations de persistance des comptes et refresh tokens
 
 use crate::db::DatabaseError;
-use crate::models::user::{NewUser, RefreshToken, UserAccount};
+use crate::models::user::{NewUser, RefreshToken, UpdateUserAccount, UserAccount};
 use crate::repositories::enum_conv::{enum_from_db_string, enum_to_db_string};
 use async_trait::async_trait;
 use sqlx::{PgPool, Row};
@@ -32,6 +32,17 @@ pub trait UserRepository: Send + Sync {
         id: Uuid,
         status: &palet_shared::UserStatus,
     ) -> Result<UserAccount, DatabaseError>;
+    /// Mise à jour partielle d'un compte (super admin) : les champs `None`
+    /// de `changes` laissent la valeur en base ; `Some(None)` efface
+    /// `club_id` / `license_number`. `NotFound` si le compte n'existe pas.
+    async fn update_user(
+        &self,
+        id: Uuid,
+        changes: UpdateUserAccount,
+    ) -> Result<UserAccount, DatabaseError>;
+    /// Suppression d'un compte (les refresh tokens partent en CASCADE).
+    /// Retourne `false` si le compte n'existe pas.
+    async fn delete_user(&self, id: Uuid) -> Result<bool, DatabaseError>;
     async fn create_refresh_token(
         &self,
         user_id: Uuid,
@@ -198,6 +209,53 @@ impl UserRepository for PostgresUserRepository {
         row.map(Self::row_to_user)
             .transpose()?
             .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))
+    }
+
+    async fn update_user(
+        &self,
+        id: Uuid,
+        changes: UpdateUserAccount,
+    ) -> Result<UserAccount, DatabaseError> {
+        // club_id / license_number : CASE WHEN pour distinguer "inchangé"
+        // (param bool false) de "effacer" (param bool true, valeur NULL).
+        let row = sqlx::query(
+            r#"UPDATE users SET
+                 email = COALESCE($2, email),
+                 first_name = COALESCE($3, first_name),
+                 last_name = COALESCE($4, last_name),
+                 password_hash = COALESCE($5, password_hash),
+                 role = COALESCE($6, role),
+                 club_id = CASE WHEN $7 THEN $8 ELSE club_id END,
+                 license_number = CASE WHEN $9 THEN $10 ELSE license_number END,
+                 status = COALESCE($11, status),
+                 updated_at = $12
+               WHERE id = $1 RETURNING *"#,
+        )
+        .bind(id)
+        .bind(&changes.email)
+        .bind(&changes.first_name)
+        .bind(&changes.last_name)
+        .bind(&changes.password_hash)
+        .bind(changes.role.as_ref().map(enum_to_db_string))
+        .bind(changes.club_id.is_some())
+        .bind(changes.club_id.flatten())
+        .bind(changes.license_number.is_some())
+        .bind(changes.license_number.flatten())
+        .bind(changes.status.as_ref().map(enum_to_db_string))
+        .bind(OffsetDateTime::now_utc())
+        .fetch_optional(&*self.pool)
+        .await?;
+        row.map(Self::row_to_user)
+            .transpose()?
+            .ok_or_else(|| DatabaseError::NotFound(format!("utilisateur {id} introuvable")))
+    }
+
+    async fn delete_user(&self, id: Uuid) -> Result<bool, DatabaseError> {
+        let result = sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(id)
+            .execute(&*self.pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
     }
 
     async fn create_refresh_token(

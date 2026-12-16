@@ -525,7 +525,7 @@ pub fn validate_update(m: &Match, req: &UpdateMatchRequest) -> Result<(), PaletR
         ));
     }
     if m.status == MatchStatus::Completed {
-        if let Some(s) = req.status.clone() {
+        if let Some(s) = req.status {
             if s != MatchStatus::Completed {
                 return Err(PaletRulesError::RuleViolation(
                     "Un match terminé ne peut pas changer de statut".to_string(),

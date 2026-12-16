@@ -27,6 +27,37 @@ pub mod serde_option_rfc3339 {
     }
 }
 
+/// Implémente pour un enum métier sérialisé en `snake_case` : la liste
+/// `ALL`, `as_str()` et `FromStr` — utilisés par les listes déroulantes de
+/// l'espace super admin et les formulaires.
+macro_rules! impl_str_enum {
+    ($ty:ty; $($variant:ident => $s:literal),+ $(,)?) => {
+        impl $ty {
+            /// Toutes les variantes (listes déroulantes).
+            pub const ALL: &'static [Self] = &[$(<$ty>::$variant),+];
+
+            /// Nom sérialisé snake_case (ex. `in_progress`).
+            #[must_use]
+            pub fn as_str(&self) -> &'static str {
+                match self {
+                    $(<$ty>::$variant => $s),+
+                }
+            }
+        }
+
+        impl std::str::FromStr for $ty {
+            type Err = String;
+
+            fn from_str(s: &str) -> Result<Self, Self::Err> {
+                match s {
+                    $($s => Ok(<$ty>::$variant),)+
+                    other => Err(format!("valeur inconnue : {other}")),
+                }
+            }
+        }
+    };
+}
+
 // ============================================
 // COMMON TYPES
 // ============================================
@@ -204,6 +235,8 @@ pub enum DominantHand {
     Left,
     Ambidextrous,
 }
+
+impl_str_enum!(DominantHand; Right => "right", Left => "left", Ambidextrous => "ambidextrous");
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -415,6 +448,244 @@ pub struct UserProfile {
     pub created_at: OffsetDateTime,
 }
 
+// ============================================
+// SUPER ADMIN — DTOs CRUD (espace /admin)
+// ============================================
+
+/// Désérialise un `Option<Option<T>>` en distinguant le champ **absent**
+/// (`None`, via `#[serde(default)]`) du **`null` explicite** (`Some(None)`) :
+/// pour les DTO d'update partiel, `null` signifie « effacer la valeur ».
+pub fn de_option_option<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    struct OptOptVisitor<T>(std::marker::PhantomData<T>);
+    impl<'de, T: serde::Deserialize<'de>> serde::de::Visitor<'de> for OptOptVisitor<T> {
+        type Value = Option<Option<T>>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("null ou une valeur")
+        }
+        fn visit_none<E>(self) -> Result<Self::Value, E> {
+            Ok(Some(None))
+        }
+        fn visit_unit<E>(self) -> Result<Self::Value, E> {
+            Ok(Some(None))
+        }
+        fn visit_some<D2>(self, d: D2) -> Result<Self::Value, D2::Error>
+        where
+            D2: serde::Deserializer<'de>,
+        {
+            T::deserialize(d).map(|v| Some(Some(v)))
+        }
+    }
+    deserializer.deserialize_option(OptOptVisitor(std::marker::PhantomData))
+}
+
+/// Création d'un compte par le super admin : tous les rôles sont autorisés
+/// (contrairement à l'inscription publique qui crée un `fan`).
+///
+/// `club_id` n'a de sens que pour le rôle `club` (même règle que
+/// `UpdateUserRoleRequest`, issue #33) ; `status` vaut `active` par défaut.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct AdminCreateUserRequest {
+    pub email: String,
+    pub password: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub role: UserRole,
+    #[serde(default)]
+    pub club_id: Option<Uuid>,
+    #[serde(default)]
+    pub license_number: Option<String>,
+    #[serde(default)]
+    pub status: Option<UserStatus>,
+}
+
+impl AdminCreateUserRequest {
+    /// Normalise l'email (trim + minuscules) et valide la requête.
+    ///
+    /// Retourne l'email normalisé ou un message d'erreur pour un 400.
+    pub fn validated(&self) -> Result<String, String> {
+        let email = self.email.trim().to_lowercase();
+        if !is_valid_email(&email) {
+            return Err(format!("Adresse email invalide : {}", self.email));
+        }
+        if self.password.len() < 8 {
+            return Err("Le mot de passe doit contenir au moins 8 caractères".to_string());
+        }
+        if self.first_name.trim().is_empty() || self.last_name.trim().is_empty() {
+            return Err("Le prénom et le nom sont requis".to_string());
+        }
+        Ok(email)
+    }
+}
+
+/// Mise à jour partielle d'un compte par le super admin (PUT /admin/users/{id}).
+///
+/// Chaque champ `Some` est appliqué, `None` laisse la valeur en base.
+/// `club_id` / `license_number` sont des `Option<Option<…>>` :
+/// absent = inchangé, `null` = effacé, valeur = posée.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct AdminUpdateUserRequest {
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub password: Option<String>,
+    #[serde(default)]
+    pub first_name: Option<String>,
+    #[serde(default)]
+    pub last_name: Option<String>,
+    #[serde(default)]
+    pub role: Option<UserRole>,
+    #[serde(default, deserialize_with = "de_option_option")]
+    pub club_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "de_option_option")]
+    pub license_number: Option<Option<String>>,
+    #[serde(default)]
+    pub status: Option<UserStatus>,
+}
+
+impl AdminUpdateUserRequest {
+    /// Valide les champs fournis ; retourne l'email normalisé s'il est modifié.
+    pub fn validated(&self) -> Result<Option<String>, String> {
+        let email = match &self.email {
+            Some(e) => {
+                let normalized = e.trim().to_lowercase();
+                if !is_valid_email(&normalized) {
+                    return Err(format!("Adresse email invalide : {e}"));
+                }
+                Some(normalized)
+            }
+            None => None,
+        };
+        if let Some(p) = &self.password {
+            if p.len() < 8 {
+                return Err("Le mot de passe doit contenir au moins 8 caractères".to_string());
+            }
+        }
+        if let Some(n) = &self.first_name {
+            if n.trim().is_empty() {
+                return Err("Le prénom ne peut pas être vide".to_string());
+            }
+        }
+        if let Some(n) = &self.last_name {
+            if n.trim().is_empty() {
+                return Err("Le nom ne peut pas être vide".to_string());
+            }
+        }
+        Ok(email)
+    }
+}
+
+/// Création d'une fédération (super admin). Le slug est normalisé via
+/// [`slugify`] ; s'il est vide, il est dérivé du nom.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct CreateFederationRequest {
+    pub name: String,
+    #[serde(default)]
+    pub slug: String,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+impl CreateFederationRequest {
+    /// Retourne `(name, slug)` normalisés ou un message d'erreur pour un 400.
+    pub fn validated(&self) -> Result<(String, String), String> {
+        let name = self.name.trim().to_string();
+        if name.is_empty() {
+            return Err("Le nom de la fédération est requis".to_string());
+        }
+        let source = if self.slug.trim().is_empty() {
+            &self.name
+        } else {
+            &self.slug
+        };
+        let slug = slugify(source);
+        if slug.is_empty() {
+            return Err("Le slug de la fédération est invalide".to_string());
+        }
+        Ok((name, slug))
+    }
+}
+
+/// Mise à jour partielle d'une fédération (super admin).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct UpdateFederationRequest {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub slug: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+impl UpdateFederationRequest {
+    /// Retourne le slug normalisé s'il est fourni, ou un message d'erreur.
+    pub fn validated(&self) -> Result<Option<String>, String> {
+        match &self.slug {
+            Some(s) => {
+                let slug = slugify(s);
+                if slug.is_empty() {
+                    return Err("Le slug de la fédération est invalide".to_string());
+                }
+                Ok(Some(slug))
+            }
+            None => Ok(None),
+        }
+    }
+}
+
+/// Mise à jour partielle d'une division (super admin). Le nom, s'il est
+/// fourni, est normalisé en majuscules alphanumériques (comme à la création).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct UpdateDivisionRequest {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub league: Option<String>,
+    #[serde(default)]
+    pub season: Option<String>,
+}
+
+/// Champs normalisés d'une mise à jour de division : `(name, league, season)`.
+pub type ValidatedDivisionUpdate = (Option<String>, Option<String>, Option<String>);
+
+impl UpdateDivisionRequest {
+    /// Retourne `(name, league, season)` normalisés (les `Some` uniquement).
+    pub fn validated(&self) -> Result<ValidatedDivisionUpdate, String> {
+        let name = match &self.name {
+            Some(n) => {
+                let upper = n.trim().to_uppercase();
+                if upper.is_empty()
+                    || upper.len() > 12
+                    || !upper.chars().all(|c| c.is_ascii_alphanumeric())
+                {
+                    return Err(
+                        "Le nom de la division doit être alphanumérique (12 caractères max)"
+                            .to_string(),
+                    );
+                }
+                Some(upper)
+            }
+            None => None,
+        };
+        let league = self.league.as_ref().map(|l| l.trim().to_string());
+        if let Some(l) = &league {
+            if l.is_empty() {
+                return Err("La ligue (département) ne peut pas être vide".to_string());
+            }
+        }
+        let season = self.season.as_ref().map(|s| s.trim().to_string());
+        if let Some(s) = &season {
+            if s.is_empty() {
+                return Err("La saison ne peut pas être vide".to_string());
+            }
+        }
+        Ok((name, league, season))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct AuthResponse {
     pub token: AuthToken,
@@ -502,6 +773,8 @@ pub enum ClubStatus {
     Inactive,
     Suspended,
 }
+
+impl_str_enum!(ClubStatus; Active => "active", Inactive => "inactive", Suspended => "suspended");
 
 // ============================================
 // FEDERATION TYPES
@@ -672,6 +945,8 @@ pub enum PlayerStatus {
     Banned,
 }
 
+impl_str_enum!(PlayerStatus; Active => "active", Inactive => "inactive", Suspended => "suspended", Banned => "banned");
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LicenseStatus {
@@ -679,6 +954,8 @@ pub enum LicenseStatus {
     Expired,
     Pending,
 }
+
+impl_str_enum!(LicenseStatus; Valid => "valid", Expired => "expired", Pending => "pending");
 
 // ============================================
 // TEAM TYPES
@@ -741,6 +1018,8 @@ pub enum TeamStatus {
     Disbanded,
 }
 
+impl_str_enum!(TeamStatus; Active => "active", Inactive => "inactive", Disbanded => "disbanded");
+
 // ============================================
 // COMPETITION TYPES
 // ============================================
@@ -754,6 +1033,8 @@ pub enum CompetitionType {
     Friendly,
 }
 
+impl_str_enum!(CompetitionType; Championship => "championship", Tournament => "tournament", Cup => "cup", Friendly => "friendly");
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CompetitionCategory {
@@ -761,6 +1042,8 @@ pub enum CompetitionCategory {
     Doublette,
     Triplette,
 }
+
+impl_str_enum!(CompetitionCategory; Individual => "individual", Doublette => "doublette", Triplette => "triplette");
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -771,6 +1054,8 @@ pub enum CompetitionMaterial {
     Mixte,
 }
 
+impl_str_enum!(CompetitionMaterial; Fonte => "fonte", Laiton => "laiton", Bois => "bois", Mixte => "mixte");
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CompetitionStatus {
@@ -780,6 +1065,8 @@ pub enum CompetitionStatus {
     Completed,
     Cancelled,
 }
+
+impl_str_enum!(CompetitionStatus; Pending => "pending", Registration => "registration", InProgress => "in_progress", Completed => "completed", Cancelled => "cancelled");
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct Competition {
@@ -865,12 +1152,16 @@ pub enum CompetitionFormat {
     Knockout,
 }
 
+impl_str_enum!(CompetitionFormat; RoundRobin => "round_robin", League => "league", Groups => "groups", Knockout => "knockout");
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PointsType {
     P13,
     P15,
 }
+
+impl_str_enum!(PointsType; P13 => "p13", P15 => "p15");
 
 // ============================================
 // CHAMPIONSHIP TYPES
@@ -913,6 +1204,8 @@ pub enum ClassificationPrimary {
     Diff,
 }
 
+impl_str_enum!(ClassificationPrimary; Points => "points", WinRate => "win_rate", Diff => "diff");
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ClassificationSecondary {
@@ -921,12 +1214,16 @@ pub enum ClassificationSecondary {
     HeadToHead,
 }
 
+impl_str_enum!(ClassificationSecondary; Diff => "diff", PointsFor => "points_for", HeadToHead => "head_to_head");
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ClassificationTertiary {
     PointsFor,
     PointsAgainst,
 }
+
+impl_str_enum!(ClassificationTertiary; PointsFor => "points_for", PointsAgainst => "points_against");
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct ChampionshipClassification {
@@ -1091,7 +1388,7 @@ pub struct TournamentEligibility {
 // MATCH TYPES
 // ============================================
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MatchStatus {
     Scheduled,
@@ -1218,6 +1515,8 @@ pub enum MatchWinner {
     Draw,
 }
 
+impl_str_enum!(MatchWinner; Team1 => "team1", Team2 => "team2", Draw => "draw");
+
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct MancheScore {
     pub number: i32,
@@ -1244,6 +1543,8 @@ pub enum TeamMemberRole {
     Captain,
     Member,
 }
+
+impl_str_enum!(TeamMemberRole; Captain => "captain", Member => "member");
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct TeamMember {
@@ -1387,6 +1688,8 @@ pub enum RegistrationStatus {
     Waitlist,
     Cancelled,
 }
+
+impl_str_enum!(RegistrationStatus; Pending => "pending", Confirmed => "confirmed", Waitlist => "waitlist", Cancelled => "cancelled");
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct Registration {
@@ -1797,6 +2100,8 @@ pub enum AvailabilityStatus {
     Incertain,
 }
 
+impl_str_enum!(AvailabilityStatus; Disponible => "disponible", Indisponible => "indisponible", Incertain => "incertain");
+
 /// Déclaration de disponibilité — ligne de `match_disponibilites`.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct MatchAvailability {
@@ -2002,7 +2307,7 @@ mod tests {
             ("cancelled", MatchStatus::Cancelled),
             ("disputed", MatchStatus::Disputed),
         ] {
-            assert_eq!(texte.parse::<MatchStatus>(), Ok(attendu.clone()));
+            assert_eq!(texte.parse::<MatchStatus>(), Ok(attendu));
             assert_eq!(attendu.as_str(), texte);
         }
     }
@@ -2267,5 +2572,187 @@ mod tests {
         assert_eq!(serde_json::to_string(&status).unwrap(), "\"waitlist\"");
         let back: RegistrationStatus = serde_json::from_str("\"confirmed\"").unwrap();
         assert_eq!(back, RegistrationStatus::Confirmed);
+    }
+
+    fn valid_admin_create_user() -> AdminCreateUserRequest {
+        AdminCreateUserRequest {
+            email: "  Jean.DUPONT@Example.FR ".to_string(),
+            password: "Password123!".to_string(),
+            first_name: "Jean".to_string(),
+            last_name: "Dupont".to_string(),
+            role: UserRole::Joueur,
+            club_id: None,
+            license_number: None,
+            status: None,
+        }
+    }
+
+    #[test]
+    fn admin_create_user_request_valide_et_normalise() {
+        let req = valid_admin_create_user();
+        assert_eq!(req.validated().unwrap(), "jean.dupont@example.fr");
+    }
+
+    #[test]
+    fn admin_create_user_request_rejette_email_invalide_ou_password_court() {
+        let mut req = valid_admin_create_user();
+        req.email = "pas-un-email".to_string();
+        assert!(req.validated().is_err());
+
+        let mut req = valid_admin_create_user();
+        req.password = "court".to_string();
+        assert!(req.validated().is_err());
+
+        let mut req = valid_admin_create_user();
+        req.first_name = "   ".to_string();
+        assert!(req.validated().is_err());
+    }
+
+    #[test]
+    fn admin_create_user_request_accepte_tous_les_roles() {
+        for role in UserRole::ALL {
+            let mut req = valid_admin_create_user();
+            req.role = role;
+            assert!(req.validated().is_ok(), "rôle {role:?} refusé à tort");
+        }
+    }
+
+    #[test]
+    fn admin_update_user_request_valide_les_champs_fournis_seulement() {
+        // vide = aucune validation, tout passe
+        assert_eq!(AdminUpdateUserRequest::default().validated().unwrap(), None);
+
+        let req = AdminUpdateUserRequest {
+            email: Some(" Nouveau@Example.fr ".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(
+            req.validated().unwrap(),
+            Some("nouveau@example.fr".to_string())
+        );
+
+        let req = AdminUpdateUserRequest {
+            password: Some("court".to_string()),
+            ..Default::default()
+        };
+        assert!(req.validated().is_err());
+
+        let req = AdminUpdateUserRequest {
+            last_name: Some("  ".to_string()),
+            ..Default::default()
+        };
+        assert!(req.validated().is_err());
+    }
+
+    #[test]
+    fn admin_update_user_request_distinguishes_absent_null_et_valeur_pour_club_id() {
+        // absent -> None (inchangé)
+        let req: AdminUpdateUserRequest = serde_json::from_str(r#"{"first_name":"Jean"}"#).unwrap();
+        assert_eq!(req.club_id, None);
+        // null -> Some(None) (effacé)
+        let req: AdminUpdateUserRequest = serde_json::from_str(r#"{"club_id":null}"#).unwrap();
+        assert_eq!(req.club_id, Some(None));
+        // uuid -> Some(Some(id))
+        let req: AdminUpdateUserRequest =
+            serde_json::from_str(r#"{"club_id":"e7dc17c0-a2db-49f1-a0d6-9ef9cda493bb"}"#).unwrap();
+        assert_eq!(
+            req.club_id,
+            Some(Some(
+                Uuid::parse_str("e7dc17c0-a2db-49f1-a0d6-9ef9cda493bb").unwrap()
+            ))
+        );
+    }
+
+    #[test]
+    fn create_federation_request_derive_le_slug_du_nom() {
+        let req = CreateFederationRequest {
+            name: "  Comité Départemental 79 ".to_string(),
+            slug: String::new(),
+            description: None,
+        };
+        let (name, slug) = req.validated().unwrap();
+        assert_eq!(name, "Comité Départemental 79");
+        assert_eq!(slug, "comite-departemental-79");
+    }
+
+    #[test]
+    fn create_federation_request_normalise_le_slug_fourni_et_rejette_le_nom_vide() {
+        let req = CreateFederationRequest {
+            name: "FNSMR".to_string(),
+            slug: "  Federation Nationale ! ".to_string(),
+            description: Some("desc".to_string()),
+        };
+        assert_eq!(req.validated().unwrap().1, "federation-nationale");
+
+        let req = CreateFederationRequest {
+            name: "   ".to_string(),
+            slug: "x".to_string(),
+            description: None,
+        };
+        assert!(req.validated().is_err());
+    }
+
+    #[test]
+    fn update_federation_request_valide_le_slug_si_fourni() {
+        let req: UpdateFederationRequest = serde_json::from_str(r#"{"slug":"CDSP 79"}"#).unwrap();
+        assert_eq!(req.validated().unwrap(), Some("cdsp-79".to_string()));
+
+        let req: UpdateFederationRequest = serde_json::from_str(r#"{"name":"CDSP"}"#).unwrap();
+        assert_eq!(req.validated().unwrap(), None);
+
+        let req: UpdateFederationRequest = serde_json::from_str(r#"{"slug":"!!!"}"#).unwrap();
+        assert!(req.validated().is_err());
+    }
+
+    #[test]
+    fn update_division_request_normalise_le_nom_en_majuscules() {
+        let req: UpdateDivisionRequest =
+            serde_json::from_str(r#"{"name":" d4 ","season":" 2027-2028 "}"#).unwrap();
+        let (name, league, season) = req.validated().unwrap();
+        assert_eq!(name, Some("D4".to_string()));
+        assert_eq!(league, None);
+        assert_eq!(season, Some("2027-2028".to_string()));
+
+        let req: UpdateDivisionRequest = serde_json::from_str(r#"{"name":"D!"}"#).unwrap();
+        assert!(req.validated().is_err());
+
+        let req: UpdateDivisionRequest = serde_json::from_str(r#"{"league":"  "}"#).unwrap();
+        assert!(req.validated().is_err());
+    }
+    #[test]
+    fn tous_les_enums_metier_ont_as_str_from_str_et_serde_coherents() {
+        macro_rules! check {
+            ($ty:ty) => {{
+                assert!(!<$ty>::ALL.is_empty(), "{} vide", stringify!($ty));
+                for v in <$ty>::ALL {
+                    let s = v.as_str();
+                    assert_eq!(s.parse::<$ty>(), Ok(v.clone()), "round-trip {s}");
+                    assert_eq!(
+                        serde_json::to_string(v).unwrap(),
+                        format!("\"{s}\""),
+                        "serde snake_case de {}",
+                        stringify!($ty)
+                    );
+                }
+            }};
+        }
+        check!(DominantHand);
+        check!(ClubStatus);
+        check!(PlayerStatus);
+        check!(LicenseStatus);
+        check!(TeamStatus);
+        check!(CompetitionType);
+        check!(CompetitionCategory);
+        check!(CompetitionMaterial);
+        check!(CompetitionStatus);
+        check!(CompetitionFormat);
+        check!(PointsType);
+        check!(MatchWinner);
+        check!(TeamMemberRole);
+        check!(RegistrationStatus);
+        check!(AvailabilityStatus);
+        check!(ClassificationPrimary);
+        check!(ClassificationSecondary);
+        check!(ClassificationTertiary);
     }
 }

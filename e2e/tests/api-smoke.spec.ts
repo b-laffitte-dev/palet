@@ -259,6 +259,22 @@ function bodies(): Record<string, any> {
     division: { name: `E2E${Date.now() % 100000}`, league: 'TEST', season: '2026-2027' },
     role: { role: 'fan' },
     status: { status: 'active' },
+    adminUser: {
+      email: `e2e-admin-${Date.now()}@example.com`, password: 'Password123!',
+      first_name: 'Admin', last_name: 'E2E', role: 'joueur',
+    },
+    adminUserUpdate: { first_name: 'AdminMAJ' },
+    federation: { name: `E2E Féd ${Date.now()}` },
+    updClub: { name: `E2E Club MAJ ${Date.now()}` },
+    updFederation: { name: `E2E Féd MAJ ${Date.now()}` },
+    updDivision: { name: 'E2E DIV MAJ' },
+    updTeam: { name: `E2E Team MAJ ${Date.now()}` },
+    updChamp: { name: `E2E Champ MAJ ${Date.now()}` },
+    updComp: {
+      description: 'maj e2e',
+      registration_start: null, registration_end: null, start_date: null, end_date: null,
+    },
+    updNews: { title: `E2E Actu MAJ ${Date.now()}` },
   };
 }
 
@@ -311,6 +327,56 @@ const protectedEndpoints: Array<[string, string, string | null]> = [
   ['POST', '/actualites', 'actualite'],
   ['PUT', `/actualites/${UUID0}`, 'actualite'],
   ['DELETE', `/actualites/${UUID0}`, null],
+  // Espace super admin CRUD (/admin/*) : tout est SuperAdminUser -> 401 sans token
+  ['POST', '/admin/users', 'adminUser'],
+  ['GET', `/admin/users/${UUID0}`, null],
+  ['PUT', `/admin/users/${UUID0}`, 'adminUserUpdate'],
+  ['DELETE', `/admin/users/${UUID0}`, null],
+  ['GET', '/admin/clubs', null],
+  ['POST', '/admin/clubs', 'club'],
+  ['GET', `/admin/clubs/${UUID0}`, null],
+  ['PUT', `/admin/clubs/${UUID0}`, 'updClub'],
+  ['DELETE', `/admin/clubs/${UUID0}`, null],
+  ['GET', '/admin/federations', null],
+  ['POST', '/admin/federations', 'federation'],
+  ['GET', `/admin/federations/${UUID0}`, null],
+  ['PUT', `/admin/federations/${UUID0}`, 'updFederation'],
+  ['DELETE', `/admin/federations/${UUID0}`, null],
+  ['GET', '/admin/divisions', null],
+  ['POST', '/admin/divisions', 'division'],
+  ['GET', `/admin/divisions/${UUID0}`, null],
+  ['PUT', `/admin/divisions/${UUID0}`, 'updDivision'],
+  ['DELETE', `/admin/divisions/${UUID0}`, null],
+  ['GET', '/admin/joueurs', null],
+  ['POST', '/admin/joueurs', 'joueur'],
+  ['GET', `/admin/joueurs/${UUID0}`, null],
+  ['PUT', `/admin/joueurs/${UUID0}`, 'joueur'],
+  ['DELETE', `/admin/joueurs/${UUID0}`, null],
+  ['GET', '/admin/equipes', null],
+  ['POST', '/admin/equipes', 'equipe'],
+  ['GET', `/admin/equipes/${UUID0}`, null],
+  ['PUT', `/admin/equipes/${UUID0}`, 'updTeam'],
+  ['DELETE', `/admin/equipes/${UUID0}`, null],
+  ['GET', '/admin/competitions', null],
+  ['POST', '/admin/competitions', 'competition'],
+  ['GET', `/admin/competitions/${UUID0}`, null],
+  ['PUT', `/admin/competitions/${UUID0}`, 'updComp'],
+  ['DELETE', `/admin/competitions/${UUID0}`, null],
+  ['GET', '/admin/championnats', null],
+  ['POST', '/admin/championnats', 'championnat'],
+  ['GET', `/admin/championnats/${UUID0}`, null],
+  ['PUT', `/admin/championnats/${UUID0}`, 'updChamp'],
+  ['DELETE', `/admin/championnats/${UUID0}`, null],
+  ['GET', '/admin/matchs', null],
+  ['POST', '/admin/matchs', 'match'],
+  ['GET', `/admin/matchs/${UUID0}`, null],
+  ['PUT', `/admin/matchs/${UUID0}`, 'matchUpdate'],
+  ['DELETE', `/admin/matchs/${UUID0}`, null],
+  ['GET', '/admin/actualites', null],
+  ['POST', '/admin/actualites', 'actualite'],
+  ['GET', `/admin/actualites/${UUID0}`, null],
+  ['PUT', `/admin/actualites/${UUID0}`, 'updNews'],
+  ['DELETE', `/admin/actualites/${UUID0}`, null],
 ];
 
 for (const [method, tpl, bodyKey] of protectedEndpoints) {
@@ -496,6 +562,135 @@ test.describe('CRUD authentifié (super admin)', () => {
     expect(
       (await request.get(`${API}/clubs/${id}`, { headers: auth(superAdmin) })).status(),
     ).toBe(200);
+  });
+
+  test('admin utilisateurs : create -> get -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/admin/users`, {
+      headers: h, data: { ...bodies().adminUser, email: `e2e-admin-crud-${Date.now()}@example.com` },
+    });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/admin/users/${id}`, { headers: auth(superAdmin) })).status()).toBe(200);
+    const upd = await request.put(`${API}/admin/users/${id}`, { headers: h, data: bodies().adminUserUpdate });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    expect((await upd.json()).data.first_name).toBe('AdminMAJ');
+    const del = await request.delete(`${API}/admin/users/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('admin fédérations : create -> get -> update -> delete (slug auto)', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/admin/federations`, {
+      headers: h, data: { name: `E2E Féd CRUD ${Date.now()}` },
+    });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const fed = (await create.json()).data;
+    expect(fed.slug).toBeTruthy();
+    const id = fed.id;
+    expect((await request.get(`${API}/admin/federations/${id}`, { headers: auth(superAdmin) })).status()).toBe(200);
+    const upd = await request.put(`${API}/admin/federations/${id}`, { headers: h, data: { description: 'maj e2e' } });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/admin/federations/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('admin clubs : create -> get -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/admin/clubs`, { headers: h, data: bodies().club });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/admin/clubs/${id}`, { headers: auth(superAdmin) })).status()).toBe(200);
+    const upd = await request.put(`${API}/admin/clubs/${id}`, { headers: h, data: bodies().updClub });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/admin/clubs/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('admin divisions : create -> get -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/admin/divisions`, { headers: h, data: bodies().division });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/admin/divisions/${id}`, { headers: auth(superAdmin) })).status()).toBe(200);
+    const upd = await request.put(`${API}/admin/divisions/${id}`, { headers: h, data: bodies().updDivision });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/admin/divisions/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('admin joueurs : create -> get -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/admin/joueurs`, { headers: h, data: bodies().joueur });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/admin/joueurs/${id}`, { headers: auth(superAdmin) })).status()).toBe(200);
+    const upd = await request.put(`${API}/admin/joueurs/${id}`, {
+      headers: h, data: { ...bodies().joueur, first_name: 'E2E Modifié' },
+    });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/admin/joueurs/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('admin équipes : create -> get -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/admin/equipes`, { headers: h, data: bodies().equipe });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/admin/equipes/${id}`, { headers: auth(superAdmin) })).status()).toBe(200);
+    const upd = await request.put(`${API}/admin/equipes/${id}`, { headers: h, data: bodies().updTeam });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/admin/equipes/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('admin compétitions : create -> get -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/admin/competitions`, { headers: h, data: bodies().competition });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/admin/competitions/${id}`, { headers: auth(superAdmin) })).status()).toBe(200);
+    const upd = await request.put(`${API}/admin/competitions/${id}`, { headers: h, data: bodies().updComp });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/admin/competitions/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('admin championnats : create -> get -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/admin/championnats`, { headers: h, data: bodies().championnat });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/admin/championnats/${id}`, { headers: auth(superAdmin) })).status()).toBe(200);
+    const upd = await request.put(`${API}/admin/championnats/${id}`, { headers: h, data: bodies().updChamp });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/admin/championnats/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('admin matchs : create -> get -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/admin/matchs`, { headers: h, data: bodies().match });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/admin/matchs/${id}`, { headers: auth(superAdmin) })).status()).toBe(200);
+    const upd = await request.put(`${API}/admin/matchs/${id}`, { headers: h, data: bodies().matchUpdate });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/admin/matchs/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('admin actualités : create -> get -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/admin/actualites`, { headers: h, data: bodies().actualite });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/admin/actualites/${id}`, { headers: auth(superAdmin) })).status()).toBe(200);
+    const upd = await request.put(`${API}/admin/actualites/${id}`, { headers: h, data: bodies().updNews });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    const del = await request.delete(`${API}/admin/actualites/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
   });
 
   test('notifications avec token : list -> count -> tout-lu -> lu', async ({ request }) => {

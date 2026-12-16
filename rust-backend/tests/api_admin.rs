@@ -64,6 +64,16 @@ impl MockUserRepository {
 
 #[async_trait]
 impl UserRepository for MockUserRepository {
+    async fn update_user(
+        &self,
+        _id: Uuid,
+        _changes: palet_backend::models::user::UpdateUserAccount,
+    ) -> Result<UserAccount, DatabaseError> {
+        unimplemented!()
+    }
+    async fn delete_user(&self, _id: Uuid) -> Result<bool, DatabaseError> {
+        unimplemented!()
+    }
     async fn create_user(&self, _new_user: NewUser) -> Result<UserAccount, DatabaseError> {
         unimplemented!()
     }

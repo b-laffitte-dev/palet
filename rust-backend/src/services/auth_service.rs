@@ -156,6 +156,7 @@ impl AuthService {
                 role: UserRole::Fan,
                 club_id: None,
                 license_number: None,
+                status: UserStatus::Active,
             })
             .await?;
         let token = self.issue_tokens(&user).await?;
@@ -281,7 +282,7 @@ impl AuthService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::user::{NewUser, RefreshToken};
+    use crate::models::user::{NewUser, RefreshToken, UpdateUserAccount};
     use async_trait::async_trait;
     use std::sync::Mutex;
     use time::OffsetDateTime;
@@ -302,6 +303,16 @@ mod tests {
 
     #[async_trait]
     impl UserRepository for MockUserRepository {
+        async fn update_user(
+            &self,
+            _id: Uuid,
+            _changes: UpdateUserAccount,
+        ) -> Result<UserAccount, DatabaseError> {
+            unimplemented!()
+        }
+        async fn delete_user(&self, _id: Uuid) -> Result<bool, DatabaseError> {
+            unimplemented!()
+        }
         async fn find_by_license(
             &self,
             license: &str,
@@ -324,6 +335,7 @@ mod tests {
                 role,
                 club_id,
                 license_number,
+                status,
             } = new_user;
             let now = OffsetDateTime::now_utc();
             let user = UserAccount {
@@ -337,7 +349,7 @@ mod tests {
                 club_id,
                 license_number,
                 category: "senior".to_string(),
-                status: UserStatus::Active,
+                status,
                 email_verified: false,
                 last_login: None,
                 created_at: now,

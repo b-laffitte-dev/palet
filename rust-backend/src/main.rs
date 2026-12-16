@@ -20,7 +20,8 @@ use palet_backend::{
     handlers::{
         admin_handler, auth_handler, availability_handler, championship_handler, club_handler,
         competition_handler, division_handler, error, health_handler, match_handler, news_handler,
-        notification_handler, player_handler, search_handler, stats_handler, team_handler,
+        notification_handler, player_handler, search_handler, stats_handler, superadmin_handler,
+        team_handler,
     },
     AppState,
 };
@@ -38,6 +39,55 @@ use palet_backend::{
         admin_handler::list_users,
         admin_handler::update_user_role,
         admin_handler::update_user_status,
+        superadmin_handler::admin_create_user,
+        superadmin_handler::admin_get_user,
+        superadmin_handler::admin_update_user,
+        superadmin_handler::admin_delete_user,
+        superadmin_handler::admin_list_clubs,
+        superadmin_handler::admin_create_club,
+        superadmin_handler::admin_get_club,
+        superadmin_handler::admin_update_club,
+        superadmin_handler::admin_delete_club,
+        superadmin_handler::admin_list_federations,
+        superadmin_handler::admin_create_federation,
+        superadmin_handler::admin_get_federation,
+        superadmin_handler::admin_update_federation,
+        superadmin_handler::admin_delete_federation,
+        superadmin_handler::admin_list_divisions,
+        superadmin_handler::admin_create_division,
+        superadmin_handler::admin_get_division,
+        superadmin_handler::admin_update_division,
+        superadmin_handler::admin_delete_division,
+        superadmin_handler::admin_list_players,
+        superadmin_handler::admin_create_player,
+        superadmin_handler::admin_get_player,
+        superadmin_handler::admin_update_player,
+        superadmin_handler::admin_delete_player,
+        superadmin_handler::admin_list_teams,
+        superadmin_handler::admin_create_team,
+        superadmin_handler::admin_get_team,
+        superadmin_handler::admin_update_team,
+        superadmin_handler::admin_delete_team,
+        superadmin_handler::admin_list_competitions,
+        superadmin_handler::admin_create_competition,
+        superadmin_handler::admin_get_competition,
+        superadmin_handler::admin_update_competition,
+        superadmin_handler::admin_delete_competition,
+        superadmin_handler::admin_list_championships,
+        superadmin_handler::admin_create_championship,
+        superadmin_handler::admin_get_championship,
+        superadmin_handler::admin_update_championship,
+        superadmin_handler::admin_delete_championship,
+        superadmin_handler::admin_list_matches,
+        superadmin_handler::admin_create_match,
+        superadmin_handler::admin_get_match,
+        superadmin_handler::admin_update_match,
+        superadmin_handler::admin_delete_match,
+        superadmin_handler::admin_list_news,
+        superadmin_handler::admin_create_news,
+        superadmin_handler::admin_get_news,
+        superadmin_handler::admin_update_news,
+        superadmin_handler::admin_delete_news,
         club_handler::get_clubs,
         club_handler::create_club,
         club_handler::get_club,
@@ -249,10 +299,28 @@ async fn main() -> std::io::Result<()> {
                     .route("/me", web::get().to(auth_handler::me))
                     .route("/logout", web::post().to(auth_handler::logout)),
             )
-            // Admin endpoints (super admin uniquement, gestion RBAC)
+            // Espace super admin : RBAC (admin_handler) + CRUD complet de tous
+            // les objets métier (superadmin_handler) — tout est SuperAdminUser.
             .service(
                 web::scope("/admin")
+                    // Utilisateurs : RBAC existant + CRUD
                     .route("/users", web::get().to(admin_handler::list_users))
+                    .route(
+                        "/users",
+                        web::post().to(superadmin_handler::admin_create_user),
+                    )
+                    .route(
+                        "/users/{id}",
+                        web::get().to(superadmin_handler::admin_get_user),
+                    )
+                    .route(
+                        "/users/{id}",
+                        web::put().to(superadmin_handler::admin_update_user),
+                    )
+                    .route(
+                        "/users/{id}",
+                        web::delete().to(superadmin_handler::admin_delete_user),
+                    )
                     .route(
                         "/users/{id}/role",
                         web::patch().to(admin_handler::update_user_role),
@@ -260,6 +328,195 @@ async fn main() -> std::io::Result<()> {
                     .route(
                         "/users/{id}/status",
                         web::patch().to(admin_handler::update_user_status),
+                    )
+                    // Clubs
+                    .route(
+                        "/clubs",
+                        web::get().to(superadmin_handler::admin_list_clubs),
+                    )
+                    .route(
+                        "/clubs",
+                        web::post().to(superadmin_handler::admin_create_club),
+                    )
+                    .route(
+                        "/clubs/{id}",
+                        web::get().to(superadmin_handler::admin_get_club),
+                    )
+                    .route(
+                        "/clubs/{id}",
+                        web::put().to(superadmin_handler::admin_update_club),
+                    )
+                    .route(
+                        "/clubs/{id}",
+                        web::delete().to(superadmin_handler::admin_delete_club),
+                    )
+                    // Fédérations
+                    .route(
+                        "/federations",
+                        web::get().to(superadmin_handler::admin_list_federations),
+                    )
+                    .route(
+                        "/federations",
+                        web::post().to(superadmin_handler::admin_create_federation),
+                    )
+                    .route(
+                        "/federations/{id}",
+                        web::get().to(superadmin_handler::admin_get_federation),
+                    )
+                    .route(
+                        "/federations/{id}",
+                        web::put().to(superadmin_handler::admin_update_federation),
+                    )
+                    .route(
+                        "/federations/{id}",
+                        web::delete().to(superadmin_handler::admin_delete_federation),
+                    )
+                    // Divisions
+                    .route(
+                        "/divisions",
+                        web::get().to(superadmin_handler::admin_list_divisions),
+                    )
+                    .route(
+                        "/divisions",
+                        web::post().to(superadmin_handler::admin_create_division),
+                    )
+                    .route(
+                        "/divisions/{id}",
+                        web::get().to(superadmin_handler::admin_get_division),
+                    )
+                    .route(
+                        "/divisions/{id}",
+                        web::put().to(superadmin_handler::admin_update_division),
+                    )
+                    .route(
+                        "/divisions/{id}",
+                        web::delete().to(superadmin_handler::admin_delete_division),
+                    )
+                    // Joueurs
+                    .route(
+                        "/joueurs",
+                        web::get().to(superadmin_handler::admin_list_players),
+                    )
+                    .route(
+                        "/joueurs",
+                        web::post().to(superadmin_handler::admin_create_player),
+                    )
+                    .route(
+                        "/joueurs/{id}",
+                        web::get().to(superadmin_handler::admin_get_player),
+                    )
+                    .route(
+                        "/joueurs/{id}",
+                        web::put().to(superadmin_handler::admin_update_player),
+                    )
+                    .route(
+                        "/joueurs/{id}",
+                        web::delete().to(superadmin_handler::admin_delete_player),
+                    )
+                    // Équipes
+                    .route(
+                        "/equipes",
+                        web::get().to(superadmin_handler::admin_list_teams),
+                    )
+                    .route(
+                        "/equipes",
+                        web::post().to(superadmin_handler::admin_create_team),
+                    )
+                    .route(
+                        "/equipes/{id}",
+                        web::get().to(superadmin_handler::admin_get_team),
+                    )
+                    .route(
+                        "/equipes/{id}",
+                        web::put().to(superadmin_handler::admin_update_team),
+                    )
+                    .route(
+                        "/equipes/{id}",
+                        web::delete().to(superadmin_handler::admin_delete_team),
+                    )
+                    // Compétitions (tournois/coupes)
+                    .route(
+                        "/competitions",
+                        web::get().to(superadmin_handler::admin_list_competitions),
+                    )
+                    .route(
+                        "/competitions",
+                        web::post().to(superadmin_handler::admin_create_competition),
+                    )
+                    .route(
+                        "/competitions/{id}",
+                        web::get().to(superadmin_handler::admin_get_competition),
+                    )
+                    .route(
+                        "/competitions/{id}",
+                        web::put().to(superadmin_handler::admin_update_competition),
+                    )
+                    .route(
+                        "/competitions/{id}",
+                        web::delete().to(superadmin_handler::admin_delete_competition),
+                    )
+                    // Championnats
+                    .route(
+                        "/championnats",
+                        web::get().to(superadmin_handler::admin_list_championships),
+                    )
+                    .route(
+                        "/championnats",
+                        web::post().to(superadmin_handler::admin_create_championship),
+                    )
+                    .route(
+                        "/championnats/{id}",
+                        web::get().to(superadmin_handler::admin_get_championship),
+                    )
+                    .route(
+                        "/championnats/{id}",
+                        web::put().to(superadmin_handler::admin_update_championship),
+                    )
+                    .route(
+                        "/championnats/{id}",
+                        web::delete().to(superadmin_handler::admin_delete_championship),
+                    )
+                    // Matchs
+                    .route(
+                        "/matchs",
+                        web::get().to(superadmin_handler::admin_list_matches),
+                    )
+                    .route(
+                        "/matchs",
+                        web::post().to(superadmin_handler::admin_create_match),
+                    )
+                    .route(
+                        "/matchs/{id}",
+                        web::get().to(superadmin_handler::admin_get_match),
+                    )
+                    .route(
+                        "/matchs/{id}",
+                        web::put().to(superadmin_handler::admin_update_match),
+                    )
+                    .route(
+                        "/matchs/{id}",
+                        web::delete().to(superadmin_handler::admin_delete_match),
+                    )
+                    // Actualités
+                    .route(
+                        "/actualites",
+                        web::get().to(superadmin_handler::admin_list_news),
+                    )
+                    .route(
+                        "/actualites",
+                        web::post().to(superadmin_handler::admin_create_news),
+                    )
+                    .route(
+                        "/actualites/{id}",
+                        web::get().to(superadmin_handler::admin_get_news),
+                    )
+                    .route(
+                        "/actualites/{id}",
+                        web::put().to(superadmin_handler::admin_update_news),
+                    )
+                    .route(
+                        "/actualites/{id}",
+                        web::delete().to(superadmin_handler::admin_delete_news),
                     ),
             )
             // Club endpoints

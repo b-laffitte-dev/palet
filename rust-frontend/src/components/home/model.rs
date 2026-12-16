@@ -1328,7 +1328,7 @@ mod tests {
     fn match_fixture(team1: Uuid, team2: Uuid, journee: i32, status: MatchStatus) -> Match {
         let mut m = live_match(team1, team2);
         m.journee = Some(journee);
-        m.status = status.clone();
+        m.status = status;
         // Les vrais matchs ont `time = None` : l'heure est dans `date`.
         m.time = None;
         m.date = time::macros::datetime!(2026-11-08 14:30:00 UTC);

@@ -94,6 +94,125 @@ test.describe('API /admin (super admin uniquement)', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Espace super admin CRUD : chaque liste /admin/* répond 401 sans token,
+// 403 avec un rôle insuffisant, 200 en super admin ; cas métier
+// (anti-verrouillage, 404, 409) sur /admin/users.
+// ---------------------------------------------------------------------------
+
+test.describe('API /admin CRUD (super admin uniquement)', () => {
+  const adminLists = [
+    '/admin/users',
+    '/admin/clubs',
+    '/admin/federations',
+    '/admin/divisions',
+    '/admin/joueurs',
+    '/admin/equipes',
+    '/admin/competitions',
+    '/admin/championnats',
+    '/admin/matchs',
+    '/admin/actualites',
+  ];
+
+  for (const ep of adminLists) {
+    test(`GET ${ep} : 401 sans token, 403 joueur, 200 super admin`, async ({ request }) => {
+      const anon = await request.get(`${API}${ep}`);
+      expect(anon.status()).toBe(401);
+
+      const joueur = await ensureSession(request, ACCOUNTS.joueur);
+      const ko = await request.get(`${API}${ep}`, {
+        headers: { Authorization: `Bearer ${joueur.access}` },
+      });
+      expect(ko.status()).toBe(403);
+
+      const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+      const ok = await request.get(`${API}${ep}`, {
+        headers: { Authorization: `Bearer ${superAdmin.access}` },
+      });
+      const body = await ok.text();
+      expect(ok.status(), `GET ${ep} -> ${ok.status()} ${body.slice(0, 200)}`).toBe(200);
+      expect(JSON.parse(body).success).toBe(true);
+    });
+  }
+
+  test('DELETE /admin/users/{self} -> 403 (anti-verrouillage)', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const selfId = JSON.parse(superAdmin.user).id;
+    const res = await request.delete(`${API}/admin/users/${selfId}`, {
+      headers: { Authorization: `Bearer ${superAdmin.access}` },
+    });
+    expect(res.status(), await res.text()).toBe(403);
+  });
+
+  test('PUT /admin/users/{self} avec changement de rôle -> 403 (anti-verrouillage)', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const selfId = JSON.parse(superAdmin.user).id;
+    const res = await request.put(`${API}/admin/users/${selfId}`, {
+      headers: { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' },
+      data: { role: 'fan' },
+    });
+    expect(res.status(), await res.text()).toBe(403);
+  });
+
+  test('GET /admin/users/{uuid-inconnu} en super admin -> 404 JSON', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const res = await request.get(`${API}/admin/users/00000000-0000-0000-0000-000000000000`, {
+      headers: { Authorization: `Bearer ${superAdmin.access}` },
+    });
+    expect(res.status()).toBe(404);
+    const json: any = await res.json();
+    expect(json.success).toBe(false);
+  });
+
+  test('POST /admin/users avec un email déjà pris -> 409', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const res = await request.post(`${API}/admin/users`, {
+      headers: { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' },
+      data: {
+        email: ACCOUNTS.superAdmin.email,
+        password: 'Password123!',
+        first_name: 'Doublon',
+        last_name: 'E2E',
+        role: 'fan',
+      },
+    });
+    expect(res.status(), await res.text()).toBe(409);
+    const json: any = await res.json();
+    expect(json.success).toBe(false);
+  });
+
+  test('POST /admin/users avec un email invalide -> 400', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const res = await request.post(`${API}/admin/users`, {
+      headers: { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' },
+      data: {
+        email: 'pas-un-email',
+        password: 'Password123!',
+        first_name: 'Bad',
+        last_name: 'Email',
+        role: 'fan',
+      },
+    });
+    expect(res.status(), await res.text()).toBe(400);
+  });
+
+  test('POST /admin/federations en super admin -> 201 avec slug dérivé du nom', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const name = `E2E Féd RBAC ${Date.now()}`;
+    const res = await request.post(`${API}/admin/federations`, {
+      headers: { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' },
+      data: { name },
+    });
+    expect(res.status(), await res.text()).toBe(201);
+    const fed: any = (await res.json()).data;
+    expect(fed.slug).toBeTruthy();
+    // cleanup
+    await request.delete(`${API}/admin/federations/${fed.id}`, {
+      headers: { Authorization: `Bearer ${superAdmin.access}` },
+    });
+  });
+});
+
 test.describe('garde de route par rôle (UI)', () => {
   test('anonyme sur /admin -> redirection /federation', async ({ page }) => {
     await page.goto('/admin', { waitUntil: 'domcontentloaded', timeout: 30_000 });
@@ -141,6 +260,10 @@ test.describe('garde de route par rôle (UI)', () => {
     const text = await page.locator('#main').innerText();
     expect(text.toLowerCase()).toContain('administration');
     expect(text).toContain(ACCOUNTS.superAdmin.email);
+    // les 10 onglets CRUD de l'espace super admin
+    for (const label of ['Utilisateurs', 'Clubs', 'Fédérations', 'Divisions', 'Joueurs', 'Équipes', 'Tournois', 'Championnats', 'Matchs', 'Actualités']) {
+      expect(text).toContain(label);
+    }
     // lien Administration présent dans la navigation
     await expect(page.locator('header a[href="/admin"]').first()).toHaveCount(1);
   });
