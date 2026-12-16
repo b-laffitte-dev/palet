@@ -33,7 +33,14 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        # Miroir GCR de Docker Hub : les runners GitHub sont rate-limités par
+        # Docker Hub ("Docker pull failed with exit code 1"), ce qui fait
+        # échouer le job à l'étape "Initialize containers" avant tout build.
+        # Digest épinglé (index multi-arch du tag 17) ; pour le rafraîchir :
+        #   curl -sI https://mirror.gcr.io/v2/library/postgres/manifests/17 \
+        #     -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+        #     | grep -i docker-content-digest
+        image: mirror.gcr.io/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_USER: palet
           POSTGRES_PASSWORD: palet
@@ -253,6 +260,17 @@ jobs:
         with:
           path: rust-frontend/pkg
           key: rust-livrable-web-${{ runner.os }}-${{ github.sha }}
+
+      - name: Pre-pull base images from the Docker Hub mirror
+        run: |
+          # Rate-limit Docker Hub sur les runners GitHub : pré-tirer depuis le
+          # miroir GCR puis taguer localement, pour qu'aucun pull implicite ne
+          # parte vers Docker Hub (postgres:17 de la compose racine + bases
+          # alpine/nginx des Dockerfiles e2e).
+          for ref in library/postgres:17 library/alpine:3.24 library/nginx:1.29-alpine; do
+            docker pull "mirror.gcr.io/${ref}"
+            docker tag "mirror.gcr.io/${ref}" "${ref#library/}"
+          done
 
       - name: Build runtime images from the deliverables (no recompile)
         run: |
