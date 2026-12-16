@@ -20,7 +20,7 @@ Application de fédération des joueurs, clubs et fédérations de **palet vend�
 3v3 (triplette). **Victoire à 13 points, 15 en finale** — implémenté et testé
 dans `rust-backend/src/services/palet_rules_service.rs`.
 
-Hiérarchie : FNSMR (national) → commissions départementales (CVDP 85, CDSP 79,
+Hiérarchie : FNSMR (national) → commissions départementales (CVDP 85, CDSMR 79,
 …) → 100+ clubs locaux.
 
 Classement : **points → différence de points → points marqués (Bp)** — voir
@@ -165,7 +165,7 @@ grises neutres, sémantiques success/warning/danger/info. Les classes utilitaire
 Tailwind-like (`bg-brand-green-500`, `flex`, `text-white`…) sont utilisées
 directement dans le rsx (ex. `logo.rs`).
 
-**Décision du lead (2026-11-07)** : la palette **CDSP 79 est l'identité
+**Décision du lead (2026-11-07, révisée le 2026-12-16)** : la palette **CDSMR 79 est l'identité
 visuelle officielle** — vert `#00a651` + orange `#ff8c00` sur fond sombre, telle
 qu'appliquée dans le CSS. Le texte UI « Palet Vendéen » reste le nom de
 l'application (le projet couvre Vendée 85 et Deux-Sèvres 79). Ne pas
@@ -234,7 +234,7 @@ Résolus par le code (le code gagne) :
 
 **Questions tranchées par le lead le 2026-11-07** :
 
-- [x] Identité visuelle : la palette **CDSP 79** (vert `#00a651` + orange
+- [x] Identité visuelle : la palette **CDSMR 79** (vert `#00a651` + orange
   `#ff8c00`, fond sombre) est officielle — c'est le code qui gagne.
 - [x] Docs obsolètes Node/TS (§8) : **supprimés** (voir historique git).
 
