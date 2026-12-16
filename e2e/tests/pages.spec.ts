@@ -19,6 +19,9 @@ interface Issues {
 function isDevServerNoise(text: string, url?: string): boolean {
   // Le favicon n'existe pas (dev comme prod) : pas une erreur applicative.
   if ((url ?? '').includes('favicon')) return true;
+  // Les CDN externes (Google Fonts, etc.) ne sont pas une erreur applicative.
+  if ((url ?? '').includes('fonts.googleapis.com') || (url ?? '').includes('fonts.gstatic.com')) return true;
+  if (text.includes('ERR_TUNNEL_CONNECTION_FAILED') || text.includes('ERR_NAME_NOT_RESOLVED') || text.includes('ERR_INTERNET_DISCONNECTED')) return true;
   if (!IS_DEV_SERVER) return false;
   return (
     text.includes('palet_frontend.js') ||

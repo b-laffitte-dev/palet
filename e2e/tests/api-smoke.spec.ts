@@ -267,7 +267,7 @@ function bodies(): Record<string, any> {
     federation: { name: `E2E Féd ${Date.now()}` },
     updClub: { name: `E2E Club MAJ ${Date.now()}` },
     updFederation: { name: `E2E Féd MAJ ${Date.now()}` },
-    updDivision: { name: 'E2E DIV MAJ' },
+    updDivision: { name: 'E2EDIVMAJ' },
     updTeam: { name: `E2E Team MAJ ${Date.now()}` },
     updChamp: { name: `E2E Champ MAJ ${Date.now()}` },
     updComp: {
