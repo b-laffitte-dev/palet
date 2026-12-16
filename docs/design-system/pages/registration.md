@@ -459,8 +459,8 @@ const { register, handleSubmit, formState: { errors } } = useForm({
 ### Step 1
 ```jsx
 <Helmet>
-  <title>Inscription aux tournois - Palet Vendéen</title>
-  <meta name="description" content="Inscription aux tournois de palet vendéen" />
+  <title>Inscription aux tournois - Palet Deux-Sèvres</title>
+  <meta name="description" content="Inscription aux tournois de palet" />
   <link rel="canonical" href="https://palet-vendeen.fr/inscription" />
 </Helmet>
 ```

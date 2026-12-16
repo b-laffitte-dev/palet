@@ -1,15 +1,15 @@
-# **📋 Résumé Exécutif - Palet Vendéen**
+# **📋 Résumé Exécutif - Palet Deux-Sèvres**
 *Contexte Métier pour la Construction de Solutions*
 
 ---
 
 ## **🎯 En Bref**
 
-**Le palet vendéen** est un **jeu traditionnel de précision** originaire de Vendée, joué depuis le **XVe siècle**. Il consiste à lancer des palets en fonte ou laiton sur une **plaque de plomb** (45x45 cm, 20 kg) pour les placer **le plus près possible du "maître"** (petit palet cible). 
+**Le palet** est un **jeu traditionnel de précision** originaire de Deux-Sèvres, joué depuis le **XVe siècle**. Il consiste à lancer des palets en fonte ou laiton sur une **plaque de plomb** (45x45 cm, 20 kg) pour les placer **le plus près possible du "maître"** (petit palet cible). 
 
 - **Statut** : Patrimoine culturel immatériel français (depuis 2012)
 - **Fédération** : FNSMR (Fédération Nationale du Sport en Milieu Rural)
-- **Popularité** : 10 000+ pratiquants en Vendée et départements voisins
+- **Popularité** : 10 000+ pratiquants en Deux-Sèvres et départements voisins
 
 ---
 
@@ -23,14 +23,14 @@ FNSMR (National)
 └── Open Féminin
 
 Commissions Départementales (Régional)
-├── CVDP (Vendée) → Championnat de Vendée, Coupe Jeunes
-├── CDSP (Deux-Sèvres) → Coupe des Clubs 79
+├── CDSMR (Deux-Sèvres) → Championnat de Deux-Sèvres, Coupe Jeunes
+├── CDSMR (Deux-Sèvres) → Coupe des Clubs 79
 └── Autres commissions (Maine-et-Loire, Charente-Maritime...)
 
 Clubs Locaux (Base)
 ├── Club des Essarts
 ├── Palet du Marais Champagnelais
-└── 100+ clubs en Vendée
+└── 100+ clubs en Deux-Sèvres
 ```
 
 ### **Format Standard**
@@ -139,7 +139,7 @@ Durée moyenne: 1h par partie
 ## **🚀 Prochaines Étapes**
 
 ### **Phase 1 : Analyse Approfondie** (1-2 semaines)
-- [ ] Interviews avec CVDP et CDSMR
+- [ ] Interviews avec CDSMR et CDSMR
 - [ ] Analyse des processus actuels (inscriptions, arbitrage, etc.)
 - [ ] Benchmark des solutions existantes (autres fédérations sportives)
 - [ ] Identification des points de friction
@@ -169,8 +169,8 @@ Durée moyenne: 1h par partie
 | **Organisation** | **Contact** | **Rôle** | **Site** |
 |-----------------|-------------|----------|---------|
 | FNSMR | - | Fédération nationale | [www.le-palet.com](https://www.le-palet.com/) |
-| CVDP | - | Commission Vendée | Intégré à FNSMR |
-| CDSMR 85 | - | Comité départemental | - |
+| CDSMR | - | Commission Deux-Sèvres | Intégré à FNSMR |
+| CDSMR 79 | - | Comité départemental | - |
 | Club des Essarts | - | Club local | - |
 
 ---
@@ -181,7 +181,7 @@ Durée moyenne: 1h par partie
 2. **Synthèse JSON** : `/tmp/contexte_metier_palet_vendeen_synthese.json`
 3. **Sources en ligne** :
    - [Site officiel FNSMR](https://www.le-palet.com/)
-   - [Wikipédia - Palet vendéen](https://fr.wikipedia.org/wiki/Palet_vend%C3%A9en)
+   - [Wikipédia - Palet](https://fr.wikipedia.org/wiki/Palet_vend%C3%A9en)
    - [Règles du jeu](https://www.palet-vendeen.fr/regles-du-palet-vendeen)
 
 ---

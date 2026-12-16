@@ -1,10 +1,10 @@
-# Rapport d'Implémentation du Responsive Design - CDSP 79
+# Rapport d'Implémentation du Responsive Design - CDSMR 79
 
 ## 📅 Date
 10 octobre 2026
 
 ## 🎯 Objectif
-Rendre l'application CDSP 79 Palet Fonte Deux-Sèvres **100% responsive** pour tous les appareils, avec une attention particulière aux navigateurs mobiles.
+Rendre l'application CDSMR 79 Palet Fonte Deux-Sèvres **100% responsive** pour tous les appareils, avec une attention particulière aux navigateurs mobiles.
 
 ---
 
@@ -57,7 +57,7 @@ Rendre l'application CDSP 79 Palet Fonte Deux-Sèvres **100% responsive** pour t
 - ✅ Largeur adaptée
 - ✅ Padding réduit sur mobile
 - ✅ Éléments masqués sur mobile si nécessaire
-- ✅ Texte "CDSP 79 - Palet Fonte" responsive
+- ✅ Texte "CDSMR 79 - Palet Fonte" responsive
 
 **Comportement :**
 - Toujours visible en haut de la page
@@ -93,7 +93,7 @@ Rendre l'application CDSP 79 Palet Fonte Deux-Sèvres **100% responsive** pour t
 - ✅ Bouton de fermeture
 - ✅ Fermeture au clic en dehors
 - ✅ Fermeture avec la touche Échap
-- ✅ Logo CDSP 79 en bas
+- ✅ Logo CDSMR 79 en bas
 - ✅ Overlay sombre en arrière-plan
 - ✅ Empêche le scroll du body quand ouvert
 
@@ -524,7 +524,7 @@ Desktop : Largeur variable, padding standard
 
 ## 🎯 Conclusion
 
-L'application CDSP 79 Palet Fonte Deux-Sèvres est maintenant **100% responsive** et fonctionnelle sur tous les appareils, des téléphones mobiles (320px) aux grands écrans desktop (1440px+).
+L'application CDSMR 79 Palet Fonte Deux-Sèvres est maintenant **100% responsive** et fonctionnelle sur tous les appareils, des téléphones mobiles (320px) aux grands écrans desktop (1440px+).
 
 ### Points Forts
 ✅ Système de design responsive complet et maintenable

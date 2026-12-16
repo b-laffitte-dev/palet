@@ -1,4 +1,4 @@
-# Matrice des Acteurs et des Droits — Palet Vendéen (v1)
+# Matrice des Acteurs et des Droits — Palet Deux-Sèvres (v1)
 
 > Matrice de contrôle d'accès **fonctionnelle** (qui peut faire quoi, et où).
 > Complète la « Matrice des Permissions » simplifiée (✅/❌) de
@@ -9,7 +9,7 @@
 >
 > **Version** : 1.0
 > **Date** : 16/11/2026
-> **Auteurs** : Équipe Technique Palet Vendéen
+> **Auteurs** : Équipe Technique Palet Deux-Sèvres
 
 ---
 
@@ -46,7 +46,7 @@
 | 6 | **Trésorier** | Rôle financier d'un club (souvent cumulé avec Resp. Club) | Cagnotte de son club (E11) |
 | 7 | **Arbitre** | Officiel habilité sur des compétitions | Compétitions désignées |
 | 8 | **Organisateur** | Responsable de tournois/competitions qu'il a créés | Ses compétitions |
-| 9 | **Admin Départemental** | Représentant CVDP 85 / CDSP 79 / etc. | Son département |
+| 9 | **Admin Départemental** | Représentant CDSMR 79 / CDSMR 79 / etc. | Son département |
 | 10 | **Admin National** | Représentant FNSMR | National (tous départements) |
 | 11 | **Super Admin** | Administrateur technique de la plateforme | Système entier (audité) |
 

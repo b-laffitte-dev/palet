@@ -105,7 +105,7 @@ pub fn start() {
     // Initialize logging
     wasm_logger::init(wasm_logger::Config::default());
 
-    info!("Starting Palet Vendéen Frontend with Dioxus...");
+    info!("Starting CDSMR 79 Palet en Deux-Sèvres Frontend with Dioxus...");
 
     // Launch the app
     launch(App);

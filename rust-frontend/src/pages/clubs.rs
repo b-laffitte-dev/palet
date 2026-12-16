@@ -58,7 +58,7 @@ pub fn Clubs() -> Element {
             main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
                 div { class: "max-w-7xl mx-auto",
                     h1 { class: "page-title", "Clubs" }
-                    p { class: "page-sub", "Les clubs affiliés du palet vendéen." }
+                    p { class: "page-sub", "Les clubs affiliés du palet en Deux-Sèvres." }
                     div { class: "page-filters",
                         input {
                             class: "page-input",

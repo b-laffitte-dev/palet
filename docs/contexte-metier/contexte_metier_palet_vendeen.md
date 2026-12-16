@@ -1,5 +1,5 @@
-# **Contexte Métier - Palet Vendéen**
-*Document de référence pour la construction de solutions métiers autour du palet vendéen*
+# **Contexte Métier - Palet Deux-Sèvres**
+*Document de référence pour la construction de solutions métiers autour du palet*
 
 ---
 
@@ -20,12 +20,12 @@
 ## **1. Introduction et Contexte Historique**
 
 ### **1.1 Origines**
-- **Période** : Le palet vendéen trouve ses origines au **XVe siècle**, où l'on lançait des pierres plates directement sur le sol.
+- **Période** : Le palet trouve ses origines au **XVe siècle**, où l'on lançait des pierres plates directement sur le sol.
 - **Évolution** : Dans les **années 1960**, le jeu s'est standardisé avec l'utilisation de **plaques de plomb** (45x45 cm, 20 kg minimum) et de palets en fonte ou laiton.
 - **Patrimoine** : Inscription à l'**Inventaire du patrimoine culturel immatériel en France** depuis **2012** (sous "jeux de palets en fonte et laiton sur plaques de plomb").
 
 ### **1.2 Zone Géographique**
-- **Principal** : **Vendée** (département 85)
+- **Principal** : **Deux-Sèvres** (département 79)
 - **Secondaires** : 
   - Deux-Sèvres (79)
   - Maine-et-Loire (49)
@@ -68,7 +68,7 @@
   - Doit avoir la même épaisseur que les autres palets
 
 ### **2.3 Types de Jeux**
-1. **Palet Fonte sur Plaque de Plomb** (le plus répandu en Vendée)
+1. **Palet Fonte sur Plaque de Plomb** (le plus répandu en Deux-Sèvres)
 2. **Palet Laiton sur Plaque de Plomb** (plus léger, distance réduite)
 3. **Palet sur Terre** (variante traditionnelle)
 4. **Palet Breton** (cousin, joué en Ille-et-Vilaine)
@@ -93,7 +93,7 @@ Placer ses palets **le plus près possible du maître** (petit palet) sur la pla
 ### **3.3 Distances de Lancer**
 | **Type de Palet** | **Distance** | **Utilisation** |
 |------------------|-------------|----------------|
-| Fonte | **3,80 m** | Standard en Vendée |
+| Fonte | **3,80 m** | Standard en Deux-Sèvres |
 | Laiton | **2,80 m** | Bas-Poitou, zones spécifiques |
 
 ### **3.4 Déroulement d'une Manche**
@@ -171,9 +171,9 @@ Placer ses palets **le plus près possible du maître** (petit palet) sur la pla
 - **Pays de la Loire**
 
 #### **Niveau Départemental**
-- **Championnat de Vendée Fonte** (ex : Saison 2025-2026)
-- **Coupe de Vendée Jeunes** (ex : 28ème édition en 2026)
-- **Challenge de Vendée**
+- **Championnat de Deux-Sèvres Fonte** (ex : Saison 2025-2026)
+- **Coupe de Deux-Sèvres Jeunes** (ex : 28ème édition en 2026)
+- **Challenge de Deux-Sèvres**
 - **Coupe des Clubs** (ex : 9ème Coupe des Clubs 79 de Palet)
 
 ### **5.2 Calendrier des Compétitions (Exemples 2025-2026)**
@@ -181,14 +181,14 @@ Placer ses palets **le plus près possible du maître** (petit palet) sur la pla
 |--------------|---------|---------|-----------------|
 | Coupe de France Doublette Fonte | 2 mars 2026 | - | FNSMR |
 | Coupe de France Individuel Fonte | 5 octobre 2026 | - | FNSMR |
-| Coupe de Vendée Jeunes | 24 août 2026 | Les Essarts | CVDP + CDSMR 85 |
-| Coupe des Clubs 79 | 22 novembre 2025 | Saint Pardoux | CDSP + CDSMR 79 |
-| Challenge de Vendée | 14 mars 2026 | - | Gétigné |
+| Coupe de Deux-Sèvres Jeunes | 24 août 2026 | Les Essarts | CDSMR + CDSMR 79 |
+| Coupe des Clubs 79 | 22 novembre 2025 | Saint Pardoux | CDSMR + CDSMR 79 |
+| Challenge de Deux-Sèvres | 14 mars 2026 | - | Gétigné |
 
 ### **5.3 Exemples de Résultats Récent**
 - **Coupe de France 2026** : Victoire de Etienne CHIRON et Gaëtan CHARBONNEAU
-- **Coupe de Vendée 2026** : Victoire de Sérigné
-- **Challenge de Vendée 2026** : Victoire de Gétigné
+- **Coupe de Deux-Sèvres 2026** : Victoire de Sérigné
+- **Challenge de Deux-Sèvres 2026** : Victoire de Gétigné
 - **Open Féminin 2026** : Victoire de Elise BESSEAU
 
 ### **5.4 Format des Championnats**
@@ -215,28 +215,28 @@ Placer ses palets **le plus près possible du maître** (petit palet) sur la pla
   - Palet gascon
   - Autres jeux de palet
 
-### **6.2 Commission Vendéenne Du Palet (CVDP)**
-- **Rôle** : Organisation des compétitions en Vendée
+### **6.2 Commission Deux-Sèvresienne Du Palet (CDSMR)**
+- **Rôle** : Organisation des compétitions en Deux-Sèvres
 - **Partenariats** : 
-  - Comité Départemental du Sport en Milieu Rural de Vendée (CDSMR 85)
+  - Comité Départemental du Sport en Milieu Rural de Deux-Sèvres (CDSMR 79)
   - Clubs locaux (ex : Club des Essarts)
 - **Événements organisés** :
-  - Championnat de Vendée
-  - Coupe de Vendée Jeunes
+  - Championnat de Deux-Sèvres
+  - Coupe de Deux-Sèvres Jeunes
   - Tournois séniors
 
-### **6.3 Commission Deux-Sévrienne Du Palet (CDSP)**
+### **6.3 Commission Deux-Sévrienne Du Palet (CDSMR)**
 - **Rôle** : Organisation des compétitions dans les Deux-Sèvres
 - **Exemple** : 9ème Coupe des Clubs 79 de Palet (22 novembre 2025)
 - **Participants** : 11 clubs, 138 doublettes, 276 joueurs
-- **Origine des équipes** : Vendée, Charente-Maritime, Deux-Sèvres, Loire-Atlantique, Vienne, Mayenne
+- **Origine des équipes** : Deux-Sèvres, Charente-Maritime, Deux-Sèvres, Loire-Atlantique, Vienne, Mayenne
 
 ### **6.4 Clubs et Associations Locaux**
-- **Club des Essarts** (Vendée)
+- **Club des Essarts** (Deux-Sèvres)
 - **Palet du Marais Champagnelais**
 - **La Sportive** (Saint Pardoux)
 - **Crédit Mutuel Océan** (partenaire)
-- **Département de la Vendée** (soutien)
+- **Département de la Deux-Sèvres** (soutien)
 - **Agence Nationale du Sport** (partenaire)
 
 ---
@@ -249,7 +249,7 @@ Placer ses palets **le plus près possible du maître** (petit palet) sur la pla
 | Poids palet | ~100 g | ~50 g |
 | Diamètre | 54 mm | 40 mm |
 | Distance de lancer | 3,80 m | 2,80 m |
-| Zone géographique | Sud Loire-Atlantique, Vendée | Bas-Poitou |
+| Zone géographique | Sud Loire-Atlantique, Deux-Sèvres | Bas-Poitou |
 | Couleur | 2 couleurs différentes | 6 lisses + 6 striés |
 
 ### **7.2 Autres Variantes**
@@ -268,7 +268,7 @@ Placer ses palets **le plus près possible du maître** (petit palet) sur la pla
 - **Transmission** : Jeu transmis de génération en génération
 - **Événements** : Intégré aux fêtes locales, mariages, rassemblements
 - **Team Building** : Activité prisée pour les séminaires d'entreprise
-- **Tourisme** : Attraction pour les visiteurs en Vendée
+- **Tourisme** : Attraction pour les visiteurs en Deux-Sèvres
 
 ### **8.2 Sécurité et Santé**
 ⚠️ **Risque de saturnisme** : 
@@ -301,7 +301,7 @@ Placer ses palets **le plus près possible du maître** (petit palet) sur la pla
 | **Doublette** | Équipe de 2 joueurs | - |
 | **Triplette** | Équipe de 3 joueurs | - |
 | **Bp** | Points marqués (Bons Points) | - |
-| **CVDP** | Commission Vendéenne Du Palet | - |
+| **CDSMR** | Commission Deux-Sèvresienne Du Palet | - |
 | **CDSMR** | Comité Départemental du Sport en Milieu Rural | - |
 | **FNSMR** | Fédération Nationale du Sport en Milieu Rural | - |
 
@@ -381,20 +381,20 @@ COUPE DE FRANCE:
    - Document : Règlement officiel du palet (version 2009)
 
 2. **Wikipédia**
-   - [Palet vendéen](https://fr.wikipedia.org/wiki/Palet_vend%C3%A9en)
+   - [Palet](https://fr.wikipedia.org/wiki/Palet_vend%C3%A9en)
    - [Jeux de palets](https://fr.wikipedia.org/wiki/Jeux_de_palets)
 
-3. **Commission Vendéenne Du Palet (CVDP)**
+3. **Commission Deux-Sèvresienne Du Palet (CDSMR)**
    - Site : Intégré à [https://www.le-palet.com/cvdp/](https://www.le-palet.com/cvdp/)
 
 4. **Règles en ligne**
-   - [Palet-Vendéen.fr](https://www.palet-vendeen.fr/regles-du-palet-vendeen)
+   - [Palet-Deux-Sèvres.fr](https://www.palet-vendeen.fr/regles-du-palet-vendeen)
    - [PétanqueShop](https://www.petanqueshop.com/regle-palet-vendeen.html)
    - [Decathlon Conseils](https://conseilsport.decathlon.fr/jeu-de-palets-vendeens-les-regles-du-jeu)
 
 ### **Documents de Référence**
-- Règles du palet vendéen (PDF) - Commission Vendéenne
-- Championnat de Vendée Fonte 2025-2026 - CVDP
+- Règles du palet (PDF) - Commission Deux-Sèvresienne
+- Championnat de Deux-Sèvres Fonte 2025-2026 - CDSMR
 - Calendrier des compétitions - FNSMR
 
 ---
@@ -431,7 +431,7 @@ COUPE DE FRANCE:
 
 ### **Acteurs à Prendre en Compte**
 - **FNSMR** : Fédération nationale (règles, homologation)
-- **CVDP/CDSP** : Commissions départementales (organisation locale)
+- **CDSMR/CDSMR** : Commissions départementales (organisation locale)
 - **Clubs** : Structures de base (entraînement, recrutement)
 - **Joueurs** : Licenciés et occasionnels
 - **Partenaires** : Collectivités, entreprises (Crédit Mutuel, etc.)

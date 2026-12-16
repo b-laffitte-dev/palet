@@ -90,7 +90,7 @@ The **Homepage** is the primary entry point for the Palet Vendeen application. I
 │  │ NATIONAL     │ DÉPARTEMENTAL │ FÉDÉRAL       │            │
 │  │              │              │              │            │
 │  │ Open de      │ Championnat   │ Internationaux│            │
-│  │ Luçon        │ D2 - J13      │ de Vendée    │            │
+│  │ Luçon        │ D2 - J13      │ de Deux-Sèvres    │            │
 │  │              │              │              │            │
 │  │ [Inscriptions]│ [Billetterie] │ [Complet]     │            │
 │  │              │              │              │            │
@@ -126,7 +126,7 @@ The **Homepage** is the primary entry point for the Palet Vendeen application. I
 │  └──────────────┴──────────────┴──────────────┴──────────┘│
 ├─────────────────────────────────────────────────────────────┤
 │ FOOTER (70px)                                                   │
-│  - Fédération de Palet Vendéen                                  │
+│  - Fédération de Palet Deux-Sèvres                                  │
 │  - Mentions légales - RGPD - Contact                            │
 │  - Maquette - Page d'accueil                                   │
 └─────────────────────────────────────────────────────────────┘
@@ -144,7 +144,7 @@ The **Homepage** is the primary entry point for the Palet Vendeen application. I
 <TopBar>
   <TopBarLeft>
     <Text size="body-xs" color="primary-200">
-      Fédération de Palet Vendéen
+      Fédération de Palet Deux-Sèvres
     </Text>
   </TopBarLeft>
   <TopBarCenter>
@@ -577,7 +577,7 @@ The **Homepage** is the primary entry point for the Palet Vendeen application. I
       <TournamentCardHeader type="federal">
         <TournamentTag>ÉVÉNEMENT FÉDÉRAL</TournamentTag>
         <TournamentTitle size="heading-s" weight="bold">
-          Internationaux de Vendée
+          Internationaux de Deux-Sèvres
         </TournamentTitle>
       </TournamentCardHeader>
       <TournamentCardBody>
@@ -795,7 +795,7 @@ The **Homepage** is the primary entry point for the Palet Vendeen application. I
 <Footer>
   <FooterLeft>
     <Link href="/" color="primary-200">
-      Fédération de Palet Vendéen
+      Fédération de Palet Deux-Sèvres
     </Link>
     <Link href="/mentions-legales" color="primary-200">
       Mentions légales
@@ -824,7 +824,7 @@ The **Homepage** is the primary entry point for the Palet Vendeen application. I
 {
   "match": {
     "id": "match-123",
-    "competition": "Championnat de Vendée - Division 1",
+    "competition": "Championnat de Deux-Sèvres - Division 1",
     "type": "Finale",
     "date": "2025-06-14",
     "time": "15:00",
@@ -892,7 +892,7 @@ The **Homepage** is the primary entry point for the Palet Vendeen application. I
 ```json
 {
   "classification": {
-    "competition": "Championnat de Vendée - Division 1",
+    "competition": "Championnat de Deux-Sèvres - Division 1",
     "journee": 12,
     "season": "2024-2025",
     "teams": [
@@ -987,7 +987,7 @@ The **Homepage** is the primary entry point for the Palet Vendeen application. I
     {
       "id": "tour-3",
       "type": "federal",
-      "name": "Internationaux de Vendée",
+      "name": "Internationaux de Deux-Sèvres",
       "category": "ÉVÉNEMENT FÉDÉRAL",
       "date": "2025-08-15 to 2025-08-17",
       "location": "La Roche-sur-Yon — 4 terrains",
@@ -1075,7 +1075,7 @@ The **Homepage** is the primary entry point for the Palet Vendeen application. I
 
 ### Mobile (< 768px)
 
-1. **Top Bar**: Simplified, maybe hide "Fédération de Palet Vendéen"
+1. **Top Bar**: Simplified, maybe hide "Fédération de Palet Deux-Sèvres"
 2. **Header**: 
    - Logo smaller (40px)
    - Navigation collapses to hamburger menu
@@ -1153,8 +1153,8 @@ The **Homepage** is the primary entry point for the Palet Vendeen application. I
 
 ## SEO Considerations
 
-1. **Page Title**: "Palet Vendéen - Sports, Classements, Tournois en Vendée"
-2. **Meta Description**: "Suivez les championnats, tournois et classements du palet vendéen. Inscriptions en ligne, résultats en direct, meilleurs joueurs."
+1. **Page Title**: "Palet Deux-Sèvres - Sports, Classements, Tournois en Deux-Sèvres"
+2. **Meta Description**: "Suivez les championnats, tournois et classements du palet. Inscriptions en ligne, résultats en direct, meilleurs joueurs."
 3. **Open Graph**: Share previews for tournaments and matches
 4. **Structured Data**: Schema.org for events, organizations, persons
 5. **Canonical URL**: Prevent duplicate content issues

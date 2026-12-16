@@ -171,8 +171,8 @@ use palet_backend::{
         (name = "Actualites", description = "News endpoints"),
     ),
     info(
-        title = "Palet Vendéen API",
-        description = "API pour la fédération des joueurs, clubs et fédérations de palet vendéen",
+        title = "Palet en Deux-Sèvres API",
+        description = "API pour les joueurs, clubs et compétitions de palet en Deux-Sèvres (CDSMR 79)",
         version = "0.1.0",
     ),
     servers(
@@ -228,7 +228,7 @@ async fn main() -> std::io::Result<()> {
     )
     .init();
 
-    info!("Starting Palet Vendéen Backend...");
+    info!("Starting Palet en Deux-Sèvres Backend...");
 
     // Load configuration
     let config = match load_config() {

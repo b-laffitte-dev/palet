@@ -13,7 +13,7 @@ pub fn Footer() -> Element {
             div { class: "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8",
                 div { class: "flex flex-col md:flex-row justify-between items-center",
                     div { class: "mb-4 md:mb-0",
-                        p { class: "text-brand-green-200 text-sm", "© {year} Palet Vendéen. Tous droits réservés." }
+                        p { class: "text-brand-green-200 text-sm", "© {year} CDSMR 79 — Palet en Deux-Sèvres. Tous droits réservés." }
                     }
                     div { class: "flex flex-wrap justify-center gap-x-6 gap-y-2",
                         a { class: "text-brand-green-200 hover:text-white transition-colors text-sm", href: "/mentions-legales", "Mentions légales" }

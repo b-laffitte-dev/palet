@@ -1,4 +1,4 @@
-# Checklist de Test Responsive Manuel - CDSP 79
+# Checklist de Test Responsive Manuel - CDSMR 79
 
 ## 📱 Instructions
 
@@ -41,7 +41,7 @@
 
 #### Header
 - [ ] Logo visible et lisible
-- [ ] Nom "CDSP 79" visible
+- [ ] Nom "CDSMR 79" visible
 - [ ] Tagline visible sur desktop (masqué sur mobile si nécessaire)
 - [ ] Menu hamburger visible sur mobile (< 1024px)
 - [ ] Navigation horizontale visible sur desktop (>= 1024px)
@@ -58,7 +58,7 @@
 
 #### TopBar
 - [ ] Barre noire en haut de la page
-- [ ] Texte "CDSP 79 - Palet Fonte" visible
+- [ ] Texte "CDSMR 79 - Palet Fonte" visible
 - [ ] Couleur or du texte
 - [ ] Hauteur correcte (40px)
 - [ ] Bordure inférieure visible
@@ -71,7 +71,7 @@
 - [ ] Pas de débordement horizontal
 
 #### Footer
-- [ ] Logo CDSP 79 visible
+- [ ] Logo CDSMR 79 visible
 - [ ] Description lisible
 - [ ] Icônes des réseaux sociaux visibles
 - [ ] Sections de liens organisées en grille

@@ -6,7 +6,7 @@
 
 ## Overview
 
-The **Authentication System** provides complete user management for the Palet Vendéen platform:
+The **Authentication System** provides complete user management for the Palet Deux-Sèvres platform:
 
 - **Login**: User authentication and session creation
 - **Registration**: New user account creation
@@ -80,7 +80,7 @@ The **Authentication System** provides complete user management for the Palet Ve
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │ TOP BAR (40px) - Minimal                                    │
-│  [Logo] Palet Vendéen                                     │
+│  [Logo] Palet Deux-Sèvres                                     │
 ├─────────────────────────────────────────────────────────────┤
 │                                                                 │
 │  ┌─────────────────────────────────────────────────────────┐│
@@ -90,7 +90,7 @@ The **Authentication System** provides complete user management for the Palet Ve
 │  │    │   [LOGO]        │      │   Bienvenue !    │          ││
 │  │    │                 │      │                 │          ││
 │  │    │   Palet         │      │ Connectez-vous   │          ││
-│  │    │   Vendéen       │      │ à votre compte   │          ││
+│  │    │   Deux-Sèvres       │      │ à votre compte   │          ││
 │  │    │                 │      │                 │          ││
 │  │    └─────────────────┘      └─────────────────┘          ││
 │  │                                                                 ││
@@ -127,7 +127,7 @@ The **Authentication System** provides complete user management for the Palet Ve
 │                                                                 │
 ├─────────────────────────────────────────────────────────────┤
 │ FOOTER (40px)                                                  │
-│  © 2026 Palet Vendéen - [Liens] [Politique] [Conditions]       │
+│  © 2026 Palet Deux-Sèvres - [Liens] [Politique] [Conditions]       │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -140,7 +140,7 @@ The **Authentication System** provides complete user management for the Palet Ve
 ```jsx
 <LoginForm onSubmit={handleLogin} loading={loading}>
   <FormHeader>
-    <Logo src="/logo.svg" alt="Palet Vendéen" size="large" />
+    <Logo src="/logo.svg" alt="Palet Deux-Sèvres" size="large" />
     <FormTitle size="heading-l" weight="bold">
       Bienvenue !
     </FormTitle>
@@ -256,12 +256,12 @@ The **Authentication System** provides complete user management for the Palet Ve
 ```jsx
 <RegistrationForm onSubmit={handleRegister} loading={loading}>
   <FormHeader>
-    <Logo src="/logo.svg" alt="Palet Vendéen" size="medium" />
+    <Logo src="/logo.svg" alt="Palet Deux-Sèvres" size="medium" />
     <FormTitle size="heading-l" weight="bold">
       Créer un compte
     </FormTitle>
     <FormSubtitle size="body-m" color="gray-500">
-      Rejoignez la communauté du palet vendéen
+      Rejoignez la communauté du palet
     </FormSubtitle>
   </FormHeader>
   
@@ -329,7 +329,7 @@ The **Authentication System** provides complete user management for the Palet Ve
   
   {currentStep === 2 && (
     <PaletInfoStep>
-      <StepTitle size="heading-s">Informations Palet Vendéen</StepTitle>
+      <StepTitle size="heading-s">Informations Palet Deux-Sèvres</StepTitle>
       <FormFields>
         <FormField label="N° de licence FNSMR" optional>
           <Input 
@@ -510,7 +510,7 @@ The **Authentication System** provides complete user management for the Palet Ve
 ```jsx
 <ForgotPasswordForm onSubmit={handleSubmit} loading={loading}>
   <FormHeader>
-    <Logo src="/logo.svg" alt="Palet Vendéen" size="medium" />
+    <Logo src="/logo.svg" alt="Palet Deux-Sèvres" size="medium" />
     <FormTitle size="heading-l" weight="bold">
       Mot de passe oublié ?
     </FormTitle>
@@ -571,7 +571,7 @@ The **Authentication System** provides complete user management for the Palet Ve
   token={token}
 >
   <FormHeader>
-    <Logo src="/logo.svg" alt="Palet Vendéen" size="medium" />
+    <Logo src="/logo.svg" alt="Palet Deux-Sèvres" size="medium" />
     <FormTitle size="heading-l" weight="bold">
       Réinitialiser le mot de passe
     </FormTitle>
@@ -649,7 +649,7 @@ The **Authentication System** provides complete user management for the Palet Ve
   token={token}
 >
   <FormHeader>
-    <Logo src="/logo.svg" alt="Palet Vendéen" size="medium" />
+    <Logo src="/logo.svg" alt="Palet Deux-Sèvres" size="medium" />
     {verified ? (
       <>
         <FormTitle size="heading-l" weight="bold">
@@ -1428,8 +1428,8 @@ const { data: userProfile } = useQuery({
 ### Login Page
 ```jsx
 <Helmet>
-  <title>Connexion - Palet Vendéen</title>
-  <meta name="description" content="Connectez-vous à votre compte Palet Vendéen pour accéder à vos résultats et inscriptions" />
+  <title>Connexion - Palet Deux-Sèvres</title>
+  <meta name="description" content="Connectez-vous à votre compte Palet Deux-Sèvres pour accéder à vos résultats et inscriptions" />
   <meta name="robots" content="noindex" />
   <link rel="canonical" href="https://palet-vendeen.fr/connexion" />
 </Helmet>
@@ -1438,8 +1438,8 @@ const { data: userProfile } = useQuery({
 ### Registration Page
 ```jsx
 <Helmet>
-  <title>Inscription - Palet Vendéen</title>
-  <meta name="description" content="Créez votre compte Palet Vendéen pour participer aux compétitions et suivre vos résultats" />
+  <title>Inscription - Palet Deux-Sèvres</title>
+  <meta name="description" content="Créez votre compte Palet Deux-Sèvres pour participer aux compétitions et suivre vos résultats" />
   <meta name="robots" content="noindex" />
   <link rel="canonical" href="https://palet-vendeen.fr/inscription" />
 </Helmet>
@@ -1448,8 +1448,8 @@ const { data: userProfile } = useQuery({
 ### Forgot Password Page
 ```jsx
 <Helmet>
-  <title>Mot de passe oublié - Palet Vendéen</title>
-  <meta name="description" content="Réinitialisez votre mot de passe Palet Vendéen" />
+  <title>Mot de passe oublié - Palet Deux-Sèvres</title>
+  <meta name="description" content="Réinitialisez votre mot de passe Palet Deux-Sèvres" />
   <meta name="robots" content="noindex" />
   <link rel="canonical" href="https://palet-vendeen.fr/mot-de-passe-oublie" />
 </Helmet>

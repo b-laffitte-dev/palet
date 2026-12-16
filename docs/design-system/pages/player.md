@@ -828,9 +828,9 @@ const { data: stats } = useQuery({
 
 ```jsx
 <Helmet>
-  <title>{player.firstName} {player.lastName} - Profil Joueur - Palet Vendéen</title>
+  <title>{player.firstName} {player.lastName} - Profil Joueur - Palet Deux-Sèvres</title>
   <meta name="description" content={`Profil de ${player.firstName} ${player.lastName} - ${player.club.name}. Statistiques, historique et palmares.`} />
-  <meta property="og:title" content={`${player.firstName} ${player.lastName} - Palet Vendéen`} />
+  <meta property="og:title" content={`${player.firstName} ${player.lastName} - Palet Deux-Sèvres`} />
   <meta property="og:description" content={`Statistiques et palmares de ${player.firstName} ${player.lastName}`} />
   <meta property="og:image" content={player.photo || defaultOgImage} />
   <link rel="canonical" href={`https://palet-vendeen.fr/joueurs/${player.id}`} />

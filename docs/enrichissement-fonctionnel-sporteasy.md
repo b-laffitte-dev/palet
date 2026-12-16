@@ -11,7 +11,7 @@
 >
 > **Version** : 1.0
 > **Date** : 16/11/2026
-> **Auteurs** : Équipe Technique Palet Vendéen
+> **Auteurs** : Équipe Technique Palet Deux-Sèvres
 
 ---
 
@@ -24,8 +24,8 @@ journées de championnat, qui est disponible, qui joue, qui conduit, qui ramène
 les maitres, comment on valide la feuille de match.
 
 Cet enrichissement reprend les mécanismes qui font le succès de SportEasy et
-les adapte au **palet vendéen** (doublette / triplette / tête-à-tête, manches,
-maitre, victoire à 13 points — 15 en finale, clubs de Vendée 85 et Deux-Sèvres
+les adapte au **palet** (doublette / triplette / tête-à-tête, manches,
+maitre, victoire à 13 points — 15 en finale, clubs de Deux-Sèvres 79 et Deux-Sèvres
 79, déplacements fréquents entre communes).
 
 **Dans le périmètre** : espace équipe, disponibilités, convocations, composition,
@@ -41,7 +41,7 @@ Ici on décrit uniquement la dimension **"équipe au jour le jour"**.
 
 ## 2. Principes directeurs empruntés à SportEasy
 
-| Principe SportEasy | Traduction pour le palet vendéen |
+| Principe SportEasy | Traduction pour le palet |
 |---|---|
 | Un seul endroit pour l'info d'équipe (plus de groupes WhatsApp/SMS éparpillés) | Un **espace équipe** par équipe de club : calendrier, dispo, annonces, médias |
 | Répondre à une convocation en un clic (oui / non / peut-être) | Le joueur déclare sa **disponibilité** pour chaque match, entraînement ou tournoi |

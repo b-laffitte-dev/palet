@@ -1,6 +1,6 @@
-# **🎨 Palette de Couleurs - Palet Vendéen Design System**
+# **🎨 Palette de Couleurs - Palet Deux-Sèvres Design System**
 
-> *Inspiré de la maquette homepage.svg et de l'identité visuelle du palet vendéen*
+> *Inspiré de la maquette homepage.svg et de l'identité visuelle du palet*
 
 ---
 
@@ -124,7 +124,7 @@ De : #f5d576
 ## **🎨 Palette Complète en CSS/SCSS**
 
 ```scss
-// Palette Palet Vendéen - Design System
+// Palette Palet Deux-Sèvres - Design System
 
 // ===== VERTS (Primary) =====
 $primary-900: #071f17;
@@ -370,4 +370,4 @@ $accent-secondary: $primary-600;
 ---
 
 *Document généré le 09/10/2026*
-*Inspiré de la maquette homepage.svg et du contexte métier du palet vendéen*
+*Inspiré de la maquette homepage.svg et du contexte métier du palet*

@@ -1,6 +1,6 @@
-# Palet Vendéen — Application web
+# CDSMR 79 — Palet en Deux-Sèvres
 
-Application de fédération des joueurs, clubs et fédérations de palet vendéen : tournois, championnat, fiches clubs et joueurs. Inspiration : les plateformes du rugby (Top 14) appliquées au palet vendéen.
+Application de fédération des joueurs, clubs et fédérations de palet en Deux-Sèvres : tournois, championnat, fiches clubs et joueurs. Inspiration : les plateformes du rugby (Top 14) appliquées au palet en Deux-Sèvres.
 
 ## Démarrage rapide
 

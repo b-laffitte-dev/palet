@@ -1,6 +1,6 @@
-# **📁 Dossier Contexte Métier - Palet Vendéen**
+# **📁 Dossier Contexte Métier - Palet Deux-Sèvres**
 
-> *Collection complète d'informations pour la construction de solutions métiers autour du palet vendéen*
+> *Collection complète d'informations pour la construction de solutions métiers autour du palet*
 
 ---
 
@@ -20,7 +20,7 @@
 3. Règles officielles du jeu (détaillées)
 4. Déroulement des parties et matchs
 5. Organisation des championnats (tous niveaux)
-6. Structure organisationnelle (FNSMR, CVDP, clubs)
+6. Structure organisationnelle (FNSMR, CDSMR, clubs)
 7. Variantes du jeu (fonte vs laiton, autres variantes)
 8. Aspects culturels et sécurité
 9. Lexique et terminologie complète
@@ -109,7 +109,7 @@
 | **Règles du jeu** | Document principal | Section 3 |
 | **Dimensions matérielles** | Document principal / JSON | Section 2 / materiel |
 | **Calendrier compétitions** | Document principal / JSON | Section 5 / competitions.calendrier_2026 |
-| **Organisation (FNSMR, CVDP)** | Document principal / JSON | Section 6 / organisation |
+| **Organisation (FNSMR, CDSMR)** | Document principal / JSON | Section 6 / organisation |
 | **Besoins fonctionnels** | Résumé exécutif / JSON | besoins_metier |
 | **Lexique** | Document principal / JSON | Section 9 / lexique |
 | **Données techniques** | Document principal | Section 10 |
@@ -131,15 +131,15 @@
 
 ### **Organisation**
 - **Fédération** : FNSMR (nationale)
-- **Commissions** : CVDP (Vendée), CDSP (Deux-Sèvres), etc.
-- **Clubs** : 100+ clubs en Vendée et départements voisins
+- **Commissions** : CDSMR (Deux-Sèvres), CDSMR (Deux-Sèvres), etc.
+- **Clubs** : 100+ clubs en Deux-Sèvres et départements voisins
 
 ---
 
 ## **🚀 Prochaines Étapes Recommandées**
 
 ### **1. Validation du Contexte**
-- [ ] Vérifier les informations avec la **CVDP** ou **FNSMR**
+- [ ] Vérifier les informations avec la **CDSMR** ou **FNSMR**
 - [ ] Interviews des organisateurs de tournois
 - [ ] Analyse des processus actuels (inscriptions, arbitrage)
 
@@ -164,17 +164,17 @@
 
 ### **Organisations**
 - **FNSMR** : [https://www.le-palet.com/](https://www.le-palet.com/)
-- **CVDP** : Commission Vendéenne Du Palet (intégré à FNSMR)
-- **CDSMR 85** : Comité Départemental du Sport en Milieu Rural de Vendée
+- **CDSMR** : Commission Deux-Sèvresienne Du Palet (intégré à FNSMR)
+- **CDSMR 79** : Comité Départemental du Sport en Milieu Rural de Deux-Sèvres
 
 ### **Clubs Locaux (Exemples)**
-- Club des Essarts (Vendée)
+- Club des Essarts (Deux-Sèvres)
 - Palet du Marais Champagnelais
 - La Sportive (Saint Pardoux)
 
 ### **Partenaires**
 - Crédit Mutuel Océan
-- Département de la Vendée
+- Département de la Deux-Sèvres
 - Agence Nationale du Sport
 
 ---
@@ -206,14 +206,14 @@
 
 ### **Liens Utiles**
 - [Site officiel du Palet (FNSMR)](https://www.le-palet.com/)
-- [Wikipédia - Palet vendéen](https://fr.wikipedia.org/wiki/Palet_vend%C3%A9en)
-- [Règles du jeu - Palet-Vendéen.fr](https://www.palet-vendeen.fr/regles-du-palet-vendeen)
+- [Wikipédia - Palet](https://fr.wikipedia.org/wiki/Palet_vend%C3%A9en)
+- [Règles du jeu - Palet-Deux-Sèvres.fr](https://www.palet-vendeen.fr/regles-du-palet-vendeen)
 - [Règles - PétanqueShop](https://www.petanqueshop.com/regle-palet-vendeen.html)
 - [Règles - Decathlon Conseils](https://conseilsport.decathlon.fr/jeu-de-palets-vendeens-les-regles-du-jeu)
 
 ### **Documents Externes**
 - Règlement officiel du palet (version 2009) - FNSMR
-- Championnat de Vendée Fonte 2025-2026 - CVDP
+- Championnat de Deux-Sèvres Fonte 2025-2026 - CDSMR
 - PDF des règles (disponible sur certains sites)
 
 ---
@@ -223,11 +223,11 @@
 1. **Commencez par le résumé exécutif** si vous avez peu de temps
 2. **Utilisez le JSON** pour intégrer les données dans vos systèmes
 3. **Consultez le document principal** pour approfondir un sujet spécifique
-4. **Validez les informations** avec les acteurs du terrain (CVDP, clubs)
+4. **Validez les informations** avec les acteurs du terrain (CDSMR, clubs)
 5. **Priorisez les besoins** en fonction des retours utilisateurs
 
 ---
 
 *Dossier créé le 09/10/2026*
 *Dernière mise à jour : 09/10/2026*
-*Pour toute question : consulter les documents ou contacter la FNSMR/CVDP*
+*Pour toute question : consulter les documents ou contacter la FNSMR/CDSMR*

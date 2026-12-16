@@ -1,4 +1,4 @@
-# Contexte IA Vibe — Palet Vendéen (consolidé)
+# Contexte IA Vibe — CDSMR 79, Palet en Deux-Sèvres (consolidé)
 
 > Document de contexte unique pour l'agent IA (Mistral Vibe). Il consolide
 > l'ensemble de `docs/` confronté à la **réalité du code**. Quand un document
@@ -12,16 +12,16 @@
 
 ## 1. Vision et domaine métier
 
-Application de fédération des joueurs, clubs et fédérations de **palet vendéen**
+Application de fédération des joueurs, clubs et fédérations de **palet**
 (tournois, championnat, fiches clubs/joueurs), inspirée des plateformes du rugby
-(Top 14). Le palet vendéen : jeu de précision lancé sur une plaque de plomb
+(Top 14). **Site dédié aux Deux-Sèvres (79)** — décision du 2026-12-16 : la
+Vendée (85) est retirée des données et des documents. Le palet : jeu de précision lancé sur une plaque de plomb
 (45×45 cm, ≥20 kg), palets fonte (54 mm, ~100 g, lancer 3,80 m) ou laiton
 (40 mm, ~50 g, 2,80 m), maître comme cible. Formats 1v1 / 2v2 (doublette) /
 3v3 (triplette). **Victoire à 13 points, 15 en finale** — implémenté et testé
 dans `rust-backend/src/services/palet_rules_service.rs`.
 
-Hiérarchie : FNSMR (national) → commissions départementales (CVDP 85, CDSMR 79,
-…) → 100+ clubs locaux.
+Hiérarchie : FNSMR (national) → **CDSMR 79 (Deux-Sèvres)** → 100+ clubs locaux du 79.
 
 Classement : **points → différence de points → points marqués (Bp)** — voir
 `ClassificationRules` dans `rust-shared/src/championship_types.rs`.
@@ -167,8 +167,8 @@ directement dans le rsx (ex. `logo.rs`).
 
 **Décision du lead (2026-11-07, révisée le 2026-12-16)** : la palette **CDSMR 79 est l'identité
 visuelle officielle** — vert `#00a651` + orange `#ff8c00` sur fond sombre, telle
-qu'appliquée dans le CSS. Le texte UI « Palet Vendéen » reste le nom de
-l'application (le projet couvre Vendée 85 et Deux-Sèvres 79). Ne pas
+qu'appliquée dans le CSS. Le texte UI « Palet en Deux-Sèvres » est le nom de
+l'application (site dédié aux Deux-Sèvres 79). Ne pas
 « corriger » le CSS vers la palette `#0d3b2e`/`#f5d576` des vieux docs.
 
 Le design system documenté dans `docs/design-system/` (palette vert profond
@@ -200,10 +200,10 @@ Storybook/Tailwind dans le code.
 | `specifications-fonctionnelles.md` | ⚠️ **Métier valide, tech obsolète** | Acteurs/modules/règles bons ; sections React/Tokens/OpenAPI-zod à lire comme intention, pas comme stack |
 | `enrichissement-fonctionnel-sporteasy.md` | ✅ **Intention fonctionnelle valide** | Enrichissement fonctionnel (Module 8) inspiré de SportEasy : dispo/convocations/compo/feuille de match/covoiturage/assiduité/cagnotte — **fonctionnel uniquement, rien n'est implémenté** |
 | `matrice-acteurs-droits.md` | ✅ **Intention fonctionnelle valide** | Matrice RBAC v1 : 11 acteurs × niveaux L/C/M/S/V/A par domaine (incl. zoom E1–E12), périmètres et règles transverses — **rien n'est implémenté** |
-| `plan-migration-donnees.md` | ⚠️ **Intention valide** | Sources FNSMR/CVDP réelles ; mais aucune migration SQL n'existe encore (`db.rs` le confirme) |
+| `plan-migration-donnees.md` | ⚠️ **Intention valide** | Sources FNSMR/CDSMR réelles ; mais aucune migration SQL n'existe encore (`db.rs` le confirme) |
 | `design-system/` (README, colors, typography, components, layouts, icons, pages/) | ⚠️ **Intention de design** | Palette/composants décrits ≠ CSS réel (§6). Les pages décrites correspondent aux routes réelles |
 | `maquettes/homepage.svg|png` | ✅ Référence visuelle | La home Dioxus en est l'implémentation |
-| `RESPONSIVE_*.md` (4 docs) | ⚠️ **Partiellement obsolète** | Principes mobile-first bons et appliqués (`responsive.css`, skill `responsive-mobile`) ; mais titres « CDSP 79 » et chemins `src/styles/` faux → réel : `rust-frontend/public/styles/`. `useResponsive.ts` n'existe pas (hooks Rust) |
+| `RESPONSIVE_*.md` (4 docs) | ⚠️ **Partiellement obsolète** | Principes mobile-first bons et appliqués (`responsive.css`, skill `responsive-mobile`) ; mais titres « CDSMR 79 » et chemins `src/styles/` faux → réel : `rust-frontend/public/styles/`. `useResponsive.ts` n'existe pas (hooks Rust) |
 | `README.md` (racine) | ✅ **Valide** | Colle au code (stack Rust, ports, endpoints) |
 
 **Supprimés le 2026-11-07 (décision lead)** — docs de l'ancienne stack
@@ -230,13 +230,17 @@ Résolus par le code (le code gagne) :
 3. Structure backend : `handlers/ + repositories/ + services/`, pas `routes/`.
 4. Chemins : styles dans `rust-frontend/public/styles/`, contexte métier dans
    `docs/contexte-metier/` (pas `/tmp/`).
-5. Marque affichée dans l'UI : « Palet Vendéen » (logo.rs, top_bar.rs).
+5. Marque affichée dans l'UI : « Palet en Deux-Sèvres » (logo.rs) + « CDSMR 79 » (top_bar.rs).
 
 **Questions tranchées par le lead le 2026-11-07** :
 
 - [x] Identité visuelle : la palette **CDSMR 79** (vert `#00a651` + orange
   `#ff8c00`, fond sombre) est officielle — c'est le code qui gagne.
 - [x] Docs obsolètes Node/TS (§8) : **supprimés** (voir historique git).
+- [x] **2026-12-16** : site dédié aux Deux-Sèvres (79) — données Vendée (85)
+      supprimées (migration `0013_remove_vendee.sql` + seeds `dev-data/`),
+      documents nettoyés, marque UI « CDSMR 79 — Palet en Deux-Sèvres ». Le jeu
+      s'appelle « palet » (plus « palet vendéen »).
 
 ---
 

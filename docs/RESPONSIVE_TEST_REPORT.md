@@ -1,4 +1,4 @@
-# Rapport de Test Responsive - CDSP 79
+# Rapport de Test Responsive - CDSMR 79
 
 ## 📋 Appareils de Référence
 

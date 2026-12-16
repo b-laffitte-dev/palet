@@ -10,7 +10,7 @@ pub fn Logo() -> Element {
             div { class: "w-8 h-8 bg-brand-green-500 rounded-lg flex items-center justify-center",
                 span { class: "text-white font-bold text-lg", "P" }
             }
-            span { class: "text-xl font-bold text-white", "Palet Vendéen" }
+            span { class: "text-xl font-bold text-white", "Palet en Deux-Sèvres" }
         }
     }
 }

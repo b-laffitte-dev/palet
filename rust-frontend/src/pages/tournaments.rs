@@ -53,7 +53,7 @@ pub fn Tournois() -> Element {
             main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
                 div { class: "max-w-7xl mx-auto",
                     h1 { class: "page-title", "Tournois & coupes" }
-                    p { class: "page-sub", "Les compétitions ponctuelles du palet vendéen." }
+                    p { class: "page-sub", "Les compétitions ponctuelles du palet en Deux-Sèvres." }
                     match &*competitions.read() {
                         Some(Ok(list)) => {
                             let tournois: Vec<&CompetitionEvent> = list.iter()

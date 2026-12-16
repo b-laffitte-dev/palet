@@ -1,4 +1,4 @@
-# Guide du Responsive Design - CDSP 79
+# Guide du Responsive Design - CDSMR 79
 
 ## Introduction
 

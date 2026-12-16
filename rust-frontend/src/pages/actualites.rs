@@ -60,7 +60,7 @@ pub fn Actualites() -> Element {
                 div { class: "blog-container",
                     header { class: "blog-head",
                         p { class: "blog-kicker", "Blog" }
-                        h1 { class: "blog-title", "Actualités du palet vendéen" }
+                        h1 { class: "blog-title", "Actualités du palet en Deux-Sèvres" }
                         p { class: "blog-sub", "Résultats, annonces et règlements : toute la vie du palet en Deux-Sèvres et en Vendée." }
                     }
                     div { class: "blog-toolbar",

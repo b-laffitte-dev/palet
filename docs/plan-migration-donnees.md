@@ -1,8 +1,8 @@
-# Plan de Migration des Données Existantes - Palet Vendéen
+# Plan de Migration des Données Existantes - Palet Deux-Sèvres
 
 ## 📋 Vue d'ensemble
 
-Ce document décrit le plan de migration des données existantes depuis les systèmes actuels (FNSMR, CVDP, clubs locaux) vers la nouvelle application Palet Vendéen.
+Ce document décrit le plan de migration des données existantes depuis les systèmes actuels (FNSMR, CDSMR, clubs locaux) vers la nouvelle application Palet Deux-Sèvres.
 
 ---
 
@@ -31,17 +31,17 @@ Ce document décrit le plan de migration des données existantes depuis les syst
 
 **Contact** : FNSMR - [www.le-palet.com](https://www.le-palet.com/)
 
-### 2. CVDP (Commission Vendée)
+### 2. CDSMR (Commission Deux-Sèvres)
 
 | Type de Donnée | Format | Accès | Fréquence |
 |---------------|--------|-------|-----------|
-| Clubs de Vendée | Excel | Email/SharePoint | Mensuelle |
+| Clubs de Deux-Sèvres | Excel | Email/SharePoint | Mensuelle |
 | Calendrier départemental | Google Calendar | API | En temps réel |
 | Résultats des championnats | Excel | Email | Après chaque journée |
 | Classement D1/D2 | Excel | Email | Hebdomadaire |
 | Statistiques joueurs | Excel | Email | Mensuelle |
 
-**Contact** : CVDP - Intégré à FNSMR
+**Contact** : CDSMR - Intégré à FNSMR
 
 ### 3. Clubs Locaux
 
@@ -327,7 +327,7 @@ def clean_club_data(input_path, output_path):
 | adresse | address | string | Trim |
 | ville | city | string | Trim + Title |
 | code_postal | postalCode | string | Null si vide |
-| ligue | league | string | "Vendée" par défaut |
+| ligue | league | string | "Deux-Sèvres" par défaut |
 | division | division | string | Normaliser (D1, D2, etc.) |
 | nb_licencies | playersCount | integer | 0 si vide |
 | nb_equipes | teamsCount | integer | 0 si vide |
@@ -390,7 +390,7 @@ async function migrateClubs() {
       address: club.address || null,
       city: club.city,
       postalCode: club.postalCode || null,
-      league: club.league || 'Vendée',
+      league: club.league || 'Deux-Sèvres',
       division: club.division || 'D2',
       status: club.status || 'active',
       playersCount: club.playersCount || 0,
@@ -717,7 +717,7 @@ Mois 5 (Février 2027)
 | Organisation | Contact | Email | Site Web |
 |-------------|---------|-------|----------|
 | FNSMR | À définir | contact@le-palet.com | [www.le-palet.com](https://www.le-palet.com/) |
-| CVDP | À définir | contact@cvdp.fr | Intégré à FNSMR |
+| CDSMR | À définir | contact@cvdp.fr | Intégré à FNSMR |
 
 ---
 

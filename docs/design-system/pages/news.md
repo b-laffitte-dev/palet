@@ -8,7 +8,7 @@
 
 The **News Page** serves as the central hub for platform communication, featuring:
 
-- **Announcements**: Official communications from FNSMR, CVDP, and clubs
+- **Announcements**: Official communications from FNSMR, CDSMR, and clubs
 - **Competition News**: Updates on championships, tournaments, and cup events
 - **Player Spotlights**: Features on outstanding players and achievements
 - **Club News**: Updates from individual clubs
@@ -38,7 +38,7 @@ The **News Page** serves as the central hub for platform communication, featurin
 │  ┌─────────────────────────────────────────────────────────┐│
 │  │ [Breadcrumb]                                                 ││
 │  │ ACTUALITÉS                                                  ││
-│  │ Restez informé des dernières nouvelles du palet vendéen   ││
+│  │ Restez informé des dernières nouvelles du palet   ││
 │  └─────────────────────────────────────────────────────────┘│
 ├─────────────────────────────────────────────────────────────┤
 │ CATEGORY FILTERS (50px)                                        │
@@ -102,7 +102,7 @@ The **News Page** serves as the central hub for platform communication, featurin
   </PageTitle>
   
   <PageSubtitle size="body-l" color="gray-500">
-    Restez informé des dernières nouvelles, annonces et résultats du palet vendéen
+    Restez informé des dernières nouvelles, annonces et résultats du palet
   </PageSubtitle>
   
   <PageActions>
@@ -1007,10 +1007,10 @@ const { data: recent } = useQuery({
 ### News List Page
 ```jsx
 <Helmet>
-  <title>Actualités - Palet Vendéen</title>
-  <meta name="description" content="Toutes les actualités du palet vendéen : résultats, annonces, interviews" />
-  <meta property="og:title" content="Actualités - Palet Vendéen" />
-  <meta property="og:description" content="Toutes les actualités du palet vendéen" />
+  <title>Actualités - Palet Deux-Sèvres</title>
+  <meta name="description" content="Toutes les actualités du palet : résultats, annonces, interviews" />
+  <meta property="og:title" content="Actualités - Palet Deux-Sèvres" />
+  <meta property="og:description" content="Toutes les actualités du palet" />
   <meta property="og:type" content="website" />
   <link rel="canonical" href="https://palet-vendeen.fr/actualites" />
 </Helmet>
@@ -1019,7 +1019,7 @@ const { data: recent } = useQuery({
 ### News Article Page
 ```jsx
 <Helmet>
-  <title>{news.metaTitle || news.title} - Palet Vendéen</title>
+  <title>{news.metaTitle || news.title} - Palet Deux-Sèvres</title>
   <meta name="description" content={news.metaDescription || news.excerpt} />
   <meta property="og:title" content={news.metaTitle || news.title} />
   <meta property="og:description" content={news.metaDescription || news.excerpt} />

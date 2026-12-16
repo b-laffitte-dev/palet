@@ -36,7 +36,7 @@ The **Tournament Page** provides comprehensive information about a specific tour
 │  ┌─────────────────────────────────────────────────────────┐│
 │  │ [Breadcrumb]                                                 ││
 │  │ COUPE DE FRANCE - FONTE - DOUBLETTE                         ││
-│  │ Buzay, Vendée • 15-16 Novembre 2025 • [BADGE: En cours]    ││
+│  │ Buzay, Deux-Sèvres • 15-16 Novembre 2025 • [BADGE: En cours]    ││
 │  └─────────────────────────────────────────────────────────┘│
 ├─────────────────────────────────────────────────────────────┤
 │ TOURNAMENT INFO CARDS (100px)                                  │
@@ -1481,17 +1481,17 @@ const BracketView = React.lazy(() => import('./BracketView'));
 
 ```jsx
 <Helmet>
-  <title>{tournament.name} - Palet Vendéen</title>
+  <title>{tournament.name} - Palet Deux-Sèvres</title>
   <meta name="description" content={tournament.description || `Découvrez le tournoi ${tournament.name} - calendrier, participants, résultats et inscriptions.`} />
-  <meta name="keywords" content={`palet vendéen, tournoi, ${tournament.name}, ${tournament.location}, ${tournament.category}, ${tournament.type}`} />
+  <meta name="keywords" content={`palet, tournoi, ${tournament.name}, ${tournament.location}, ${tournament.category}, ${tournament.type}`} />
   
-  <meta property="og:title" content={`${tournament.name} - Palet Vendéen`} />
-  <meta property="og:description" content={tournament.description || `Tournoi de palet vendéen à ${tournament.location}`} />
+  <meta property="og:title" content={`${tournament.name} - Palet Deux-Sèvres`} />
+  <meta property="og:description" content={tournament.description || `Tournoi de palet à ${tournament.location}`} />
   <meta property="og:type" content="website" />
   <meta property="og:url" content={`https://palet-vendeen.fr/tournois/${tournament.slug}`} />
   
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content={`${tournament.name} - Palet Vendéen`} />
+  <meta name="twitter:title" content={`${tournament.name} - Palet Deux-Sèvres`} />
   
   <link rel="canonical" href={`https://palet-vendeen.fr/tournois/${tournament.slug}`} />
   
@@ -1672,15 +1672,15 @@ web/src/pages/tournament/
   "id": "coupe-france-2025",
   "name": "Coupe de France - FONTE - Doublette",
   "slug": "coupe-france-fonte-doublette-2025",
-  "description": "La Coupe de France de palet vendéen en fonte, catégorie doublette. Ouvert à tous les clubs affiliés à la FNSMR.",
+  "description": "La Coupe de France de palet en fonte, catégorie doublette. Ouvert à tous les clubs affiliés à la FNSMR.",
   "startDate": "2025-11-15",
   "endDate": "2025-11-16",
   "registrationOpenDate": "2025-10-01",
   "registrationDeadline": "2025-11-10",
-  "location": "Buzay, Vendée",
+  "location": "Buzay, Deux-Sèvres",
   "address": "Salle des sports de Buzay, 85320 Buzay",
   "coordinates": { "lat": 46.8, "lng": -1.5 },
-  "organizer": { "id": "cvdp", "name": "CVDP", "type": "federation" },
+  "organizer": { "id": "cvdp", "name": "CDSMR", "type": "federation" },
   "category": "FONTE",
   "type": "DOUBLETTE",
   "format": "POULES_ELIMINATION",

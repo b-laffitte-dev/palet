@@ -627,7 +627,7 @@ The **Championship Page** provides comprehensive information about a specific ch
 {
   "championship": {
     "id": "champ-vendee-2025",
-    "name": "Championnat de Vendée",
+    "name": "Championnat de Deux-Sèvres",
     "season": "2025/2026",
     "currentJournee": 12,
     "totalJournees": 26,
@@ -735,7 +735,7 @@ The **Championship Page** provides comprehensive information about a specific ch
         "id": "match-456",
         "date": "2025-06-21",
         "time": "15:00",
-        "competition": "Championnat de Vendée - Division 1",
+        "competition": "Championnat de Deux-Sèvres - Division 1",
         "journee": 13,
         "team1": {
           "id": "team-1",
@@ -948,8 +948,8 @@ The **Championship Page** provides comprehensive information about a specific ch
 
 ## SEO Considerations
 
-1. **Page Title**: "Championnat de Vendée - Division 1 - Classements, Résultats"
-2. **Meta Description**: "Suivez le classement, les résultats et le calendrier du championnat de Vendée de palet. Division 1, 2, 3."
+1. **Page Title**: "Championnat de Deux-Sèvres - Division 1 - Classements, Résultats"
+2. **Meta Description**: "Suivez le classement, les résultats et le calendrier du championnat de Deux-Sèvres de palet. Division 1, 2, 3."
 3. **Structured Data**: Schema.org for SportsEvent, SportsTeam, Person
 4. **Open Graph**: Share previews for championship standings
 5. **Canonical URL**: Prevent duplicate content for different divisions

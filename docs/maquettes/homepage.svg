@@ -12,7 +12,7 @@
 
   <!-- ===== TOP BAR ===== -->
   <rect width="1440" height="40" fill="#0a2e23"/>
-  <text x="60" y="26" fill="#9fc4b5" font-size="13">Fédération de Palet Vendéen</text>
+  <text x="60" y="26" fill="#9fc4b5" font-size="13">Fédération de Palet Deux-Sèvres</text>
   <circle cx="1180" cy="20" r="4" fill="#e74c3c"/>
   <text x="1195" y="25" fill="#fff" font-size="13">EN DIRECT</text>
   <text x="1290" y="26" fill="#9fc4b5" font-size="13">Connexion  |  Mon espace licencié</text>
@@ -232,7 +232,7 @@
     <rect x="960" y="1340" width="420" height="90" rx="14" fill="#b8860b"/>
     <rect x="960" y="1410" width="420" height="20" fill="#b8860b"/>
     <text x="990" y="1375" fill="#fff8e1" font-size="13" font-weight="bold">ÉVÉNEMENT FÉDÉRAL</text>
-    <text x="990" y="1400" fill="#fff" font-size="20" font-weight="bold">Internationaux de Vendée</text>
+    <text x="990" y="1400" fill="#fff" font-size="20" font-weight="bold">Internationaux de Deux-Sèvres</text>
     <rect x="1250" y="1362" width="100" height="26" rx="13" fill="#fff"/>
     <text x="1275" y="1380" fill="#b8860b" font-size="12" font-weight="bold">Complet</text>
     <text x="990" y="1470" fill="#333" font-size="15" font-weight="600">📅 15–17 août 2025</text>
@@ -317,6 +317,6 @@
 
   <!-- ===== FOOTER ===== -->
   <rect y="2330" width="1440" height="70" fill="#071f17"/>
-  <text x="60" y="2370" fill="#9fc4b5" font-size="13">Fédération de Palet Vendéen · Mentions légales · RGPD · Contact</text>
+  <text x="60" y="2370" fill="#9fc4b5" font-size="13">Fédération de Palet Deux-Sèvres · Mentions légales · RGPD · Contact</text>
   <text x="1380" y="2370" fill="#9fc4b5" font-size="13" text-anchor="end">Maquette — Page d'accueil</text>
 </svg>

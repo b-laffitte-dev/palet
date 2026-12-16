@@ -18,7 +18,7 @@
     },
     
     "geographie": {
-      "principal": "Vendée (85)",
+      "principal": "Deux-Sèvres (79)",
       "secondaires": [
         "Deux-Sèvres (79)",
         "Maine-et-Loire (49)",
@@ -103,20 +103,20 @@
           "Pays de la Loire"
         ],
         "departemental": [
-          {"nom": "Championnat de Vendée Fonte", "saison": "2025-2026"},
-          {"nom": "Coupe de Vendée Jeunes", "edition": "28ème (2026)"},
-          {"nom": "Challenge de Vendée", "edition": "2026"},
+          {"nom": "Championnat de Deux-Sèvres Fonte", "saison": "2025-2026"},
+          {"nom": "Coupe de Deux-Sèvres Jeunes", "edition": "28ème (2026)"},
+          {"nom": "Challenge de Deux-Sèvres", "edition": "2026"},
           {"nom": "Coupe des Clubs 79", "edition": "9ème (2025)"}
         ]
       },
       "calendrier_2026": [
         {"date": "2026-02-22", "evenement": "Open Féminin Palet", "vainqueur": "Elise BESSEAU"},
         {"date": "2026-03-02", "evenement": "Coupe de France Palet"},
-        {"date": "2026-03-14", "evenement": "Challenge de Vendée", "vainqueur": "Gétigné"},
-        {"date": "2026-03-28", "evenement": "Coupe de Vendée", "vainqueur": "Sérigné"},
+        {"date": "2026-03-14", "evenement": "Challenge de Deux-Sèvres", "vainqueur": "Gétigné"},
+        {"date": "2026-03-28", "evenement": "Coupe de Deux-Sèvres", "vainqueur": "Sérigné"},
         {"date": "2026-05-31", "evenement": "Coupe de France", "vainqueurs": ["Etienne CHIRON", "Gaëtan CHARBONNEAU"]},
         {"date": "2026-06-11", "evenement": "Coupe de France Doublette Fonte sur bois"},
-        {"date": "2026-08-24", "evenement": "Coupe de Vendée Jeunes", "organisateurs": ["CVDP", "CDSMR 85"]},
+        {"date": "2026-08-24", "evenement": "Coupe de Deux-Sèvres Jeunes", "organisateurs": ["CDSMR", "CDSMR 79"]},
         {"date": "2026-10-05", "evenement": "Coupe de France Individuel Palet"}
       ],
       "classement": {
@@ -142,33 +142,33 @@
       },
       "commissions_departementales": [
         {
-          "nom": "Commission Vendéenne Du Palet (CVDP)",
-          "role": "Organisation des compétitions en Vendée",
-          "partenaires": ["CDSMR 85", "Club des Essarts"],
-          "evenements": ["Championnat de Vendée", "Coupe de Vendée Jeunes"]
+          "nom": "Commission Deux-Sèvresienne Du Palet (CDSMR)",
+          "role": "Organisation des compétitions en Deux-Sèvres",
+          "partenaires": ["CDSMR 79", "Club des Essarts"],
+          "evenements": ["Championnat de Deux-Sèvres", "Coupe de Deux-Sèvres Jeunes"]
         },
         {
-          "nom": "Commission Deux-Sévrienne Du Palet (CDSP)",
+          "nom": "Commission Deux-Sévrienne Du Palet (CDSMR)",
           "role": "Organisation des compétitions dans les Deux-Sèvres",
           "exemple": "9ème Coupe des Clubs 79 de Palet (22/11/2025)",
           "stats": "11 clubs, 138 doublettes, 276 joueurs"
         }
       ],
       "clubs": [
-        "Club des Essarts (Vendée)",
+        "Club des Essarts (Deux-Sèvres)",
         "Palet du Marais Champagnelais",
         "La Sportive (Saint Pardoux)"
       ],
       "partenaires": [
         "Crédit Mutuel Océan",
-        "Département de la Vendée",
+        "Département de la Deux-Sèvres",
         "Agence Nationale du Sport"
       ]
     },
     
     "variantes": {
       "palet_fonte_vs_laiton": {
-        "fonte": {"poids": "~100g", "diametre": "54mm", "distance": "3.80m", "zone": "Sud Loire-Atlantique, Vendée"},
+        "fonte": {"poids": "~100g", "diametre": "54mm", "distance": "3.80m", "zone": "Sud Loire-Atlantique, Deux-Sèvres"},
         "laiton": {"poids": "~50g", "diametre": "40mm", "distance": "2.80m", "zone": "Bas-Poitou"}
       },
       "autres": [
@@ -216,7 +216,7 @@
       "doublette": "Équipe de 2 joueurs",
       "triplette": "Équipe de 3 joueurs",
       "Bp": "Points marqués (Bons Points)",
-      "CVDP": "Commission Vendéenne Du Palet",
+      "CDSMR": "Commission Deux-Sèvresienne Du Palet",
       "CDSMR": "Comité Départemental du Sport en Milieu Rural",
       "FNSMR": "Fédération Nationale du Sport en Milieu Rural"
     },

@@ -1591,19 +1591,19 @@ const ShotTrackingTable = React.lazy(() => import('./ShotTrackingTable'));
 
 ```jsx
 <Helmet>
-  <title>{match.team1.name} vs {match.team2.name} - Palet Vendéen</title>
-  <meta name="description" content={`Match de palet vendéen: ${match.team1.name} vs ${match.team2.name}. Score: ${match.score1}-${match.score2}. ${match.status === 'in_progress' ? 'En cours' : match.status === 'completed' ? 'Terminé' : 'À venir'}.`} />
-  <meta name="keywords" content={`palet vendéen, match, ${match.team1.name}, ${match.team2.name}, ${match.tournament?.name || match.championship?.name || 'amical'}, ${match.location}`} />
+  <title>{match.team1.name} vs {match.team2.name} - Palet Deux-Sèvres</title>
+  <meta name="description" content={`Match de palet: ${match.team1.name} vs ${match.team2.name}. Score: ${match.score1}-${match.score2}. ${match.status === 'in_progress' ? 'En cours' : match.status === 'completed' ? 'Terminé' : 'À venir'}.`} />
+  <meta name="keywords" content={`palet, match, ${match.team1.name}, ${match.team2.name}, ${match.tournament?.name || match.championship?.name || 'amical'}, ${match.location}`} />
   
-  <meta property="og:title" content={`${match.team1.name} vs ${match.team2.name} - Palet Vendéen`} />
-  <meta property="og:description" content={`Match de palet vendéen entre ${match.team1.name} et ${match.team2.name}. Score final: ${match.score1}-${match.score2}.`} />
+  <meta property="og:title" content={`${match.team1.name} vs ${match.team2.name} - Palet Deux-Sèvres`} />
+  <meta property="og:description" content={`Match de palet entre ${match.team1.name} et ${match.team2.name}. Score final: ${match.score1}-${match.score2}.`} />
   <meta property="og:type" content="website" />
   <meta property="og:url" content={`https://palet-vendeen.fr/match/${match.id}`} />
   <meta property="og:image" content={match.ogImage || match.team1.logo} />
   
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content={`${match.team1.name} vs ${match.team2.name} - Palet Vendéen`} />
-  <meta name="twitter:description" content={`Match de palet vendéen: ${match.team1.name} vs ${match.team2.name}. Score: ${match.score1}-${match.score2}.`} />
+  <meta name="twitter:title" content={`${match.team1.name} vs ${match.team2.name} - Palet Deux-Sèvres`} />
+  <meta name="twitter:description" content={`Match de palet: ${match.team1.name} vs ${match.team2.name}. Score: ${match.score1}-${match.score2}.`} />
   
   <link rel="canonical" href={`https://palet-vendeen.fr/match/${match.id}`} />
   

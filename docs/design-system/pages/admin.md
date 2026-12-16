@@ -6,7 +6,7 @@
 
 ## Overview
 
-The **Admin Dashboard** provides comprehensive administrative capabilities for managing the Palet Vendéen platform:
+The **Admin Dashboard** provides comprehensive administrative capabilities for managing the Palet Deux-Sèvres platform:
 
 - **Competition Management**: Create, edit, and manage championships and tournaments
 - **Player & Team Management**: Add, modify, and organize players and teams
@@ -18,7 +18,7 @@ The **Admin Dashboard** provides comprehensive administrative capabilities for m
 
 **Business Context**: Multiple admin levels exist:
 - **Super Admin**: Full system access (FNSMR level)
-- **Commission Admin**: Regional access (CVDP, CDSMR level)
+- **Commission Admin**: Regional access (CDSMR, CDSMR level)
 - **Club Admin**: Club-level access only
 
 ---
@@ -28,7 +28,7 @@ The **Admin Dashboard** provides comprehensive administrative capabilities for m
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │ TOP BAR (40px)                                                  │
-│  Palet Vendéen | [Notifications] [Profile] [Logout]              │
+│  Palet Deux-Sèvres | [Notifications] [Profile] [Logout]              │
 ├─────────────────────────────────────────────────────────────┤
 │ SIDEBAR NAVIGATION (240px, collapsible)                       │
 │  ┌─────────────────────────────────────────────────────────┐│
@@ -78,7 +78,7 @@ The **Admin Dashboard** provides comprehensive administrative capabilities for m
 │  └─────────────────────────────────────────────────────────┘│
 ├─────────────────────────────────────────────────────────────┤
 │ FOOTER (40px)                                                  │
-│  © 2026 Palet Vendéen - Version 1.0.0                           │
+│  © 2026 Palet Deux-Sèvres - Version 1.0.0                           │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -1414,8 +1414,8 @@ const {
 // No-index for admin pages
 <Helmet>
   <meta name="robots" content="noindex, nofollow" />
-  <title>Administration - Palet Vendéen</title>
-  <meta name="description" content="Interface d'administration du Palet Vendéen" />
+  <title>Administration - Palet Deux-Sèvres</title>
+  <meta name="description" content="Interface d'administration du Palet Deux-Sèvres" />
 </Helmet>
 ```
 

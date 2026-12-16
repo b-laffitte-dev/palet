@@ -1,12 +1,12 @@
-# Spécifications Fonctionnelles Détaillées - Palet Vendéen
+# Spécifications Fonctionnelles Détaillées - Palet Deux-Sèvres
 
 ## 📋 Introduction
 
-Ce document décrit les spécifications fonctionnelles détaillées pour l'application Palet Vendéen. Il sert de référence pour le développement, les tests et la validation du système.
+Ce document décrit les spécifications fonctionnelles détaillées pour l'application Palet Deux-Sèvres. Il sert de référence pour le développement, les tests et la validation du système.
 
 **Version** : 1.0  
 **Date** : 09/10/2026  
-**Auteurs** : Équipe Technique Palet Vendéen  
+**Auteurs** : Équipe Technique Palet Deux-Sèvres  
 **Statut** : En cours de développement
 
 ---
@@ -19,13 +19,13 @@ Ce document décrit les spécifications fonctionnelles détaillées pour l'appli
 2. **Digitaliser** les processus manuels (inscriptions, arbitrage, classements)
 3. **Améliorer** l'expérience utilisateur pour les joueurs, clubs et fédérations
 4. **Automatiser** le calcul des scores, classements et statistiques
-5. **Faciliter** la communication entre les acteurs du palet vendéen
+5. **Faciliter** la communication entre les acteurs du palet
 6. **Préserver** l'historique et le patrimoine du sport
 
 ### Objectifs Secondaires
 
 1. **Monétiser** via partenariats et services premium
-2. **Étendre** l'audience au-delà de la Vendée
+2. **Étendre** l'audience au-delà de la Deux-Sèvres
 3. **Innover** avec des fonctionnalités avancées (IA, mobile, etc.)
 4. **Intégrer** avec les systèmes existants (FNSMR, fédérations régionales)
 
@@ -37,15 +37,15 @@ Ce document décrit les spécifications fonctionnelles détaillées pour l'appli
 
 | Acteur | Description | Rôle dans le système |
 |--------|-------------|---------------------|
-| **Joueur** | Pratiquant du palet vendéen | Consulter son profil, ses stats, s'inscrire aux tournois |
+| **Joueur** | Pratiquant du palet | Consulter son profil, ses stats, s'inscrire aux tournois |
 | **Capitaine d'équipe** | Joueur responsable d'une équipe | Gérer les inscriptions, déclarer les résultats |
 | **Responsable Club** | Représentant d'un club | Gérer les joueurs, équipes, matériel du club |
 | **Arbitre** | Officiel de compétition | Saisir les résultats, valider les matchs |
 | **Organisateur** | Responsable d'un tournoi | Créer, configurer, gérer les compétitions |
-| **Administrateur Départemental** | Représentant CVDP/CDSMR | Valider les compétitions, gérer les clubs |
+| **Administrateur Départemental** | Représentant CDSMR/CDSMR | Valider les compétitions, gérer les clubs |
 | **Administrateur National** | Représentant FNSMR | Superviser toutes les opérations |
 | **Super Administrateur** | Admin technique | Gérer les utilisateurs, configurations système |
-| **Supporter** | Fan du palet vendéen | Consulter les résultats, classements, actualités |
+| **Supporter** | Fan du palet | Consulter les résultats, classements, actualités |
 | **Visiteur** | Utilisateur non connecté | Accès limité aux informations publiques |
 
 ### Matrice des Permissions
@@ -451,7 +451,7 @@ interface PlayerMatchHistory {
 | address | string | ❌ | Adresse postale |
 | city | string | ✅ | Ville |
 | postalCode | string | ❌ | Code postal |
-| league | string | ✅ | Ligue (ex: Vendée) |
+| league | string | ✅ | Ligue (ex: Deux-Sèvres) |
 | division | string | ✅ | Division (D1, D2, etc.) |
 | status | enum | ✅ | Statut (active/inactive/suspended) |
 | playersCount | number | ✅ | Nombre de joueurs |

@@ -81,7 +81,7 @@ The **Results Page** provides comprehensive access to match results across all c
   </PageTitle>
   
   <PageSubtitle size="body-l" color="gray-500">
-    Suivez les résultats des compétitions de palet vendéen en temps réel
+    Suivez les résultats des compétitions de palet en temps réel
   </PageSubtitle>
 </PageHeader>
 ```
@@ -971,10 +971,10 @@ const { ref: chartRef } = useInViewport();
 ### Main Results Page
 ```jsx
 <Helmet>
-  <title>Résultats - Palet Vendéen</title>
-  <meta name="description" content="Consultez tous les résultats des compétitions de palet vendéen : championnats, tournois, coupe de France" />
-  <meta property="og:title" content="Résultats - Palet Vendéen" />
-  <meta property="og:description" content="Tous les résultats des compétitions de palet vendéen en temps réel" />
+  <title>Résultats - Palet Deux-Sèvres</title>
+  <meta name="description" content="Consultez tous les résultats des compétitions de palet : championnats, tournois, coupe de France" />
+  <meta property="og:title" content="Résultats - Palet Deux-Sèvres" />
+  <meta property="og:description" content="Tous les résultats des compétitions de palet en temps réel" />
   <meta property="og:type" content="website" />
   <link rel="canonical" href="https://palet-vendeen.fr/resultats" />
 </Helmet>
@@ -983,7 +983,7 @@ const { ref: chartRef } = useInViewport();
 ### Competition Results Page
 ```jsx
 <Helmet>
-  <title>{competition.name} - Résultats - Palet Vendéen</title>
+  <title>{competition.name} - Résultats - Palet Deux-Sèvres</title>
   <meta name="description" content={`Résultats du ${competition.name} ${competition.season} - ${competition.type}`} />
   <meta property="og:title" content={`${competition.name} - Résultats`} />
   <link rel="canonical" href={`https://palet-vendeen.fr/resultats/${competition.id}`} />

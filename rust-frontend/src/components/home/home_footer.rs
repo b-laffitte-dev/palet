@@ -11,12 +11,12 @@ pub fn HomeFooter() -> Element {
         footer { class: "pv-footer",
             div { class: "pv-container pv-footer-inner",
                 div { class: "pv-footer-links",
-                    span { "Fédération de Palet Vendéen" }
+                    span { "CDSMR 79 — Palet en Deux-Sèvres" }
                     a { href: "/mentions-legales", "Mentions légales" }
                     a { href: "/rgpd", "RGPD" }
                     a { href: "/contact", "Contact" }
                 }
-                span { class: "pv-footer-note", "© {year} Fédération de Palet Vendéen" }
+                span { class: "pv-footer-note", "© {year} CDSMR 79 — Palet en Deux-Sèvres" }
             }
         }
     }

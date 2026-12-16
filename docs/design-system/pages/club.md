@@ -20,7 +20,7 @@ The **Club Page** provides comprehensive information about a specific club, incl
 **Business Context**:
 - Clubs are the base organization in Palet Vendeen
 - Each club has multiple teams across different divisions
-- Clubs are affiliated with commissions (CVDP for Vendée)
+- Clubs are affiliated with commissions (CDSMR for Deux-Sèvres)
 - Clubs organize their own tournaments and events
 
 ---
@@ -38,7 +38,7 @@ The **Club Page** provides comprehensive information about a specific club, incl
 │  │ [Breadcrumb]                                                 ││
 │  │ [Club Logo]                                                 ││
 │  │ CLUB DE LA ROCHE                                           ││
-│  │ FONDÉ EN 1985 • CVDP • Division 1                           ││
+│  │ FONDÉ EN 1985 • CDSMR • Division 1                           ││
 │  │                                                         ││
 │  │ [Location] • [Website] • [Email] • [Phone]                  ││
 │  └─────────────────────────────────────────────────────────┘│
@@ -920,7 +920,7 @@ interface Club {
   
   // Affiliation
   affiliation: string; // e.g., "FNSMR"
-  commission: string; // e.g., "CVDP"
+  commission: string; // e.g., "CDSMR"
   
   // Counts
   playersCount: number;
@@ -1161,12 +1161,12 @@ const TournamentsTab = React.lazy(() => import('./TournamentsTab'));
 
 ```jsx
 <Helmet>
-  <title>{club.name} - Palet Vendéen</title>
-  <meta name="description" content={club.description || `Club de palet vendéen - ${club.location}`} />
-  <meta name="keywords" content={`palet vendéen, club, ${club.name}, ${club.location}, ${club.commission}`} />
+  <title>{club.name} - Palet Deux-Sèvres</title>
+  <meta name="description" content={club.description || `Club de palet - ${club.location}`} />
+  <meta name="keywords" content={`palet, club, ${club.name}, ${club.location}, ${club.commission}`} />
   
-  <meta property="og:title" content={`${club.name} - Palet Vendéen`} />
-  <meta property="og:description" content={club.description || `Club de palet vendéen à ${club.location}`} />
+  <meta property="og:title" content={`${club.name} - Palet Deux-Sèvres`} />
+  <meta property="og:description" content={club.description || `Club de palet à ${club.location}`} />
   <meta property="og:image" content={club.logo} />
   
   <link rel="canonical" href={`https://palet-vendeen.fr/clubs/${club.slug}`} />
