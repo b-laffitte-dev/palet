@@ -248,10 +248,14 @@ pub async fn seed_dev_data(pool: &PgPool, seed_dir: &str) -> Result<(), Database
     if count > 0 {
         return Ok(());
     }
-    const SEED_FILES: [&str; 6] = [
+    // Ordre dépendant des FK (issue #55) : joueurs/équipes d'abord, puis les
+    // matchs et classements qui les référencent (migration 0015 pose les FK).
+    const SEED_FILES: [&str; 8] = [
         "players.sql",
         "teams.sql",
         "team_players.sql",
+        "matches.sql",
+        "championship_classifications.sql",
         "users_seed.sql",
         "news.sql",
         "competitions.sql",
@@ -262,7 +266,14 @@ pub async fn seed_dev_data(pool: &PgPool, seed_dir: &str) -> Result<(), Database
             .map_err(|e| DatabaseError::MigrationError(format!("lecture de {path}: {e}")))?;
         let cleaned = content
             .lines()
-            .filter(|l| !l.trim_start().starts_with('\\'))
+            // Ignore les méta-commandes psql (\restrict…) et le
+            // set_config('search_path', '', false) des dumps pg_dump :
+            // exécuté hors transaction via raw_sql, il casserait le
+            // search_path de la connexion du pool (issue #55).
+            .filter(|l| {
+                let t = l.trim_start();
+                !t.starts_with('\\') && !t.contains("set_config('search_path'")
+            })
             .collect::<Vec<_>>()
             .join("\n");
         sqlx::raw_sql(sqlx::AssertSqlSafe(cleaned))
