@@ -679,6 +679,15 @@ impl ClubRepository for MockClubRepository {
     async fn search_clubs(&self, _query: String) -> Result<Vec<Club>, DatabaseError> {
         unimplemented!()
     }
+    async fn get_club_by_code(&self, code: &str) -> Result<Option<Club>, DatabaseError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|c| c.code == code)
+            .cloned())
+    }
 }
 
 // ============================================

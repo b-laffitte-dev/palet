@@ -139,6 +139,21 @@ pub async fn create_club(
         }
         Err(e) => return db_error_response(e, "lecture de la fédération"),
     }
+    // Issue #45 : unicité du code club -> 409 (même pattern que l'email).
+    match state.db.clubs.get_club_by_code(&request.code).await {
+        Ok(Some(_)) => {
+            return HttpResponse::Conflict().json(ApiResponse::<()> {
+                data: (),
+                message: Some(format!(
+                    "Le code \"{}\" est déjà utilisé par un autre club",
+                    request.code
+                )),
+                success: false,
+            });
+        }
+        Ok(None) => {}
+        Err(e) => return db_error_response(e, "lecture des clubs"),
+    }
     match state.db.clubs.create_club(request).await {
         Ok(club) => HttpResponse::Created().json(ApiResponse {
             data: club,

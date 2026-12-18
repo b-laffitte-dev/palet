@@ -587,6 +587,50 @@ async fn club_federation_id_valide_persiste_et_404_si_inconnue() {
     assert_eq!(body["data"]["federation_id"], Value::Null);
 }
 
+/// Issue #45 : deux clubs avec le même `code` -> le second est refusé 409.
+#[actix_web::test]
+async fn club_code_unique_409_si_doublon() {
+    let h = harness();
+    let app = admin_app(h.state.clone()).await;
+    let sa = token_for(&h.super_admin);
+
+    let (_, fed_body) = req(
+        &app,
+        Method::POST,
+        "/admin/federations",
+        Some(&sa),
+        Some(json!({"name": "CDSMR 79", "slug": "cdsmr-79"})),
+    )
+    .await;
+    let fed_id = id_of(&fed_body);
+    let club = |name: &str| {
+        json!({
+            "name": name, "code": "DUP", "city": "Niort",
+            "league": "Deux-Sèvres", "division": "D1", "federation_id": fed_id
+        })
+    };
+
+    let (status, _) = req(
+        &app,
+        Method::POST,
+        "/admin/clubs",
+        Some(&sa),
+        Some(club("Club A")),
+    )
+    .await;
+    assert_eq!(status, 201);
+    let (status, body) = req(
+        &app,
+        Method::POST,
+        "/admin/clubs",
+        Some(&sa),
+        Some(club("Club B")),
+    )
+    .await;
+    assert_eq!(status, 409, "{body}");
+    assert!(body["message"].as_str().unwrap().contains("DUP"), "{body}");
+}
+
 /// CRUD divisions (avec update, nouveau) : nom normalisé en majuscules.
 #[actix_web::test]
 async fn crud_divisions_complet() {

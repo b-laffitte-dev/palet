@@ -403,6 +403,18 @@ pub async fn admin_create_club(
         Ok(None) => return not_found(&format!("Fédération {} introuvable", request.federation_id)),
         Err(e) => return db_error_response(e, "lecture de la fédération"),
     }
+    // Issue #45 : unicité du code club (check applicatif ; la contrainte
+    // UNIQUE clubs_code_unique en base mappe aussi en 409 via 23505).
+    match state.db.clubs.get_club_by_code(&request.code).await {
+        Ok(Some(_)) => {
+            return conflict(format!(
+                "Le code \"{}\" est déjà utilisé par un autre club",
+                request.code
+            ))
+        }
+        Ok(None) => {}
+        Err(e) => return db_error_response(e, "lecture des clubs"),
+    }
     respond_created(state.db.clubs.create_club(request).await, "Club créé")
 }
 

@@ -42,6 +42,9 @@ pub trait ClubRepository {
 
     // Search Operations
     async fn search_clubs(&self, query: String) -> Result<Vec<Club>, DatabaseError>;
+
+    /// Recherche par code club (unicité, issue #45).
+    async fn get_club_by_code(&self, code: &str) -> Result<Option<Club>, DatabaseError>;
 }
 
 // ============================================
@@ -366,7 +369,7 @@ impl ClubRepository for PostgresClubRepository {
     async fn search_clubs(&self, query: String) -> Result<Vec<Club>, DatabaseError> {
         let search_pattern = format!("%{}%", query);
         let sql_query = r#"
-            SELECT * FROM clubs 
+            SELECT * FROM clubs
             WHERE name ILIKE $1 OR code ILIKE $1 OR city ILIKE $1
             ORDER BY name
         "#;
@@ -380,6 +383,17 @@ impl ClubRepository for PostgresClubRepository {
             clubs.push(Self::row_to_club(row).await?);
         }
         Ok(clubs)
+    }
+
+    async fn get_club_by_code(&self, code: &str) -> Result<Option<Club>, DatabaseError> {
+        let row = sqlx::query("SELECT * FROM clubs WHERE code = $1")
+            .bind(code)
+            .fetch_optional(&*self.pool)
+            .await?;
+        match row {
+            Some(row) => Ok(Some(Self::row_to_club(row).await?)),
+            None => Ok(None),
+        }
     }
 }
 
@@ -616,6 +630,22 @@ impl ClubRepository for MockClubRepository {
         }
 
         Ok(self.clubs.lock().unwrap().clone())
+    }
+
+    async fn get_club_by_code(&self, code: &str) -> Result<Option<Club>, DatabaseError> {
+        if self.should_fail {
+            return Err(DatabaseError::ConnectionError(
+                "Mock connection failed".to_string(),
+            ));
+        }
+
+        Ok(self
+            .clubs
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|c| c.code == code)
+            .cloned())
     }
 
     async fn search_clubs(&self, query: String) -> Result<Vec<Club>, DatabaseError> {

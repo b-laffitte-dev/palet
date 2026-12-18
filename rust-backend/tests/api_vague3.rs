@@ -613,6 +613,9 @@ impl ClubRepository for MockClubRepository {
     async fn search_clubs(&self, _q: String) -> Result<Vec<Club>, DatabaseError> {
         unimplemented!()
     }
+    async fn get_club_by_code(&self, _code: &str) -> Result<Option<Club>, DatabaseError> {
+        unimplemented!()
+    }
 }
 
 struct MockTeamRepository {
