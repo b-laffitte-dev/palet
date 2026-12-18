@@ -224,7 +224,7 @@ pub struct User {
     pub photo: Option<String>,
     pub bio: Option<String>,
     pub phone: Option<String>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub birth_date: Option<OffsetDateTime>,
 
     // Palet Info
@@ -244,10 +244,10 @@ pub struct User {
     pub preferences: UserPreferences,
 
     // Security
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub password_last_changed: Option<OffsetDateTime>,
     pub mfa_enabled: bool,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub last_login: Option<OffsetDateTime>,
 
     // Social
@@ -1137,13 +1137,13 @@ pub struct Competition {
     pub format: CompetitionFormat,
 
     // Dates
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_start: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_end: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub start_date: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub end_date: Option<OffsetDateTime>,
 
     // Status
@@ -1329,13 +1329,13 @@ pub struct Tournament {
     pub format: CompetitionFormat,
 
     // Dates
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_start: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_end: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub start_date: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub end_date: Option<OffsetDateTime>,
 
     // Status
@@ -1415,7 +1415,7 @@ pub struct TournamentMatch {
     pub team2_score: Option<i32>,
     pub winner_id: Option<Uuid>,
     pub status: MatchStatus,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub date: Option<OffsetDateTime>,
     pub time: Option<String>,
     pub location: Option<String>,
@@ -1521,7 +1521,7 @@ pub struct Match {
     pub status: MatchStatus,
     pub verified: bool,
     pub verified_by: Option<Uuid>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub verified_at: Option<OffsetDateTime>,
 
     // Details
@@ -1536,9 +1536,9 @@ pub struct Match {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub started_at: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub ended_at: Option<OffsetDateTime>,
 }
 
@@ -1658,13 +1658,13 @@ pub struct CompetitionEvent {
     pub description: Option<String>,
     pub location: Option<String>,
     pub format: CompetitionFormat,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_start: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_end: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub start_date: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub end_date: Option<OffsetDateTime>,
     pub status: CompetitionStatus,
     pub max_teams: Option<i32>,
@@ -1690,13 +1690,13 @@ pub struct CreateCompetitionRequest {
     pub description: Option<String>,
     pub location: Option<String>,
     pub format: CompetitionFormat,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_start: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_end: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub start_date: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub end_date: Option<OffsetDateTime>,
     pub max_teams: Option<i32>,
     pub fee: Option<f64>,
@@ -1712,13 +1712,13 @@ pub struct UpdateCompetitionRequest {
     pub description: Option<String>,
     pub location: Option<String>,
     pub format: Option<CompetitionFormat>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_start: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_end: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub start_date: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub end_date: Option<OffsetDateTime>,
     pub max_teams: Option<i32>,
     pub fee: Option<f64>,
@@ -1750,7 +1750,7 @@ pub struct Registration {
     pub paid: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub confirmed_at: Option<OffsetDateTime>,
     pub confirmed_by: Option<Uuid>,
 }
@@ -1773,7 +1773,7 @@ pub struct NewsArticle {
     #[serde(default)]
     pub author_name: Option<String>,
     pub published: bool,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub published_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -2068,7 +2068,7 @@ pub struct CreatePlayerRequest {
     pub category: String,
     pub club_id: Uuid,
     pub license_number: Option<String>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub license_date: Option<OffsetDateTime>,
 }
 
@@ -2098,13 +2098,13 @@ pub struct CreateTournamentRequest {
     pub location: Option<String>,
     pub divisions: Vec<String>,
     pub format: CompetitionFormat,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_start: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub registration_end: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub start_date: Option<OffsetDateTime>,
-    #[serde(with = "crate::serde_option_rfc3339")]
+    #[serde(default, with = "crate::serde_option_rfc3339")]
     pub end_date: Option<OffsetDateTime>,
     pub fee: Option<f64>,
     pub payment_required: bool,
@@ -2321,6 +2321,61 @@ mod tests {
         assert!(rien.is_empty());
         assert_eq!(meta_rien.total, 0);
         assert_eq!(meta_rien.total_items, 0);
+    }
+
+    /// Issue #47 : un champ `Option` avec `serde(with)` doit rester
+    /// optionnel dans le JSON (champ absent = None, pas un 400
+    /// « missing field »).
+    #[test]
+    fn champs_option_avec_serde_with_restent_optionnels() {
+        // CreatePlayerRequest sans license_date -> None.
+        let player: CreatePlayerRequest = serde_json::from_value(serde_json::json!({
+            "first_name": "Jean",
+            "last_name": "Test",
+            "email": "jean.test@example.fr",
+            "birth_date": "1990-05-05T00:00:00Z",
+            "nationality": "FR",
+            "dominant_hand": "right",
+            "category": "senior",
+            "club_id": Uuid::nil(),
+            "license_number": null
+        }))
+        .expect("champ absent = None, pas d'erreur");
+        assert!(player.license_date.is_none());
+
+        // CreateCompetitionRequest sans les 4 dates -> None.
+        let comp: CreateCompetitionRequest = serde_json::from_value(serde_json::json!({
+            "name": "Coupe test",
+            "code": null,
+            "competition_type": "cup",
+            "category": "triplette",
+            "material": "fonte",
+            "season": "2026-2027",
+            "description": null,
+            "location": null,
+            "format": "knockout",
+            "max_teams": 16,
+            "fee": null,
+            "is_public": true,
+            "organizer_id": Uuid::nil()
+        }))
+        .expect("champs dates absents = None");
+        assert!(comp.registration_start.is_none());
+        assert!(comp.registration_end.is_none());
+        assert!(comp.start_date.is_none());
+        assert!(comp.end_date.is_none());
+
+        // UpdateCompetitionRequest sans dates -> None ; avec null -> None aussi.
+        let upd: UpdateCompetitionRequest = serde_json::from_value(serde_json::json!({
+            "status": "registration"
+        }))
+        .expect("update partiel sans dates");
+        assert!(upd.start_date.is_none());
+        let upd_null: UpdateCompetitionRequest = serde_json::from_value(serde_json::json!({
+            "start_date": null
+        }))
+        .expect("null explicite accepté");
+        assert!(upd_null.start_date.is_none());
     }
 
     /// Issue #46 : `CreatePlayerRequest::validated` normalise et valide
