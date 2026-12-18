@@ -51,6 +51,17 @@ test.beforeAll(async ({ request }) => {
     division: await firstId(request, '/divisions', h),
   };
   teamIds = await allIds(request, '/equipes');
+  // Issue #44 : POST /admin/clubs exige une fédération existante.
+  let fedId = await firstId(request, '/admin/federations', h);
+  if (!fedId) {
+    const res = await request.post(`${API}/admin/federations`, {
+      headers: { ...auth(superAdmin), 'Content-Type': 'application/json' },
+      data: { name: `E2E Féd Seed ${Date.now()}` },
+    });
+    fedId = (await res.json()).data.id;
+  }
+  ids.federation = fedId;
+  ids.superAdmin = JSON.parse(superAdmin.user).id;
 });
 
 // ---------------------------------------------------------------------------
@@ -226,7 +237,7 @@ function bodies(): Record<string, any> {
   return {
     club: {
       name: 'E2E Club', code: `E2E${Date.now()}`, city: 'Niort',
-      league: 'D1', division: 'D1', federation_id: UUID0,
+      league: 'D1', division: 'D1', federation_id: ids.federation ?? UUID0,
     },
     match: {
       competition_id: comp, competition_type: 'tournament',
@@ -239,7 +250,7 @@ function bodies(): Record<string, any> {
       name: `E2E Champ ${Date.now()}`, season: '2026-2027', league: 'D1',
       divisions: ['D1'], total_journees: 9,
       classification_rules: { primary: 'points', secondary: 'diff', tertiary: 'points_for' },
-      organizer_id: UUID0,
+      organizer_id: ids.superAdmin ?? UUID0,
     },
     joueur: {
       first_name: 'E2E', last_name: 'Smoke', email: `e2e-j-${Date.now()}@example.com`,
@@ -924,5 +935,115 @@ test.describe('issue #42 : pagination réelle + 400 sur valeurs invalides', () =
     expect(res.status()).toBe(400);
     const json: any = await res.json();
     expect(json.success).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Issues #44-#54 : régressions API (validations métier, codes HTTP, pagination)
+// ---------------------------------------------------------------------------
+
+test.describe('issues #44-#54 : validations et codes HTTP', () => {
+  const h = () => ({ ...auth(superAdmin), 'Content-Type': 'application/json' });
+
+  test('issue #44 : POST /admin/clubs, fédération inconnue -> 404, valide -> 201 persistée', async ({ request }) => {
+    const base = { name: 'E2E Club Fed', code: `FED${Date.now()}`, city: 'Niort', league: 'D1', division: 'D1' };
+    const ko = await request.post(`${API}/admin/clubs`, {
+      headers: h(), data: { ...base, federation_id: UUID0 },
+    });
+    expect(ko.status(), await ko.text()).toBe(404);
+
+    const ok = await request.post(`${API}/admin/clubs`, {
+      headers: h(), data: { ...base, federation_id: ids.federation },
+    });
+    expect(ok.status(), await ok.text()).toBeLessThan(300);
+    const club = (await ok.json()).data;
+    expect(club.federation_id).toBe(ids.federation);
+    const get = await request.get(`${API}/admin/clubs/${club.id}`, { headers: auth(superAdmin) });
+    expect((await get.json()).data.federation_id).toBe(ids.federation);
+    await request.delete(`${API}/admin/clubs/${club.id}`, { headers: auth(superAdmin) });
+  });
+
+  test('issue #45 : deux clubs avec le même code -> le 2e est en 409', async ({ request }) => {
+    const code = `DUP${Date.now()}`;
+    const body = { name: 'Club A', code, city: 'Niort', league: 'D1', division: 'D1', federation_id: ids.federation };
+    const first = await request.post(`${API}/admin/clubs`, { headers: h(), data: body });
+    expect(first.status(), await first.text()).toBeLessThan(300);
+    const second = await request.post(`${API}/admin/clubs`, { headers: h(), data: { ...body, name: 'Club B' } });
+    expect(second.status(), await second.text()).toBe(409);
+    await request.delete(`${API}/admin/clubs/${(await first.json()).data.id}`, { headers: auth(superAdmin) });
+  });
+
+  test('issue #46 : POST /admin/joueurs avec un email invalide -> 400', async ({ request }) => {
+    const res = await request.post(`${API}/admin/joueurs`, {
+      headers: h(),
+      data: { ...bodies().joueur, email: 'pas-un-email' },
+    });
+    expect(res.status(), await res.text()).toBe(400);
+    expect(((await res.json()).message ?? '').toLowerCase()).toContain('email');
+  });
+
+  test('issue #48 : PUT /admin/matchs/{id} avec vainqueur incohérent -> 400', async ({ request }) => {
+    const create = await request.post(`${API}/admin/matchs`, { headers: h(), data: bodies().match });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    const bad = await request.put(`${API}/admin/matchs/${id}`, {
+      headers: h(), data: { team1_score: 3, team2_score: 7, winner: 'team1' },
+    });
+    expect(bad.status(), await bad.text()).toBe(400);
+    await request.delete(`${API}/admin/matchs/${id}`, { headers: auth(superAdmin) });
+  });
+
+  test('issue #49 : POST /admin/championnats invalide -> 400 (journees/divisions) ou 404 (organisateur)', async ({ request }) => {
+    const base = bodies().championnat;
+    const tj = await request.post(`${API}/admin/championnats`, { headers: h(), data: { ...base, total_journees: -5 } });
+    expect(tj.status()).toBe(400);
+    const div = await request.post(`${API}/admin/championnats`, { headers: h(), data: { ...base, divisions: [] } });
+    expect(div.status()).toBe(400);
+    const org = await request.post(`${API}/admin/championnats`, { headers: h(), data: { ...base, organizer_id: UUID0 } });
+    expect(org.status(), await org.text()).toBe(404);
+  });
+
+  test('issue #50 : POST /admin/actualites avec titre vide -> 400', async ({ request }) => {
+    const res = await request.post(`${API}/admin/actualites`, {
+      headers: h(), data: { title: '', content: '' },
+    });
+    expect(res.status(), await res.text()).toBe(400);
+  });
+
+  test('issue #51 : DELETE /admin/clubs/{id} bloqué par une équipe liée -> 409', async ({ request }) => {
+    const club = await request.post(`${API}/admin/clubs`, { headers: h(), data: bodies().club });
+    const clubId = (await club.json()).data.id;
+    const team = await request.post(`${API}/admin/equipes`, { headers: h(), data: { name: `E2E Team FK ${Date.now()}`, club_id: clubId } });
+    expect(team.status(), await team.text()).toBeLessThan(300);
+    const teamId = (await team.json()).data.id;
+    const del = await request.delete(`${API}/admin/clubs/${clubId}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBe(409);
+    await request.delete(`${API}/admin/equipes/${teamId}`, { headers: auth(superAdmin) });
+    await request.delete(`${API}/admin/clubs/${clubId}`, { headers: auth(superAdmin) });
+  });
+
+  test('issue #52 : GET /admin/* avec page/limit invalides -> 400', async ({ request }) => {
+    for (const ep of ['/admin/users', '/admin/clubs', '/admin/joueurs', '/admin/equipes', '/admin/matchs', '/admin/championnats', '/admin/competitions', '/admin/actualites', '/admin/divisions', '/admin/federations']) {
+      for (const q of ['page=abc', 'page=0', 'limit=9999']) {
+        const res = await request.get(`${API}${ep}?${q}`, { headers: auth(superAdmin) });
+        expect(res.status(), `${ep}?${q} -> ${res.status()}`).toBe(400);
+      }
+    }
+  });
+
+  test('issue #53 : POST /competitions/{inconnu}/generer -> 404 (et non 401)', async ({ request }) => {
+    const res = await request.post(`${API}/competitions/${UUID0}/generer`, { headers: auth(superAdmin) });
+    expect(res.status(), await res.text()).toBe(404);
+  });
+
+  test('issue #54 : GET /competitions, /actualites, /equipes avec page/limit invalides -> 400', async ({ request }) => {
+    for (const ep of ['/competitions', '/actualites', '/equipes']) {
+      for (const q of ['page=0', 'limit=0', 'limit=9999', 'page=abc']) {
+        const res = await request.get(`${API}${ep}?${q}`);
+        expect(res.status(), `${ep}?${q} -> ${res.status()}`).toBe(400);
+      }
+      const ok = await request.get(`${API}${ep}?page=1&limit=5`);
+      expect(ok.status(), `${ep}?page=1&limit=5 -> ${ok.status()}`).toBe(200);
+    }
   });
 });
