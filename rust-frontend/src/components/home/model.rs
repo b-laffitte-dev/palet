@@ -934,6 +934,7 @@ mod tests {
             postal_code: None,
             league: "Vendée".to_string(),
             division: "D1".to_string(),
+            federation_id: None,
             status: palet_shared::ClubStatus::Active,
             players_count: 0,
             teams_count: 0,

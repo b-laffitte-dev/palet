@@ -34,6 +34,7 @@ fn club_roundtrip_json() {
         "postal_code": "85000",
         "league": "Vendée",
         "division": "D1",
+        "federation_id": null,
         "status": "active",
         "players_count": 42,
         "teams_count": 3,

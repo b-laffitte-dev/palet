@@ -51,6 +51,7 @@ pub fn sample_club(id: Uuid) -> Club {
         postal_code: Some("79000".to_string()),
         league: "Deux-Sèvres".to_string(),
         division: "D1".to_string(),
+        federation_id: None,
         status: ClubStatus::Active,
         players_count: 0,
         teams_count: 0,
@@ -609,6 +610,7 @@ impl ClubRepository for MockClubRepository {
         club.city = request.city;
         club.league = request.league;
         club.division = request.division;
+        club.federation_id = Some(request.federation_id);
         self.items.lock().unwrap().push(club.clone());
         Ok(club)
     }
@@ -647,6 +649,9 @@ impl ClubRepository for MockClubRepository {
         }
         if let Some(v) = request.division {
             c.division = v;
+        }
+        if let Some(v) = request.federation_id {
+            c.federation_id = v;
         }
         Ok(Some(c.clone()))
     }

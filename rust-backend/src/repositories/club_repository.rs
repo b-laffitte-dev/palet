@@ -72,6 +72,7 @@ impl PostgresClubRepository {
         let postal_code: Option<String> = row.get("postal_code");
         let league: String = row.get("league");
         let division: String = row.get("division");
+        let federation_id: Option<Uuid> = row.get("federation_id");
         let status_str: String = row.get("status");
         let status: ClubStatus = enum_from_db_string(&status_str).unwrap_or(ClubStatus::Active);
         let players_count: i32 = row.get("players_count");
@@ -103,6 +104,7 @@ impl PostgresClubRepository {
             postal_code,
             league,
             division,
+            federation_id,
             status,
             players_count,
             teams_count,
@@ -130,6 +132,7 @@ impl ClubRepository for PostgresClubRepository {
             postal_code: request.postal_code,
             league: request.league,
             division: request.division,
+            federation_id: Some(request.federation_id),
             status: ClubStatus::Active,
             players_count: 0,
             teams_count: 0,
@@ -149,12 +152,12 @@ impl ClubRepository for PostgresClubRepository {
         let query = r#"
             INSERT INTO clubs (
                 id, name, nickname, code, logo, address, city, postal_code,
-                league, division, status, players_count, teams_count,
+                league, division, federation_id, status, players_count, teams_count,
                 contact_email, contact_phone, website, social, created_at, updated_at
             ) VALUES (
                 $1, $2, $3, $4, $5, $6, $7, $8,
-                $9, $10, $11, $12, $13,
-                $14, $15, $16, $17, $18, $19
+                $9, $10, $11, $12, $13, $14,
+                $15, $16, $17, $18, $19, $20
             )
             RETURNING *
         "#;
@@ -170,6 +173,7 @@ impl ClubRepository for PostgresClubRepository {
             .bind(club.postal_code)
             .bind(&club.league)
             .bind(&club.division)
+            .bind(club.federation_id)
             .bind(enum_to_db_string(&club.status))
             .bind(club.players_count)
             .bind(club.teams_count)
@@ -241,6 +245,11 @@ impl ClubRepository for PostgresClubRepository {
         if let Some(division) = request.division {
             club.division = division;
         }
+        // `Some(Some(id))` rattache, `Some(None)` remet à NULL : on ne peut
+        // pas utiliser COALESCE ici (il ignorerait la remise à NULL).
+        if let Some(federation_id) = request.federation_id {
+            club.federation_id = federation_id;
+        }
         if let Some(contact_email) = request.contact_email {
             club.contact_email = Some(contact_email);
         }
@@ -253,7 +262,8 @@ impl ClubRepository for PostgresClubRepository {
 
         club.updated_at = OffsetDateTime::now_utc();
 
-        // Update in database
+        // Update in database (`federation_id` : CASE pour permettre NULL).
+        let has_federation_update = request.federation_id.is_some();
         let query = r#"
             UPDATE clubs SET
                 name = COALESCE($1, name),
@@ -263,11 +273,12 @@ impl ClubRepository for PostgresClubRepository {
                 postal_code = COALESCE($5, postal_code),
                 league = COALESCE($6, league),
                 division = COALESCE($7, division),
-                contact_email = COALESCE($8, contact_email),
-                contact_phone = COALESCE($9, contact_phone),
-                website = COALESCE($10, website),
-                updated_at = $11
-            WHERE id = $12
+                federation_id = CASE WHEN $8 THEN $9 ELSE federation_id END,
+                contact_email = COALESCE($10, contact_email),
+                contact_phone = COALESCE($11, contact_phone),
+                website = COALESCE($12, website),
+                updated_at = $13
+            WHERE id = $14
             RETURNING *
         "#;
 
@@ -279,6 +290,8 @@ impl ClubRepository for PostgresClubRepository {
             .bind(club.postal_code)
             .bind(club.league)
             .bind(club.division)
+            .bind(has_federation_update)
+            .bind(club.federation_id)
             .bind(club.contact_email)
             .bind(club.contact_phone)
             .bind(club.website)
@@ -425,6 +438,7 @@ impl ClubRepository for MockClubRepository {
             postal_code: request.postal_code,
             league: request.league,
             division: request.division,
+            federation_id: Some(request.federation_id),
             status: ClubStatus::Active,
             players_count: 0,
             teams_count: 0,
@@ -502,6 +516,9 @@ impl ClubRepository for MockClubRepository {
             }
             if let Some(division) = request.division {
                 club.division = division;
+            }
+            if let Some(federation_id) = request.federation_id {
+                club.federation_id = federation_id;
             }
             if let Some(contact_email) = request.contact_email {
                 club.contact_email = Some(contact_email);

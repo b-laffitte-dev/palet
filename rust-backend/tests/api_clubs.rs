@@ -175,6 +175,7 @@ fn fixture_club(id: Uuid, name: &str, code: &str) -> Club {
         postal_code: Some("85000".to_string()),
         league: "Vendée".to_string(),
         division: "D1".to_string(),
+        federation_id: None,
         status: ClubStatus::Active,
         players_count: 3,
         teams_count: 1,

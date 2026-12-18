@@ -390,10 +390,20 @@ pub async fn admin_create_club(
     state: web::Data<AppState>,
     request: web::Json<CreateClubRequest>,
 ) -> HttpResponse {
-    respond_created(
-        state.db.clubs.create_club(request.into_inner()).await,
-        "Club créé",
-    )
+    let request = request.into_inner();
+    // Issue #44 : `federation_id` est requis et doit désigner une fédération
+    // existante (sinon 404, comme `club_id` dans admin_create_user).
+    match state
+        .db
+        .federations
+        .get_federation(request.federation_id)
+        .await
+    {
+        Ok(Some(_)) => {}
+        Ok(None) => return not_found(&format!("Fédération {} introuvable", request.federation_id)),
+        Err(e) => return db_error_response(e, "lecture de la fédération"),
+    }
+    respond_created(state.db.clubs.create_club(request).await, "Club créé")
 }
 
 /// Détail d'un club — GET /admin/clubs/{id}
@@ -440,8 +450,18 @@ pub async fn admin_update_club(
     id: web::Path<Uuid>,
     request: web::Json<UpdateClubRequest>,
 ) -> HttpResponse {
+    let request = request.into_inner();
+    // Issue #44 : un rattachement fédération demandé doit exister (`Some(None)`
+    // = détacher, accepté sans contrôle).
+    if let Some(Some(federation_id)) = request.federation_id {
+        match state.db.federations.get_federation(federation_id).await {
+            Ok(Some(_)) => {}
+            Ok(None) => return not_found(&format!("Fédération {federation_id} introuvable")),
+            Err(e) => return db_error_response(e, "lecture de la fédération"),
+        }
+    }
     respond_opt(
-        state.db.clubs.update_club(*id, request.into_inner()).await,
+        state.db.clubs.update_club(*id, request).await,
         "Club mis à jour",
         "Club introuvable",
     )

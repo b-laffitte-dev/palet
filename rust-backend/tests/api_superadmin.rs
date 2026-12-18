@@ -413,6 +413,18 @@ async fn crud_clubs_complet() {
     let app = admin_app(h.state.clone()).await;
     let sa = token_for(&h.super_admin);
 
+    // Une fédération existante (issue #44 : fédération requise et persistée).
+    let (status, body) = req(
+        &app,
+        Method::POST,
+        "/admin/federations",
+        Some(&sa),
+        Some(json!({"name": "CDSMR 79", "slug": "cdsmr-79"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+    let fed_id = id_of(&body);
+
     let (status, body) = req(
         &app,
         Method::POST,
@@ -424,12 +436,14 @@ async fn crud_clubs_complet() {
             "city": "La Roche-sur-Yon",
             "league": "Vendée",
             "division": "D1",
-            "federation_id": Uuid::new_v4()
+            "federation_id": fed_id
         })),
     )
     .await;
     assert_eq!(status, 201, "{body}");
     let club_id = id_of(&body);
+    // Issue #44 : la fédération est bien persistée et renvoyée par le GET.
+    assert_eq!(body["data"]["federation_id"], fed_id.to_string());
 
     let (status, _) = req(
         &app,
@@ -479,6 +493,98 @@ async fn crud_clubs_complet() {
     )
     .await;
     assert_eq!(status, 404);
+}
+
+/// Issue #44 : `federation_id` requis à la création (404 si fédération
+/// inexistante), persisté, modifiable et remettable à NULL via PUT.
+#[actix_web::test]
+async fn club_federation_id_valide_persiste_et_404_si_inconnue() {
+    let h = harness();
+    let app = admin_app(h.state.clone()).await;
+    let sa = token_for(&h.super_admin);
+
+    // POST avec une fédération inexistante -> 404 (et non 201 silencieux).
+    let (status, body) = req(
+        &app,
+        Method::POST,
+        "/admin/clubs",
+        Some(&sa),
+        Some(json!({
+            "name": "Club Sans Fed",
+            "code": "CSF",
+            "city": "Niort",
+            "league": "Deux-Sèvres",
+            "division": "D1",
+            "federation_id": Uuid::nil()
+        })),
+    )
+    .await;
+    assert_eq!(status, 404, "{body}");
+
+    // Création d'une fédération puis d'un club rattaché -> 201 + persisté.
+    let (status, body) = req(
+        &app,
+        Method::POST,
+        "/admin/federations",
+        Some(&sa),
+        Some(json!({"name": "FNSMR", "slug": "fnsmr"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+    let fed_id = id_of(&body);
+
+    let (status, body) = req(
+        &app,
+        Method::POST,
+        "/admin/clubs",
+        Some(&sa),
+        Some(json!({
+            "name": "Niort Palet Club",
+            "code": "NIO",
+            "city": "Niort",
+            "league": "Deux-Sèvres",
+            "division": "D1",
+            "federation_id": fed_id
+        })),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+    let club_id = id_of(&body);
+    assert_eq!(body["data"]["federation_id"], fed_id.to_string());
+
+    let (status, body) = req(
+        &app,
+        Method::GET,
+        &format!("/admin/clubs/{club_id}"),
+        Some(&sa),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"]["federation_id"], fed_id.to_string());
+
+    // PUT avec fédération inexistante -> 404.
+    let (status, _) = req(
+        &app,
+        Method::PUT,
+        &format!("/admin/clubs/{club_id}"),
+        Some(&sa),
+        Some(json!({"federation_id": Uuid::nil()})),
+    )
+    .await;
+    assert_eq!(status, 404);
+
+    // PUT avec `federation_id: null` -> détachement (NULL), 200.
+    let (status, body) = req(
+        &app,
+        Method::PUT,
+        &format!("/admin/clubs/{club_id}"),
+        Some(&sa),
+        Some(json!({"federation_id": null})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"]["federation_id"], Value::Null);
 }
 
 /// CRUD divisions (avec update, nouveau) : nom normalisé en majuscules.
@@ -549,7 +655,17 @@ async fn crud_joueurs_et_equipes_complet() {
     let app = admin_app(h.state.clone()).await;
     let sa = token_for(&h.super_admin);
 
-    // Pré-requis : un club.
+    // Pré-requis : une fédération (issue #44) puis un club.
+    let (status, body) = req(
+        &app,
+        Method::POST,
+        "/admin/federations",
+        Some(&sa),
+        Some(json!({"name": "CDSMR 79", "slug": "cdsmr-79"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+    let fed_id = id_of(&body);
     let (status, body) = req(
         &app,
         Method::POST,
@@ -557,7 +673,7 @@ async fn crud_joueurs_et_equipes_complet() {
         Some(&sa),
         Some(json!({
             "name": "Club Test", "code": "CT", "city": "Niort",
-            "league": "Deux-Sèvres", "division": "D1", "federation_id": Uuid::new_v4()
+            "league": "Deux-Sèvres", "division": "D1", "federation_id": fed_id
         })),
     )
     .await;
@@ -786,7 +902,16 @@ async fn crud_matchs_complet_avec_regles_metier() {
     let sa = token_for(&h.super_admin);
     let organizer = h.super_admin.id;
 
-    // Pré-requis : club, 2 équipes, 1 compétition.
+    // Pré-requis : fédération (issue #44), club, 2 équipes, 1 compétition.
+    let (_, fed_body) = req(
+        &app,
+        Method::POST,
+        "/admin/federations",
+        Some(&sa),
+        Some(json!({"name": "CDSMR 79", "slug": "cdsmr-79"})),
+    )
+    .await;
+    let fed_id = id_of(&fed_body);
     let (_, club_body) = req(
         &app,
         Method::POST,
@@ -794,7 +919,7 @@ async fn crud_matchs_complet_avec_regles_metier() {
         Some(&sa),
         Some(json!({
             "name": "Club Match", "code": "CM", "city": "Niort",
-            "league": "Deux-Sèvres", "division": "D1", "federation_id": Uuid::new_v4()
+            "league": "Deux-Sèvres", "division": "D1", "federation_id": fed_id
         })),
     )
     .await;

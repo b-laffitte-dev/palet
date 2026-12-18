@@ -9,7 +9,7 @@ use palet_shared::{
 use uuid::Uuid;
 
 use crate::db::DatabaseError;
-use crate::handlers::error::bad_request;
+use crate::handlers::error::{bad_request, db_error_response};
 
 use crate::middleware::auth::{check_club_scope, AdminUser, AuthUser};
 use crate::services::auth_service::AuthError;
@@ -121,7 +121,25 @@ pub async fn create_club(
     state: web::Data<AppState>,
     request: web::Json<CreateClubRequest>,
 ) -> impl Responder {
-    match state.db.clubs.create_club(request.into_inner()).await {
+    let request = request.into_inner();
+    // Issue #44 : `federation_id` requis doit exister (404 sinon).
+    match state
+        .db
+        .federations
+        .get_federation(request.federation_id)
+        .await
+    {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            return HttpResponse::NotFound().json(ApiResponse::<()> {
+                data: (),
+                message: Some(format!("Fédération {} introuvable", request.federation_id)),
+                success: false,
+            });
+        }
+        Err(e) => return db_error_response(e, "lecture de la fédération"),
+    }
+    match state.db.clubs.create_club(request).await {
         Ok(club) => HttpResponse::Created().json(ApiResponse {
             data: club,
             message: Some("Club created successfully".to_string()),

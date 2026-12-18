@@ -27,6 +27,53 @@ pub mod serde_option_rfc3339 {
     }
 }
 
+/// (Dé)sérialise un `Option<Option<T>>` en trois états JSON distincts :
+/// champ absent = `None` (inchangé), `null` = `Some(None)` (effacer),
+/// valeur = `Some(Some(v))`. Utilisé par les `Update*Request` pour distinguer
+/// « non renseigné » de « remis à NULL ».
+pub mod double_option {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S, T>(value: &Option<Option<T>>, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+        T: Serialize,
+    {
+        match value {
+            Some(Some(v)) => v.serialize(serializer),
+            _ => serializer.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: Deserialize<'de>,
+    {
+        struct Visitor<T>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for Visitor<T> {
+            type Value = Option<Option<T>>;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("null ou une valeur")
+            }
+            fn visit_none<E>(self) -> Result<Self::Value, E> {
+                Ok(Some(None))
+            }
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(Some(None))
+            }
+            fn visit_some<D2>(self, d: D2) -> Result<Self::Value, D2::Error>
+            where
+                D2: Deserializer<'de>,
+            {
+                T::deserialize(d).map(|v| Some(Some(v)))
+            }
+        }
+        deserializer.deserialize_option(Visitor(std::marker::PhantomData))
+    }
+}
+
 /// Implémente pour un enum métier sérialisé en `snake_case` : la liste
 /// `ALL`, `as_str()` et `FromStr` — utilisés par les listes déroulantes de
 /// l'espace super admin et les formulaires.
@@ -730,6 +777,9 @@ pub struct Club {
     // Affiliation
     pub league: String,
     pub division: String,
+    /// Fédération de rattachement (colonne `federation_id`, NULL possible).
+    #[serde(default)]
+    pub federation_id: Option<Uuid>,
     pub status: ClubStatus,
 
     // Stats
@@ -1997,6 +2047,10 @@ pub struct UpdateClubRequest {
     pub postal_code: Option<String>,
     pub league: Option<String>,
     pub division: Option<String>,
+    /// `Some(Some(id))` = rattacher à cette fédération, `Some(None)` =
+    /// détacher (NULL), `None` = laisser inchangé.
+    #[serde(default, with = "crate::double_option")]
+    pub federation_id: Option<Option<Uuid>>,
     pub contact_email: Option<String>,
     pub contact_phone: Option<String>,
     pub website: Option<String>,

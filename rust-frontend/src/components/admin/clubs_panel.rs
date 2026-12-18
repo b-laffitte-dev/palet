@@ -99,6 +99,7 @@ pub fn ClubsPanel() -> Element {
                             postal_code: empty_to_none(&req.3),
                             league: Some(req.4),
                             division: Some(req.5),
+                            federation_id: Some(Some(req.7)),
                             contact_email: empty_to_none(&req.6),
                             contact_phone: None,
                             website: None,
