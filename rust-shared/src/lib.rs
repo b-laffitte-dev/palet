@@ -2003,6 +2003,38 @@ pub struct CreateChampionshipRequest {
     pub organizer_id: Uuid,
 }
 
+impl CreateChampionshipRequest {
+    /// Normalise (trim) et valide la requête (issue #49) : nom, saison et
+    /// ligue requis, `divisions` non vide, `total_journees > 0`.
+    ///
+    /// Retourne la requête normalisée ou un message d'erreur pour un 400.
+    pub fn validated(&self) -> Result<CreateChampionshipRequest, String> {
+        let mut req = self.clone();
+        req.name = req.name.trim().to_string();
+        if req.name.is_empty() {
+            return Err("Le nom du championnat est requis".to_string());
+        }
+        req.season = req.season.trim().to_string();
+        if req.season.is_empty() {
+            return Err("La saison est requise (ex. 2026-2027)".to_string());
+        }
+        req.league = req.league.trim().to_string();
+        if req.league.is_empty() {
+            return Err("La ligue (département) est requise".to_string());
+        }
+        if req.divisions.is_empty() {
+            return Err("Au moins une division est requise (ex. [\"D1\"])".to_string());
+        }
+        if req.total_journees <= 0 {
+            return Err(format!(
+                "total_journees doit être strictement positif (reçu {})",
+                req.total_journees
+            ));
+        }
+        Ok(req)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct UpdateChampionshipRequest {
     pub name: Option<String>,
@@ -2404,6 +2436,35 @@ mod tests {
                 "accepté à tort : {mauvais}"
             );
         }
+    }
+
+    /// Issue #49 : validation métier de CreateChampionshipRequest (nom, saison,
+    /// ligue requis, divisions non vide, total_journees > 0).
+    #[test]
+    fn create_championship_request_valide_les_regles() {
+        let base = |name: &str, divisions: Vec<String>, tj: i32| CreateChampionshipRequest {
+            name: name.to_string(),
+            code: None,
+            season: "2026-2027".to_string(),
+            description: None,
+            league: "Deux-Sèvres".to_string(),
+            divisions,
+            total_journees: tj,
+            journee_duration: None,
+            classification_rules: ClassificationRules {
+                primary: ClassificationPrimary::Points,
+                secondary: ClassificationSecondary::Diff,
+                tertiary: ClassificationTertiary::PointsFor,
+            },
+            organizer_id: Uuid::nil(),
+        };
+        assert!(base("  Champ 79 ", vec!["D1".to_string()], 10)
+            .validated()
+            .is_ok());
+        assert!(base("", vec!["D1".to_string()], 10).validated().is_err());
+        assert!(base("X", vec![], 10).validated().is_err());
+        assert!(base("X", vec!["D1".to_string()], 0).validated().is_err());
+        assert!(base("X", vec!["D1".to_string()], -5).validated().is_err());
     }
 
     /// Issue #41 : validation stricte de l'email à l'inscription

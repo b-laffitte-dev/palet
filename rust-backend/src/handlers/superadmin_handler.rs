@@ -14,6 +14,7 @@ use crate::handlers::error::{bad_request, db_error_response};
 use crate::middleware::auth::SuperAdminUser;
 use crate::models::user::{NewUser, UpdateUserAccount};
 use crate::services::auth_service::{hash_password, AuthService};
+use crate::services::championship_service::validate_create_championship;
 use crate::services::palet_rules_service::{
     validate_create_match, validate_update, PaletRulesError,
 };
@@ -1228,12 +1229,17 @@ pub async fn admin_create_championship(
     state: web::Data<AppState>,
     request: web::Json<CreateChampionshipRequest>,
 ) -> HttpResponse {
+    // Issue #49 : validation métier avant insert (champs requis, total_journees
+    // > 0, divisions non vide, organisateur existant, unicité league/season/name).
+    let request = match request.into_inner().validated() {
+        Ok(r) => r,
+        Err(m) => return bad_request(m),
+    };
+    if let Err(e) = validate_create_championship(&state.db, &request).await {
+        return db_error_response(e, "création du championnat");
+    }
     respond_created(
-        state
-            .db
-            .championships
-            .create_championship(request.into_inner())
-            .await,
+        state.db.championships.create_championship(request).await,
         "Championnat créé",
     )
 }

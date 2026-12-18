@@ -1,4 +1,4 @@
-//! Championship endpoint handlers for Palet Venden
+//! Championship endpoint handlers for Palet Vend'en
 //!
 //! Handles all championship-related operations with TDD approach
 
@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::db::DatabaseError;
 use crate::handlers::error::{bad_request, db_error_response};
 use crate::middleware::auth::AdminUser;
+use crate::services::championship_service::validate_create_championship;
 use crate::AppState;
 
 /// Get all championships
@@ -186,12 +187,15 @@ pub async fn create_championship(
     state: web::Data<AppState>,
     request: web::Json<CreateChampionshipRequest>,
 ) -> impl Responder {
-    match state
-        .db
-        .championships
-        .create_championship(request.into_inner())
-        .await
-    {
+    // Issue #49 : mêmes validations que POST /admin/championnats.
+    let request = match request.into_inner().validated() {
+        Ok(r) => r,
+        Err(m) => return bad_request(m),
+    };
+    if let Err(e) = validate_create_championship(&state.db, &request).await {
+        return db_error_response(e, "création du championnat");
+    }
+    match state.db.championships.create_championship(request).await {
         Ok(championship) => HttpResponse::Created().json(ApiResponse {
             data: championship,
             message: Some("Championnat created successfully".to_string()),

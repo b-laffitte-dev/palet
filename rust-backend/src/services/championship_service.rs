@@ -15,9 +15,42 @@ use std::sync::Arc;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::db::{Database, DatabaseError};
 use crate::repositories::championship_repository::ChampionshipRepository;
 #[cfg(test)]
 use crate::repositories::championship_repository::MockChampionshipRepository;
+
+/// Validation métier d'une création de championnat (issue #49) : organisateur
+/// existant (404) et unicité `(league, season, name)` (409). Les champs texte,
+/// `divisions` et `total_journees` sont validés par
+/// `CreateChampionshipRequest::validated`.
+pub async fn validate_create_championship(
+    db: &Database,
+    req: &CreateChampionshipRequest,
+) -> Result<(), DatabaseError> {
+    match db.users.find_by_id(req.organizer_id).await? {
+        Some(_) => {}
+        None => {
+            return Err(DatabaseError::NotFound(
+                "Organisateur introuvable".to_string(),
+            ))
+        }
+    }
+    let existing = db
+        .championships
+        .get_championships_by_league(req.league.clone())
+        .await?;
+    if existing
+        .iter()
+        .any(|c| c.season == req.season && c.name == req.name)
+    {
+        return Err(DatabaseError::Conflict(format!(
+            "Un championnat « {} » existe déjà pour {} en {}",
+            req.name, req.league, req.season
+        )));
+    }
+    Ok(())
+}
 
 // ============================================
 // CHAMPIONSHIP SERVICE TRAIT (Interface)

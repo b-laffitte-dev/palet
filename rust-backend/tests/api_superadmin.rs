@@ -957,6 +957,83 @@ async fn crud_competitions_et_championnats_complet() {
     assert_eq!(status, 404);
 }
 
+/// Issue #49 : POST /admin/championnats valide les règles métier —
+/// total_journees > 0 et divisions non vide (400), organisateur existant
+/// (404), unicité (league, season, name) (409).
+#[actix_web::test]
+async fn create_championship_valide_regles_metier() {
+    let h = harness();
+    let app = admin_app(h.state.clone()).await;
+    let sa = token_for(&h.super_admin);
+    let organizer = h.super_admin.id;
+
+    let champ = |tj: i64, divs: Vec<&str>, org: Uuid| {
+        json!({
+            "name": "Championnat D1 79",
+            "season": "2026-2027",
+            "league": "Deux-Sèvres",
+            "divisions": divs,
+            "total_journees": tj,
+            "classification_rules": {"primary": "points", "secondary": "diff", "tertiary": "points_for"},
+            "organizer_id": org
+        })
+    };
+
+    // total_journees négatif ou nul -> 400.
+    for tj in [-5, 0] {
+        let (status, _) = req(
+            &app,
+            Method::POST,
+            "/admin/championnats",
+            Some(&sa),
+            Some(champ(tj, vec!["D1"], organizer)),
+        )
+        .await;
+        assert_eq!(status, 400, "total_journees={tj}");
+    }
+    // divisions vide -> 400.
+    let (status, _) = req(
+        &app,
+        Method::POST,
+        "/admin/championnats",
+        Some(&sa),
+        Some(champ(10, vec![], organizer)),
+    )
+    .await;
+    assert_eq!(status, 400);
+    // organisateur inexistant -> 404.
+    let (status, body) = req(
+        &app,
+        Method::POST,
+        "/admin/championnats",
+        Some(&sa),
+        Some(champ(10, vec!["D1"], Uuid::nil())),
+    )
+    .await;
+    assert_eq!(status, 404, "{body}");
+
+    // Création valide -> 201.
+    let (status, _) = req(
+        &app,
+        Method::POST,
+        "/admin/championnats",
+        Some(&sa),
+        Some(champ(10, vec!["D1"], organizer)),
+    )
+    .await;
+    assert_eq!(status, 201);
+    // Doublon (league, season, name) -> 409.
+    let (status, _) = req(
+        &app,
+        Method::POST,
+        "/admin/championnats",
+        Some(&sa),
+        Some(champ(14, vec!["D1", "D2"], organizer)),
+    )
+    .await;
+    assert_eq!(status, 409);
+}
+
 /// CRUD matchs : règles métier à la création (équipes distinctes, compétition
 /// et équipes existantes), puis update des scores et suppression.
 #[actix_web::test]

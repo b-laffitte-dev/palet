@@ -1168,9 +1168,16 @@ impl ChampionshipRepository for MockChampionshipRepository {
     }
     async fn get_championships_by_league(
         &self,
-        _league: String,
+        league: String,
     ) -> Result<Vec<Championship>, DatabaseError> {
-        unimplemented!()
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.league == league)
+            .cloned()
+            .collect())
     }
     async fn get_championships_by_season(
         &self,
