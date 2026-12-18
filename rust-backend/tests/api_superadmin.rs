@@ -958,6 +958,51 @@ async fn crud_competitions_et_championnats_complet() {
     assert_eq!(status, 404);
 }
 
+/// Issue #52 : les listes `/admin/*` rejettent `page`/`limit` invalides en
+/// 400 (au lieu d'un 200 silencieux), comme les endpoints publics.
+#[actix_web::test]
+async fn listes_admin_rejettent_pagination_invalide() {
+    let h = harness();
+    let app = admin_app(h.state.clone()).await;
+    let sa = token_for(&h.super_admin);
+
+    let routes = [
+        "/admin/users",
+        "/admin/clubs",
+        "/admin/federations",
+        "/admin/divisions",
+        "/admin/joueurs",
+        "/admin/equipes",
+        "/admin/competitions",
+        "/admin/championnats",
+        "/admin/matchs",
+        "/admin/actualites",
+    ];
+    for route in routes {
+        for query in ["page=abc", "page=0", "limit=0", "limit=9999", "page=-1"] {
+            let (status, _) = req(
+                &app,
+                Method::GET,
+                &format!("{route}?{query}"),
+                Some(&sa),
+                None,
+            )
+            .await;
+            assert_eq!(status, 400, "{route}?{query} -> {status}");
+        }
+        // Paramètres valides acceptés (liste complète, pagination non appliquée).
+        let (status, _) = req(
+            &app,
+            Method::GET,
+            &format!("{route}?page=2&limit=5"),
+            Some(&sa),
+            None,
+        )
+        .await;
+        assert_eq!(status, 200, "{route}?page=2&limit=5 -> {status}");
+    }
+}
+
 /// Issue #51 : une suppression bloquée par une clé étrangère (23503) renvoie
 /// 409 Conflict « ressources liées » (et non 404 « Référence introuvable »).
 #[actix_web::test]

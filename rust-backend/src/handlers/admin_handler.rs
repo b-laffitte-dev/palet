@@ -5,12 +5,14 @@
 //! compte (évite de se verrouiller hors de l'application), et la suspension
 //! d'un compte révoque immédiatement tous ses refresh tokens.
 
+use crate::handlers::error::bad_request;
 use crate::middleware::auth::SuperAdminUser;
 use crate::services::auth_service::{AuthError, AuthService};
 use crate::AppState;
 use actix_web::{web, HttpResponse, Responder};
 use palet_shared::{
-    ApiResponse, UpdateUserRoleRequest, UpdateUserStatusRequest, UserProfile, UserRole,
+    ApiResponse, PaginationParams, UpdateUserRoleRequest, UpdateUserStatusRequest, UserProfile,
+    UserRole,
 };
 use uuid::Uuid;
 
@@ -29,7 +31,12 @@ use uuid::Uuid;
 pub async fn list_users(
     _admin: SuperAdminUser,
     state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
 ) -> Result<impl Responder, AuthError> {
+    // Issue #52 : page/limit invalides -> 400 (cohérence avec les autres listes).
+    if let Err(msg) = params.validated() {
+        return Ok(bad_request(msg));
+    }
     let users = state.db.users.list_users().await?;
     let profiles: Vec<UserProfile> = users.iter().map(AuthService::profile_of).collect();
     Ok(HttpResponse::Ok().json(ApiResponse {

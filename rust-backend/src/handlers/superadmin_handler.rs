@@ -107,6 +107,13 @@ fn rules_error(e: PaletRulesError) -> HttpResponse {
     bad_request(e.to_string())
 }
 
+/// Issue #52 : les listes `/admin/*` renvoient la liste complète, mais un
+/// `page`/`limit` présent et invalide doit être rejeté 400 (cohérence avec
+/// les endpoints publics, issue #42) au lieu d'être ignoré silencieusement.
+fn pagination_err(params: &web::Query<PaginationParams>) -> Option<HttpResponse> {
+    params.validated().err().map(bad_request)
+}
+
 /// UUID du compte super admin connecté (depuis le claim `sub`).
 fn self_id(admin: &SuperAdminUser) -> Result<Uuid, Box<HttpResponse>> {
     Uuid::parse_str(&admin.0.sub).map_err(|_| {
@@ -371,7 +378,14 @@ pub async fn admin_delete_user(
         (status = 403, description = "Rôle super admin requis"),
     ),
 )]
-pub async fn admin_list_clubs(_admin: SuperAdminUser, state: web::Data<AppState>) -> HttpResponse {
+pub async fn admin_list_clubs(
+    _admin: SuperAdminUser,
+    state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
+) -> HttpResponse {
+    if let Some(resp) = pagination_err(&params) {
+        return resp;
+    }
     respond(state.db.clubs.get_clubs().await, "Clubs récupérés")
 }
 
@@ -524,7 +538,11 @@ pub async fn admin_delete_club(
 pub async fn admin_list_federations(
     _admin: SuperAdminUser,
     state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
 ) -> HttpResponse {
+    if let Some(resp) = pagination_err(&params) {
+        return resp;
+    }
     respond(
         state.db.federations.get_federations().await,
         "Fédérations récupérées",
@@ -658,7 +676,11 @@ pub async fn admin_delete_federation(
 pub async fn admin_list_divisions(
     _admin: SuperAdminUser,
     state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
 ) -> HttpResponse {
+    if let Some(resp) = pagination_err(&params) {
+        return resp;
+    }
     respond(
         state.db.divisions.get_divisions(None).await,
         "Divisions récupérées",
@@ -790,7 +812,11 @@ pub async fn admin_delete_division(
 pub async fn admin_list_players(
     _admin: SuperAdminUser,
     state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
 ) -> HttpResponse {
+    if let Some(resp) = pagination_err(&params) {
+        return resp;
+    }
     respond(state.db.players.get_players().await, "Joueurs récupérés")
 }
 
@@ -931,7 +957,14 @@ pub async fn admin_delete_player(
         (status = 403, description = "Rôle super admin requis"),
     ),
 )]
-pub async fn admin_list_teams(_admin: SuperAdminUser, state: web::Data<AppState>) -> HttpResponse {
+pub async fn admin_list_teams(
+    _admin: SuperAdminUser,
+    state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
+) -> HttpResponse {
+    if let Some(resp) = pagination_err(&params) {
+        return resp;
+    }
     respond(state.db.teams.get_teams().await, "Équipes récupérées")
 }
 
@@ -1068,7 +1101,11 @@ pub async fn admin_delete_team(
 pub async fn admin_list_competitions(
     _admin: SuperAdminUser,
     state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
 ) -> HttpResponse {
+    if let Some(resp) = pagination_err(&params) {
+        return resp;
+    }
     respond(
         state
             .db
@@ -1204,7 +1241,11 @@ pub async fn admin_delete_competition(
 pub async fn admin_list_championships(
     _admin: SuperAdminUser,
     state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
 ) -> HttpResponse {
+    if let Some(resp) = pagination_err(&params) {
+        return resp;
+    }
     respond(
         state.db.championships.get_championships().await,
         "Championnats récupérés",
@@ -1341,7 +1382,11 @@ pub async fn admin_delete_championship(
 pub async fn admin_list_matches(
     _admin: SuperAdminUser,
     state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
 ) -> HttpResponse {
+    if let Some(resp) = pagination_err(&params) {
+        return resp;
+    }
     respond(state.db.matches.get_matches().await, "Matchs récupérés")
 }
 
@@ -1489,7 +1534,14 @@ pub async fn admin_delete_match(
         (status = 403, description = "Rôle super admin requis"),
     ),
 )]
-pub async fn admin_list_news(_admin: SuperAdminUser, state: web::Data<AppState>) -> HttpResponse {
+pub async fn admin_list_news(
+    _admin: SuperAdminUser,
+    state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
+) -> HttpResponse {
+    if let Some(resp) = pagination_err(&params) {
+        return resp;
+    }
     respond(
         state.db.news.get_all_articles().await,
         "Actualités récupérées",
