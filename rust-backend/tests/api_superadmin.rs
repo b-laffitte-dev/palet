@@ -1070,6 +1070,28 @@ async fn crud_matchs_complet_avec_regles_metier() {
     assert_eq!(status, 201, "{body}");
     let match_id = id_of(&body);
 
+    // Issue #48 : vainqueur incohérent avec le score -> 400.
+    let (status, body) = req(
+        &app,
+        Method::PUT,
+        &format!("/admin/matchs/{match_id}"),
+        Some(&sa),
+        Some(json!({"team1_score": 3, "team2_score": 7, "winner": "team1"})),
+    )
+    .await;
+    assert_eq!(status, 400, "{body}");
+
+    // Issue #48 : completed sans la cible atteinte (13) -> 400.
+    let (status, _) = req(
+        &app,
+        Method::PUT,
+        &format!("/admin/matchs/{match_id}"),
+        Some(&sa),
+        Some(json!({"team1_score": 3, "team2_score": 7, "status": "completed"})),
+    )
+    .await;
+    assert_eq!(status, 400);
+
     // Update des scores/statut -> 200.
     let (status, body) = req(
         &app,
@@ -1083,6 +1105,17 @@ async fn crud_matchs_complet_avec_regles_metier() {
     .await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["data"]["team1_score"], 13);
+
+    // Issue #48 : un match terminé ne peut pas revenir en arrière -> 400.
+    let (status, _) = req(
+        &app,
+        Method::PUT,
+        &format!("/admin/matchs/{match_id}"),
+        Some(&sa),
+        Some(json!({"status": "scheduled"})),
+    )
+    .await;
+    assert_eq!(status, 400);
 
     let (status, _) = req(
         &app,

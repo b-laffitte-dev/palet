@@ -14,7 +14,9 @@ use crate::handlers::error::{bad_request, db_error_response};
 use crate::middleware::auth::SuperAdminUser;
 use crate::models::user::{NewUser, UpdateUserAccount};
 use crate::services::auth_service::{hash_password, AuthService};
-use crate::services::palet_rules_service::{validate_create_match, PaletRulesError};
+use crate::services::palet_rules_service::{
+    validate_create_match, validate_update, PaletRulesError,
+};
 use crate::AppState;
 use actix_web::{web, HttpResponse};
 use palet_shared::*;
@@ -1424,12 +1426,19 @@ pub async fn admin_update_match(
     id: web::Path<Uuid>,
     request: web::Json<UpdateMatchRequest>,
 ) -> HttpResponse {
+    let request = request.into_inner();
+    // Issue #48 : mêmes règles que PUT /matchs/{id} (issue #35) — cohérence
+    // vainqueur/score, cible 13/15 pour terminer, pas de retour arrière.
+    let m = match state.db.matches.get_match(*id).await {
+        Ok(Some(m)) => m,
+        Ok(None) => return not_found("Match introuvable"),
+        Err(e) => return db_error_response(e, "lecture du match"),
+    };
+    if let Err(e) = validate_update(&m, &request) {
+        return rules_error(e);
+    }
     respond_opt(
-        state
-            .db
-            .matches
-            .update_match(*id, request.into_inner())
-            .await,
+        state.db.matches.update_match(*id, request).await,
         "Match mis à jour",
         "Match introuvable",
     )
