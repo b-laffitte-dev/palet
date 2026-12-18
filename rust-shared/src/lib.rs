@@ -1797,6 +1797,28 @@ fn default_news_category() -> String {
     "general".to_string()
 }
 
+impl CreateNewsRequest {
+    /// Normalise (trim) et valide la requête (issue #50) : titre et contenu
+    /// requis (non vides après trim), titre limité à 200 caractères.
+    ///
+    /// Retourne la requête normalisée ou un message d'erreur pour un 400.
+    pub fn validated(&self) -> Result<CreateNewsRequest, String> {
+        let mut req = self.clone();
+        req.title = req.title.trim().to_string();
+        if req.title.is_empty() {
+            return Err("Le titre est requis".to_string());
+        }
+        if req.title.chars().count() > 200 {
+            return Err("Le titre dépasse 200 caractères".to_string());
+        }
+        req.content = req.content.trim().to_string();
+        if req.content.is_empty() {
+            return Err("Le contenu est requis".to_string());
+        }
+        Ok(req)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq, Default)]
 pub struct UpdateNewsRequest {
     pub title: Option<String>,
@@ -2465,6 +2487,28 @@ mod tests {
         assert!(base("X", vec![], 10).validated().is_err());
         assert!(base("X", vec!["D1".to_string()], 0).validated().is_err());
         assert!(base("X", vec!["D1".to_string()], -5).validated().is_err());
+    }
+
+    /// Issue #50 : CreateNewsRequest::validated refuse titre/contenu vides
+    /// (après trim) et normalise.
+    #[test]
+    fn create_news_request_refuse_titre_ou_contenu_vide() {
+        let req = |title: &str, content: &str| CreateNewsRequest {
+            title: title.to_string(),
+            excerpt: None,
+            content: content.to_string(),
+            image: None,
+            category: "general".to_string(),
+            published: false,
+        };
+        let ok = req("  Un titre  ", "  Du contenu  ").validated().unwrap();
+        assert_eq!(ok.title, "Un titre");
+        assert_eq!(ok.content, "Du contenu");
+        assert!(req("", "contenu").validated().is_err());
+        assert!(req("   ", "contenu").validated().is_err());
+        assert!(req("titre", "").validated().is_err());
+        assert!(req("titre", "  \n ").validated().is_err());
+        assert!(req(&"x".repeat(201), "contenu").validated().is_err());
     }
 
     /// Issue #41 : validation stricte de l'email à l'inscription

@@ -1221,6 +1221,22 @@ async fn crud_actualites_complet() {
     let app = admin_app(h.state.clone()).await;
     let sa = token_for(&h.super_admin);
 
+    // Issue #50 : titre ou contenu vide -> 400 (et non un slug "" en 201).
+    for body_json in [
+        json!({"title": "", "content": ""}),
+        json!({"title": "Titre", "content": "   "}),
+    ] {
+        let (status, body) = req(
+            &app,
+            Method::POST,
+            "/admin/actualites",
+            Some(&sa),
+            Some(body_json),
+        )
+        .await;
+        assert_eq!(status, 400, "{body}");
+    }
+
     let (status, body) = req(
         &app,
         Method::POST,

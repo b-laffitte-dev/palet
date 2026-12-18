@@ -2,6 +2,7 @@
 //! écriture réservée aux administrateurs.
 
 use crate::db::DatabaseError;
+use crate::handlers::error::bad_request;
 use crate::middleware::auth::AdminUser;
 use crate::services::auth_service::AuthError;
 use crate::AppState;
@@ -116,12 +117,12 @@ pub async fn create_actualite(
 ) -> Result<HttpResponse, AuthError> {
     let author_id = Uuid::parse_str(&admin.0.sub)
         .map_err(|_| AuthError::Unauthorized("Claim sub invalide".to_string()))?;
-    match state
-        .db
-        .news
-        .create_article(request.into_inner(), author_id)
-        .await
-    {
+    // Issue #50 : titre et contenu requis (non vides après trim) -> 400.
+    let request = match request.into_inner().validated() {
+        Ok(r) => r,
+        Err(m) => return Ok(bad_request(m)),
+    };
+    match state.db.news.create_article(request, author_id).await {
         Ok(article) => Ok(HttpResponse::Created().json(ApiResponse {
             data: article,
             message: Some("Article créé".to_string()),

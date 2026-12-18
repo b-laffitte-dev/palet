@@ -1518,12 +1518,13 @@ pub async fn admin_create_news(
         Ok(s) => s,
         Err(resp) => return *resp,
     };
+    // Issue #50 : titre et contenu requis (non vides après trim) -> 400.
+    let request = match request.into_inner().validated() {
+        Ok(r) => r,
+        Err(m) => return bad_request(m),
+    };
     respond_created(
-        state
-            .db
-            .news
-            .create_article(request.into_inner(), author_id)
-            .await,
+        state.db.news.create_article(request, author_id).await,
         "Article créé",
     )
 }
