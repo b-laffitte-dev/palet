@@ -4,7 +4,7 @@
 //! - POST /matchs/{id}/dispo  (connecté) : déclare sa dispo (ou celle d'un
 //!   joueur de son club pour un responsable de club)
 
-use actix_web::{web, HttpResponse, Responder};
+use actix_web::{web, FromRequest, HttpResponse, Responder};
 use palet_shared::{ApiResponse, AvailabilitySummary, MatchAvailability, SetAvailabilityRequest};
 use uuid::Uuid;
 
@@ -89,13 +89,25 @@ pub async fn set_dispo(
     req: actix_web::HttpRequest,
     state: web::Data<AppState>,
     id: web::Path<Uuid>,
-    body: web::Json<SetAvailabilityRequest>,
+    payload: web::Payload,
 ) -> impl Responder {
+    // Issue #56 : le contrôle d'auth a lieu AVANT la lecture du body
+    // (401/403 prioritaires sur le 400 de désérialisation JSON).
     let claims = match extract_access_claims(&req).await {
         Ok(c) => c,
         Err(e) => return auth_error_response(e),
     };
-    let body = body.into_inner();
+    let mut payload = payload.into_inner();
+    let body = match web::Json::<SetAvailabilityRequest>::from_request(&req, &mut payload).await {
+        Ok(b) => b.into_inner(),
+        Err(e) => {
+            return HttpResponse::BadRequest().json(ApiResponse::<()> {
+                data: (),
+                message: Some(format!("Corps de requête invalide : {e}")),
+                success: false,
+            });
+        }
+    };
 
     // Le match doit exister
     if state

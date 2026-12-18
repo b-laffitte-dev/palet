@@ -1150,6 +1150,26 @@ async fn set_dispo_requires_auth_and_existing_match() {
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+
+    // Issue #56 : sans token + body invalide -> 401 (l'auth passe avant le
+    // parsing du body, et non l'inverse).
+    let req = test::TestRequest::post()
+        .uri(&format!("/matchs/{}/dispo", m.id))
+        .set_json(serde_json::json!({}))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+    // avec token + body invalide -> 400 JSON propre (après l'auth).
+    let req = test::TestRequest::post()
+        .uri(&format!("/matchs/{}/dispo", m.id))
+        .insert_header(auth(&user))
+        .set_json(serde_json::json!({}))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body: ApiResponse<()> = test::read_body_json(resp).await;
+    assert!(!body.success);
 }
 
 // ============================================

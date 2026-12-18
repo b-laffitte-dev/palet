@@ -1365,3 +1365,35 @@ async fn crud_actualites_complet() {
     .await;
     assert_eq!(status, 404);
 }
+
+/// Issue #56 : sur les POST protégés, le contrôle de rôle (403) a lieu
+/// AVANT la désérialisation du body (400) — l'extracteur d'auth est le
+/// premier paramètre des handlers.
+#[actix_web::test]
+async fn ordre_extracteurs_403_avant_400_sur_post_proteges() {
+    let h = harness();
+    let app = admin_app(h.state.clone()).await;
+    let fan = token_for(&h.fan);
+
+    for (method, path) in [
+        (Method::POST, "/admin/clubs"),
+        (Method::POST, "/admin/joueurs"),
+        (Method::POST, "/admin/equipes"),
+        (Method::POST, "/admin/competitions"),
+        (Method::POST, "/admin/championnats"),
+        (Method::POST, "/admin/matchs"),
+        (Method::POST, "/admin/actualites"),
+        (Method::POST, "/admin/users"),
+        (
+            Method::PUT,
+            "/admin/clubs/00000000-0000-0000-0000-000000000000",
+        ),
+    ] {
+        let label = format!("{method} {path}");
+        let (status, body) = req(&app, method, path, Some(&fan), Some(json!({}))).await;
+        assert_eq!(status, 403, "{label} -> {status} : {body}");
+    }
+    // Sans token : 401 avant toute lecture du body.
+    let (status, _) = req(&app, Method::POST, "/admin/clubs", None, Some(json!({}))).await;
+    assert_eq!(status, 401);
+}
