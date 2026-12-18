@@ -810,7 +810,13 @@ pub async fn admin_create_player(
     state: web::Data<AppState>,
     request: web::Json<CreatePlayerRequest>,
 ) -> HttpResponse {
-    let request = request.into_inner();
+    let mut request = request.into_inner();
+    // Issue #46 : validation du format de l'email (comme pour les comptes).
+    let email = match request.validated() {
+        Ok(e) => e,
+        Err(m) => return bad_request(m),
+    };
+    request.email = email;
     match state.db.clubs.get_club(request.club_id).await {
         Ok(Some(_)) => {}
         Ok(None) => return not_found(&format!("Club {} introuvable", request.club_id)),
@@ -864,7 +870,13 @@ pub async fn admin_update_player(
     id: web::Path<Uuid>,
     request: web::Json<CreatePlayerRequest>,
 ) -> HttpResponse {
-    let request = request.into_inner();
+    let mut request = request.into_inner();
+    // Issue #46 : validation du format de l'email (comme pour les comptes).
+    let email = match request.validated() {
+        Ok(e) => e,
+        Err(m) => return bad_request(m),
+    };
+    request.email = email;
     match state.db.clubs.get_club(request.club_id).await {
         Ok(Some(_)) => {}
         Ok(None) => return not_found(&format!("Club {} introuvable", request.club_id)),

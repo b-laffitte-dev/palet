@@ -740,6 +740,26 @@ async fn crud_joueurs_et_equipes_complet() {
     .await;
     assert_eq!(status, 404);
 
+    // Issue #46 : email invalide -> 400 (même avec un club valide).
+    let (status, body) = req(
+        &app,
+        Method::POST,
+        "/admin/joueurs",
+        Some(&sa),
+        Some(json!({
+            "first_name": "Jean", "last_name": "Test", "email": "pas-un-email",
+            "birth_date": "1990-05-05T00:00:00Z", "nationality": "FR",
+            "dominant_hand": "right", "category": "senior",
+            "club_id": club_id, "license_number": null, "license_date": null
+        })),
+    )
+    .await;
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body["message"].as_str().unwrap().contains("email invalide"),
+        "{body}"
+    );
+
     let (status, body) = req(
         &app,
         Method::POST,

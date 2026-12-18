@@ -2072,6 +2072,20 @@ pub struct CreatePlayerRequest {
     pub license_date: Option<OffsetDateTime>,
 }
 
+impl CreatePlayerRequest {
+    /// Normalise l'email (trim + minuscules) et valide son format (issue #46,
+    /// même règle que `POST /admin/users` via `is_valid_email`).
+    ///
+    /// Retourne l'email normalisé ou un message d'erreur pour un 400.
+    pub fn validated(&self) -> Result<String, String> {
+        let email = self.email.trim().to_lowercase();
+        if !is_valid_email(&email) {
+            return Err(format!("Adresse email invalide : {}", self.email));
+        }
+        Ok(email)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct CreateTournamentRequest {
     pub name: String,
@@ -2307,6 +2321,34 @@ mod tests {
         assert!(rien.is_empty());
         assert_eq!(meta_rien.total, 0);
         assert_eq!(meta_rien.total_items, 0);
+    }
+
+    /// Issue #46 : `CreatePlayerRequest::validated` normalise et valide
+    /// l'email comme à l'inscription (les joueurs n'avaient aucune validation).
+    #[test]
+    fn create_player_request_valide_l_email() {
+        let req = |email: &str| CreatePlayerRequest {
+            first_name: "Jean".to_string(),
+            last_name: "Test".to_string(),
+            email: email.to_string(),
+            birth_date: OffsetDateTime::now_utc(),
+            nationality: "FR".to_string(),
+            dominant_hand: DominantHand::Right,
+            category: "senior".to_string(),
+            club_id: Uuid::nil(),
+            license_number: None,
+            license_date: None,
+        };
+        assert_eq!(
+            req("  Jean.Test@Example.FR ").validated().unwrap(),
+            "jean.test@example.fr"
+        );
+        for mauvais in ["pas-un-email", "a@b", "@example.fr", "a b@example.fr"] {
+            assert!(
+                req(mauvais).validated().is_err(),
+                "accepté à tort : {mauvais}"
+            );
+        }
     }
 
     /// Issue #41 : validation stricte de l'email à l'inscription

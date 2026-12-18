@@ -158,7 +158,13 @@ pub async fn create_player(
     state: web::Data<AppState>,
     request: web::Json<CreatePlayerRequest>,
 ) -> Result<HttpResponse, AuthError> {
-    let request = request.into_inner();
+    let mut request = request.into_inner();
+    // Issue #46 : validation du format de l'email (400 avant tout le reste).
+    let email = match request.validated() {
+        Ok(e) => e,
+        Err(m) => return Ok(bad_request(m)),
+    };
+    request.email = email;
     check_club_scope(&manager.0, request.club_id)?;
     match state.db.players.create_player(request).await {
         Ok(player) => Ok(HttpResponse::Created().json(ApiResponse {
@@ -202,13 +208,15 @@ pub async fn update_player(
             "Joueur introuvable".to_string(),
         )));
     };
+    let mut request = request.into_inner();
+    // Issue #46 : validation du format de l'email.
+    let email = match request.validated() {
+        Ok(e) => e,
+        Err(m) => return Ok(bad_request(m)),
+    };
+    request.email = email;
     check_club_scope(&manager.0, existing.club_id)?;
-    match state
-        .db
-        .players
-        .update_player(*id, request.into_inner())
-        .await
-    {
+    match state.db.players.update_player(*id, request).await {
         Ok(Some(player)) => Ok(HttpResponse::Ok().json(ApiResponse {
             data: player,
             message: Some("Joueur mis à jour".to_string()),
