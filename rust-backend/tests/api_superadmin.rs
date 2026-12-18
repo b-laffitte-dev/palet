@@ -10,6 +10,7 @@ use actix_web::dev::{Service, ServiceResponse};
 use actix_web::http::Method;
 use actix_web::test;
 use common::{admin_app, harness, token_for};
+use palet_backend::db::DatabaseError;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -955,6 +956,41 @@ async fn crud_competitions_et_championnats_complet() {
     )
     .await;
     assert_eq!(status, 404);
+}
+
+/// Issue #51 : une suppression bloquée par une clé étrangère (23503) renvoie
+/// 409 Conflict « ressources liées » (et non 404 « Référence introuvable »).
+#[actix_web::test]
+async fn delete_club_bloque_par_fk_renvoie_409() {
+    let h = harness();
+    let app = admin_app(h.state.clone()).await;
+    let sa = token_for(&h.super_admin);
+
+    // Un club existant.
+    let club = common::sample_club(Uuid::new_v4());
+    h.clubs.items.lock().unwrap().push(club.clone());
+
+    // Simule une violation de FK (23503 mappée Conflict dans db.rs).
+    *h.clubs.delete_error.lock().unwrap() = Some(DatabaseError::Conflict(
+        "Opération impossible : des ressources liées existent (clé étrangère)".to_string(),
+    ));
+
+    let (status, body) = req(
+        &app,
+        Method::DELETE,
+        &format!("/admin/clubs/{}", club.id),
+        Some(&sa),
+        None,
+    )
+    .await;
+    assert_eq!(status, 409, "{body}");
+    assert!(
+        body["message"]
+            .as_str()
+            .unwrap()
+            .contains("ressources liées"),
+        "{body}"
+    );
 }
 
 /// Issue #49 : POST /admin/championnats valide les règles métier —

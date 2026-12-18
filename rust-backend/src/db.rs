@@ -61,14 +61,17 @@ impl From<sqlx::Error> for DatabaseError {
                 "Ressource introuvable (aucune ligne retournée)".to_string(),
             ),
             sqlx::Error::Database(err) => match err.code().as_deref() {
-                // Issue #40 : 23505 (unicité) -> 409 Conflict, 23503 (clé
-                // étrangère) -> 404 NotFound, sans fuiter le détail SQL.
+                // Issue #40 : 23505 (unicité) -> 409 Conflict, sans fuiter le
+                // détail SQL. Issue #51 : 23503 (clé étrangère) -> 409 Conflict
+                // aussi (et non 404 « Référence introuvable », trompeur sur une
+                // suppression bloquée par des ressources liées).
                 Some("23505") => DatabaseError::Conflict(
                     "Ressource déjà existante (contrainte d'unicité)".to_string(),
                 ),
-                Some("23503") => {
-                    DatabaseError::NotFound("Référence introuvable (clé étrangère)".to_string())
-                }
+                Some("23503") => DatabaseError::Conflict(
+                    "Opération impossible : des ressources liées existent (clé étrangère)"
+                        .to_string(),
+                ),
                 _ => DatabaseError::QueryError(err.to_string()),
             },
             sqlx::Error::Io(err) => DatabaseError::ConnectionError(err.to_string()),
@@ -376,15 +379,17 @@ mod tests {
         );
     }
 
-    /// Issue #40 : violation de clé étrangère (23503) -> NotFound (404),
-    /// message générique sans le nom de la contrainte.
+    /// Issue #51 : violation de clé étrangère (23503) -> Conflict (409),
+    /// message générique sans le nom de la contrainte — un 404 « ressource
+    /// introuvable » serait trompeur sur une suppression bloquée par des
+    /// ressources liées.
     #[test]
-    fn foreign_key_violation_23503_est_mappee_sur_not_found_sans_fuite() {
+    fn foreign_key_violation_23503_est_mappee_sur_conflict_sans_fuite() {
         let e = DatabaseError::from(sqlx::Error::Database(Box::new(FakeDbError {
             code: "23503",
             msg: "insert or update on table \"team_players\" violates foreign key constraint \"team_players_player_id_fkey\"",
         })));
-        assert!(matches!(e, DatabaseError::NotFound(_)), "{e:?}");
+        assert!(matches!(e, DatabaseError::Conflict(_)), "{e:?}");
         let msg = e.to_string();
         assert!(
             !msg.contains("team_players_player_id_fkey"),

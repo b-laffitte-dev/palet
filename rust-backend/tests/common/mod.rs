@@ -591,12 +591,16 @@ impl FederationRepository for MockFederationRepository {
 
 pub struct MockClubRepository {
     pub items: Mutex<Vec<Club>>,
+    /// Si renseignée, `delete_club` renvoie cette erreur (ex. simuler une
+    /// violation de clé étrangère 23503 -> 409, issue #51).
+    pub delete_error: Mutex<Option<DatabaseError>>,
 }
 
 impl MockClubRepository {
     pub fn new() -> Self {
         Self {
             items: Mutex::new(Vec::new()),
+            delete_error: Mutex::new(None),
         }
     }
 }
@@ -656,6 +660,9 @@ impl ClubRepository for MockClubRepository {
         Ok(Some(c.clone()))
     }
     async fn delete_club(&self, club_id: Uuid) -> Result<bool, DatabaseError> {
+        if let Some(e) = self.delete_error.lock().unwrap().take() {
+            return Err(e);
+        }
         let mut items = self.items.lock().unwrap();
         let before = items.len();
         items.retain(|c| c.id != club_id);
