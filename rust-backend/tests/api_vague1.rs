@@ -1397,3 +1397,25 @@ async fn actualites_publication_et_lecture_publique() {
     );
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 }
+
+/// Issue #54 : GET /competitions, /actualites et /equipes valident page/limit
+/// (400 sur invalide) et appliquent la pagination, comme /joueurs et /matchs.
+#[actix_web::test]
+async fn listes_publiques_competitions_actualites_equipes_valident_pagination() {
+    let app = init_app!();
+    for route in ["/competitions", "/actualites", "/equipes"] {
+        for query in ["page=0", "page=-1", "limit=0", "limit=9999", "page=abc"] {
+            let req = test::TestRequest::get()
+                .uri(&format!("{route}?{query}"))
+                .to_request();
+            let resp = test::call_service(&app, req).await;
+            assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{route}?{query}");
+        }
+        // Paramètres valides -> 200.
+        let req = test::TestRequest::get()
+            .uri(&format!("{route}?page=1&limit=5"))
+            .to_request();
+        let resp = test::call_service(&app, req).await;
+        assert_eq!(resp.status(), StatusCode::OK, "{route}?page=1&limit=5");
+    }
+}

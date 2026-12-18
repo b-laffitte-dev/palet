@@ -7,7 +7,10 @@ use crate::middleware::auth::AdminUser;
 use crate::services::auth_service::AuthError;
 use crate::AppState;
 use actix_web::{web, HttpResponse};
-use palet_shared::{ApiResponse, CreateNewsRequest, NewsArticle, UpdateNewsRequest};
+use palet_shared::{
+    paginate_slice, ApiResponse, CreateNewsRequest, NewsArticle, PaginationParams,
+    UpdateNewsRequest,
+};
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -15,6 +18,9 @@ use uuid::Uuid;
 pub struct NewsQuery {
     pub category: Option<String>,
     pub q: Option<String>,
+    // Issue #54 : pagination
+    pub page: Option<i64>,
+    pub limit: Option<i64>,
 }
 
 fn db_error_response(e: DatabaseError) -> HttpResponse {
@@ -55,17 +61,30 @@ pub async fn get_actualites(
     state: web::Data<AppState>,
     query: web::Query<NewsQuery>,
 ) -> HttpResponse {
+    // Issue #54 : page/limit validés (400 sur invalide) puis appliqués,
+    // comme sur GET /joueurs.
+    let params = PaginationParams {
+        page: query.page,
+        limit: query.limit,
+    };
+    let (page, limit) = match params.validated() {
+        Ok(p) => p,
+        Err(msg) => return bad_request(msg),
+    };
     match state
         .db
         .news
         .get_published_articles(query.category.clone(), query.q.clone())
         .await
     {
-        Ok(articles) => HttpResponse::Ok().json(ApiResponse {
-            data: articles,
-            message: Some("Actualités récupérées".to_string()),
-            success: true,
-        }),
+        Ok(articles) => {
+            let (data, _) = paginate_slice(&articles, page, limit);
+            HttpResponse::Ok().json(ApiResponse {
+                data,
+                message: Some("Actualités récupérées".to_string()),
+                success: true,
+            })
+        }
         Err(e) => db_error_response(e),
     }
 }

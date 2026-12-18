@@ -402,15 +402,12 @@ impl ApiService {
         club_id: Option<uuid::Uuid>,
         q: Option<&str>,
     ) -> Result<Vec<Team>, String> {
-        let mut path = "/equipes?".to_string();
+        let mut path = "/equipes?limit=100".to_string();
         if let Some(id) = club_id {
-            path.push_str(&format!("club_id={id}"));
+            path.push_str(&format!("&club_id={id}"));
         }
         if let Some(q) = q {
-            if club_id.is_some() {
-                path.push('&');
-            }
-            path.push_str(&format!("q={}", url_encode(q)));
+            path.push_str(&format!("&q={}", url_encode(q)));
         }
         let response: ApiResponse<Vec<Team>> = self.get_json(&path).await?;
         Ok(response.data)
@@ -439,8 +436,8 @@ impl ApiService {
         competition_type: Option<&str>,
         status: Option<&str>,
     ) -> Result<Vec<CompetitionEvent>, String> {
-        let mut path = "/competitions?".to_string();
-        let mut sep = "";
+        let mut path = "/competitions?limit=100".to_string();
+        let mut sep = "&";
         if let Some(t) = competition_type {
             path.push_str(&format!("{sep}type={t}"));
             sep = "&";
@@ -585,8 +582,8 @@ impl ApiService {
         category: Option<&str>,
         q: Option<&str>,
     ) -> Result<Vec<NewsArticle>, String> {
-        let mut path = "/actualites?".to_string();
-        let mut sep = "";
+        let mut path = "/actualites?limit=100".to_string();
+        let mut sep = "&";
         if let Some(c) = category {
             path.push_str(&format!("{sep}category={}", url_encode(c)));
             sep = "&";

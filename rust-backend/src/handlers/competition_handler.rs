@@ -10,8 +10,9 @@ use crate::services::competition_service::generate_matches;
 use crate::AppState;
 use actix_web::{web, HttpRequest, HttpResponse};
 use palet_shared::{
-    ApiResponse, CompetitionEvent, CompetitionStatus, CompetitionType, CreateCompetitionRequest,
-    Match, RegisterTeamRequest, Registration, UpdateCompetitionRequest,
+    paginate_slice, ApiResponse, CompetitionEvent, CompetitionStatus, CompetitionType,
+    CreateCompetitionRequest, Match, PaginationParams, RegisterTeamRequest, Registration,
+    UpdateCompetitionRequest,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -22,6 +23,9 @@ pub struct CompetitionQuery {
     pub competition_type: Option<CompetitionType>,
     pub status: Option<CompetitionStatus>,
     pub season: Option<String>,
+    // Issue #54 : pagination
+    pub page: Option<i64>,
+    pub limit: Option<i64>,
 }
 
 fn db_error_response(e: DatabaseError) -> HttpResponse {
@@ -62,6 +66,18 @@ pub async fn get_competitions(
     state: web::Data<AppState>,
     query: web::Query<CompetitionQuery>,
 ) -> HttpResponse {
+    // Issue #54 : page/limit validés (400 sur invalide) puis appliqués,
+    // comme sur GET /joueurs.
+    let params = PaginationParams {
+        page: query.page,
+        limit: query.limit,
+    };
+    let (page, limit) = match params.validated() {
+        Ok(p) => p,
+        Err(msg) => {
+            return crate::handlers::error::bad_request(msg);
+        }
+    };
     match state
         .db
         .competitions
@@ -72,11 +88,14 @@ pub async fn get_competitions(
         )
         .await
     {
-        Ok(events) => HttpResponse::Ok().json(ApiResponse {
-            data: events,
-            message: Some("Compétitions récupérées".to_string()),
-            success: true,
-        }),
+        Ok(events) => {
+            let (data, _) = paginate_slice(&events, page, limit);
+            HttpResponse::Ok().json(ApiResponse {
+                data,
+                message: Some("Compétitions récupérées".to_string()),
+                success: true,
+            })
+        }
         Err(e) => db_error_response(e),
     }
 }

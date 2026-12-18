@@ -7,8 +7,8 @@ use crate::services::auth_service::AuthError;
 use crate::AppState;
 use actix_web::{web, HttpResponse};
 use palet_shared::{
-    AddTeamMemberRequest, ApiResponse, CreateTeamRequest, Team, TeamMemberRole,
-    TeamMemberWithPlayer, TeamStatus, UpdateTeamRequest,
+    paginate_slice, AddTeamMemberRequest, ApiResponse, CreateTeamRequest, PaginationParams, Team,
+    TeamMemberRole, TeamMemberWithPlayer, TeamStatus, UpdateTeamRequest,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -18,6 +18,9 @@ pub struct TeamQuery {
     pub club_id: Option<Uuid>,
     pub status: Option<TeamStatus>,
     pub q: Option<String>,
+    // Issue #54 : pagination
+    pub page: Option<i64>,
+    pub limit: Option<i64>,
 }
 
 /// Délègue au mapping partagé (issue #36/#40) : NotFound -> 404,
@@ -42,6 +45,16 @@ async fn team_or_404(state: &web::Data<AppState>, id: Uuid) -> Result<Option<Tea
     )
 )]
 pub async fn get_teams(state: web::Data<AppState>, query: web::Query<TeamQuery>) -> HttpResponse {
+    // Issue #54 : page/limit validés (400 sur invalide) puis appliqués,
+    // comme sur GET /joueurs.
+    let params = PaginationParams {
+        page: query.page,
+        limit: query.limit,
+    };
+    let (page, limit) = match params.validated() {
+        Ok(p) => p,
+        Err(msg) => return crate::handlers::error::bad_request(msg),
+    };
     match state.db.teams.get_teams().await {
         Ok(mut teams) => {
             if let Some(club_id) = query.club_id {
@@ -54,8 +67,9 @@ pub async fn get_teams(state: web::Data<AppState>, query: web::Query<TeamQuery>)
                 let needle = q.to_lowercase();
                 teams.retain(|t| t.name.to_lowercase().contains(&needle));
             }
+            let (data, _) = paginate_slice(&teams, page, limit);
             HttpResponse::Ok().json(ApiResponse {
-                data: teams,
+                data,
                 message: Some("Équipes récupérées".to_string()),
                 success: true,
             })
