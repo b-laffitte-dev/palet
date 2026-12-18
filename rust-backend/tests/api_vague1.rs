@@ -1205,6 +1205,15 @@ async fn competition_inscription_confirmation_et_generation_calendrier() {
     let admin = auth(UserRole::Federation, None);
     let club_admin = auth(UserRole::Club, Some(club_id));
 
+    // Issue #53 : compétition inexistante -> 404 (et non 401 « introuvable »).
+    let resp = post_json!(
+        &app,
+        &format!("/competitions/{}/generer", Uuid::new_v4()),
+        serde_json::json!({}),
+        Some(admin.clone())
+    );
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+
     let resp = post_json!(
         &app,
         "/competitions",

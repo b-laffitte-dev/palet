@@ -49,7 +49,8 @@ pub async fn generate_matches(
         .get_competition(competition_id)
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?
-        .ok_or_else(|| AuthError::Unauthorized("Compétition introuvable".to_string()))?;
+        // Issue #53 : ressource absente -> 404 NotFound (et non 401).
+        .ok_or_else(|| AuthError::NotFound("Compétition introuvable".to_string()))?;
     let team_ids = db
         .competitions
         .get_confirmed_team_ids(competition_id)
