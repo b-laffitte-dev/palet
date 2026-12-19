@@ -17,7 +17,8 @@ interface Issues {
 }
 
 function isDevServerNoise(text: string, url?: string): boolean {
-  // Le favicon n'existe pas (dev comme prod) : pas une erreur applicative.
+  // Sonde /favicon.ico par défaut du navigateur (le vrai favicon est servi
+  // via <link rel="icon" href="/static/favicon.ico">) : pas une erreur applicative.
   if ((url ?? '').includes('favicon')) return true;
   // Les CDN externes (Google Fonts, etc.) ne sont pas une erreur applicative.
   if ((url ?? '').includes('fonts.googleapis.com') || (url ?? '').includes('fonts.gstatic.com')) return true;
