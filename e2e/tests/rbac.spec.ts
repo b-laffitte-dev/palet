@@ -92,6 +92,43 @@ test.describe('API /admin (super admin uniquement)', () => {
     });
     expect(restore.status()).toBe(200);
   });
+
+  test('PUT /admin/users/{id} : club_id forcé à NULL si le rôle effectif n’est pas club (pas de 400)', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' };
+    const list = await request.get(`${API}/clubs`, { headers: h });
+    const clubId = (await list.json()).data.data[0].id;
+
+    // Compte club rattaché au club.
+    const email = `e2e-put-club-${Date.now()}@example.com`;
+    const create = await request.post(`${API}/admin/users`, {
+      headers: h,
+      data: { email, password: 'Password123!', first_name: 'P', last_name: 'U', role: 'club', club_id: clubId },
+    });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const createJson: any = await create.json();
+    const id = createJson.data.id;
+    expect(createJson.data.club_id).toBe(clubId);
+
+    // Rétrogradé en fan en envoyant quand même un club_id -> 200, club_id effacé.
+    const upd = await request.put(`${API}/admin/users/${id}`, {
+      headers: h,
+      data: { role: 'fan', club_id: clubId },
+    });
+    expect(upd.status(), await upd.text()).toBe(200);
+    const updJson: any = await upd.json();
+    expect(updJson.data.role).toBe('fan');
+    expect(updJson.data.club_id).toBeNull();
+
+    // Remettre club + club, puis changer le rôle sans toucher à club_id -> effacé aussi.
+    const up2 = await request.put(`${API}/admin/users/${id}`, { headers: h, data: { role: 'club', club_id: clubId } });
+    expect((await up2.json()).data.club_id).toBe(clubId);
+    const up3 = await request.put(`${API}/admin/users/${id}`, { headers: h, data: { role: 'joueur' } });
+    expect(up3.status(), await up3.text()).toBe(200);
+    expect((await up3.json()).data.club_id).toBeNull();
+
+    await request.delete(`${API}/admin/users/${id}`, { headers: h });
+  });
 });
 
 // ---------------------------------------------------------------------------

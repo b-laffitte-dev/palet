@@ -1,7 +1,7 @@
 //! Panel super admin : CRUD des équipes (`/admin/equipes`).
 
 use crate::components::admin::{confirm_delete, parse_uuid_opt, Field};
-use crate::components::common::{Button, ButtonSize, ButtonVariant};
+use crate::components::common::{Button, ButtonSize, ButtonVariant, ComboOption, Combobox};
 use crate::services::api::ApiService;
 use dioxus::prelude::*;
 use palet_shared::{Club, CreateTeamRequest, Team, TeamStatus, UpdateTeamRequest};
@@ -51,6 +51,13 @@ pub fn TeamsPanel() -> Element {
             .map(|c| c.name.clone())
             .unwrap_or_else(|| id.to_string())
     };
+    let club_options: Vec<ComboOption> = clubs
+        .iter()
+        .map(|c| ComboOption {
+            value: c.id.to_string(),
+            label: format!("{} ({} — {})", c.name, c.code, c.city),
+        })
+        .collect();
 
     let submit = {
         let api = api.clone();
@@ -133,14 +140,11 @@ pub fn TeamsPanel() -> Element {
                     input { class: "page-input w-full", value: "{name}", oninput: move |e| name.set(e.value()), required: true }
                 }
                 Field { label: "Club *",
-                    select {
-                        class: "page-input w-full",
+                    Combobox {
+                        options: club_options.clone(),
                         value: "{club_id}",
-                        onchange: move |e| club_id.set(e.value()),
-                        option { value: "", "— choisir —" }
-                        for c in clubs.clone() {
-                            option { key: "{c.id}", value: "{c.id}", "{c.name}" }
-                        }
+                        on_change: move |v| club_id.set(v),
+                        placeholder: "Rechercher un club…",
                     }
                 }
                 Field { label: "Capitaine (UUID, optionnel)",

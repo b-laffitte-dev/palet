@@ -1,7 +1,7 @@
 //! Panel super admin : CRUD des joueurs (`/admin/joueurs`).
 
 use crate::components::admin::{confirm_delete, empty_to_none, parse_uuid_opt, Field};
-use crate::components::common::{Button, ButtonSize, ButtonVariant};
+use crate::components::common::{Button, ButtonSize, ButtonVariant, ComboOption, Combobox};
 use crate::services::api::ApiService;
 use dioxus::prelude::*;
 use palet_shared::{Club, CreatePlayerRequest, DominantHand, Player};
@@ -70,6 +70,13 @@ pub fn PlayersPanel() -> Element {
             .map(|c| c.name.clone())
             .unwrap_or_else(|| id.to_string())
     };
+    let club_options: Vec<ComboOption> = clubs
+        .iter()
+        .map(|c| ComboOption {
+            value: c.id.to_string(),
+            label: format!("{} ({} — {})", c.name, c.code, c.city),
+        })
+        .collect();
 
     let submit = {
         let api = api.clone();
@@ -211,14 +218,11 @@ pub fn PlayersPanel() -> Element {
                     input { class: "page-input w-full", value: "{category}", oninput: move |e| category.set(e.value()) }
                 }
                 Field { label: "Club *",
-                    select {
-                        class: "page-input w-full",
+                    Combobox {
+                        options: club_options.clone(),
                         value: "{club_id}",
-                        onchange: move |e| club_id.set(e.value()),
-                        option { value: "", "— choisir —" }
-                        for c in clubs.clone() {
-                            option { key: "{c.id}", value: "{c.id}", "{c.name}" }
-                        }
+                        on_change: move |v| club_id.set(v),
+                        placeholder: "Rechercher un club…",
                     }
                 }
                 Field { label: "Numéro de licence",

@@ -323,6 +323,143 @@ async fn crud_users_complet_et_regles_metier() {
     assert_eq!(status, 404);
 }
 
+/// PUT /admin/users/{id} : `club_id` n'a de sens que pour le rôle club.
+/// Au lieu de refuser la requête (400), le backend force `club_id` à NULL
+/// quand le rôle effectif n'est pas `club` : la modification passe quelle que
+/// soit la combinaison envoyée, et un compte non-club ne garde jamais de
+/// rattachement club (cohérent avec PATCH .../role, issue #33).
+#[actix_web::test]
+async fn put_user_club_id_efface_si_role_effectif_non_club() {
+    let h = harness();
+    let app = admin_app(h.state.clone()).await;
+    let sa = token_for(&h.super_admin);
+
+    // Un club valide, puis un compte rôle club rattaché à ce club.
+    let (status, body) = req(
+        &app,
+        Method::POST,
+        "/admin/federations",
+        Some(&sa),
+        Some(json!({"name": "Fede Test", "slug": ""})),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+    let fed_id = id_of(&body);
+    let (status, body) = req(
+        &app,
+        Method::POST,
+        "/admin/clubs",
+        Some(&sa),
+        Some(json!({
+            "name": "Club Test",
+            "code": "CTEST",
+            "city": "Niort",
+            "league": "dep",
+            "division": "D1",
+            "federation_id": fed_id
+        })),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+    let club_id = id_of(&body);
+
+    let (status, body) = req(
+        &app,
+        Method::POST,
+        "/admin/users",
+        Some(&sa),
+        Some(json!({
+            "email": "club-user@example.fr",
+            "password": "Password123!",
+            "first_name": "C",
+            "last_name": "U",
+            "role": "club",
+            "club_id": club_id
+        })),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+    let user_id = id_of(&body);
+    assert_eq!(body["data"]["club_id"], club_id.to_string());
+
+    // 1) Rôle repassé à fan en envoyant quand même un club_id -> 200, club_id effacé.
+    let (status, body) = req(
+        &app,
+        Method::PUT,
+        &format!("/admin/users/{user_id}"),
+        Some(&sa),
+        Some(json!({"role": "fan", "club_id": club_id})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"]["role"], "fan");
+    assert!(
+        body["data"]["club_id"].is_null(),
+        "club_id forcé à NULL : {body}"
+    );
+
+    // 2) Compte club : changement de rôle vers joueur sans toucher à club_id -> effacé aussi.
+    let (status, body) = req(
+        &app,
+        Method::PUT,
+        &format!("/admin/users/{user_id}"),
+        Some(&sa),
+        Some(json!({"role": "club", "club_id": club_id})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"]["club_id"], club_id.to_string());
+    let (status, body) = req(
+        &app,
+        Method::PUT,
+        &format!("/admin/users/{user_id}"),
+        Some(&sa),
+        Some(json!({"role": "joueur"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"]["role"], "joueur");
+    assert!(
+        body["data"]["club_id"].is_null(),
+        "club_id effacé au changement de rôle : {body}"
+    );
+
+    // 3) Rôle club + club_id inconnu -> toujours 404.
+    let (status, _) = req(
+        &app,
+        Method::PUT,
+        &format!("/admin/users/{user_id}"),
+        Some(&sa),
+        Some(json!({"role": "club", "club_id": Uuid::new_v4()})),
+    )
+    .await;
+    assert_eq!(status, 404);
+
+    // 4) Rôle club + club_id valide -> posé (200).
+    let (status, body) = req(
+        &app,
+        Method::PUT,
+        &format!("/admin/users/{user_id}"),
+        Some(&sa),
+        Some(json!({"role": "club", "club_id": club_id})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"]["club_id"], club_id.to_string());
+
+    // 5) Effacement explicite (`club_id: null`) avec rôle club -> 200, club_id NULL.
+    let (status, body) = req(
+        &app,
+        Method::PUT,
+        &format!("/admin/users/{user_id}"),
+        Some(&sa),
+        Some(json!({"club_id": null})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert!(body["data"]["club_id"].is_null());
+}
+
 /// CRUD fédérations (nouveau repository) : slug dérivé du nom, validations, 404.
 #[actix_web::test]
 async fn crud_federations_complet() {

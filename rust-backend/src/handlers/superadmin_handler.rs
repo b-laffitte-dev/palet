@@ -223,8 +223,11 @@ pub async fn admin_get_user(
 
 /// Mise à jour partielle d'un compte — PUT /admin/users/{id}
 ///
-/// `club_id: null` efface le rattachement club. Un super admin ne peut pas
-/// changer son propre rôle ni son propre statut (anti-verrouillage).
+/// `club_id: null` efface le rattachement club. Si le rôle effectif (rôle
+/// demandé, ou rôle actuel si non modifié) n'est pas `club`, `club_id` est
+/// forcé à NULL quoi qu'il arrive : un compte non-club ne porte jamais de
+/// rattachement club. Un super admin ne peut pas changer son propre rôle
+/// ni son propre statut (anti-verrouillage).
 #[utoipa::path(
     put,
     path = "/admin/users/{id}",
@@ -267,12 +270,18 @@ pub async fn admin_update_user(
         Ok(None) => return not_found("Utilisateur introuvable"),
         Err(e) => return db_error_response(e, "lecture de l'utilisateur"),
     };
-    // club_id réservé au rôle club (rôle visé, ou rôle actuel si non modifié).
+    // Issue #33 : club_id n'a de sens que pour le rôle club. Au lieu de
+    // refuser la requête (400), on force club_id à NULL quand le rôle effectif
+    // (rôle visé, ou rôle actuel si non modifié) n'est pas club : la
+    // modification passe quelle que soit la combinaison envoyée, et un
+    // compte non-club ne garde jamais de rattachement club.
     let effective_role = request.role.unwrap_or(existing.role);
-    if request.club_id.is_some() && effective_role != UserRole::Club {
-        return bad_request("club_id ne peut être renseigné que pour le rôle club".to_string());
-    }
-    if let Some(Some(cid)) = request.club_id {
+    let club_id = if effective_role == UserRole::Club {
+        request.club_id
+    } else {
+        Some(None)
+    };
+    if let Some(Some(cid)) = club_id {
         match state.db.clubs.get_club(cid).await {
             Ok(Some(_)) => {}
             Ok(None) => return not_found(&format!("Club {cid} introuvable")),
@@ -306,7 +315,7 @@ pub async fn admin_update_user(
         last_name: request.last_name.map(|s| s.trim().to_string()),
         password_hash,
         role: request.role,
-        club_id: request.club_id,
+        club_id,
         license_number: request.license_number,
         status: request.status,
     };

@@ -4,12 +4,12 @@
 //! refusés côté API avec un 403).
 
 use crate::components::admin::{confirm_delete, empty_to_none, is_self_id, parse_uuid_opt, Field};
-use crate::components::common::{Button, ButtonSize, ButtonVariant};
+use crate::components::common::{Button, ButtonSize, ButtonVariant, ComboOption, Combobox};
 use crate::services::api::ApiService;
 use crate::utils::labels::{role_label, user_status_label};
 use dioxus::prelude::*;
 use palet_shared::{
-    AdminCreateUserRequest, AdminUpdateUserRequest, UserProfile, UserRole, UserStatus,
+    AdminCreateUserRequest, AdminUpdateUserRequest, Club, UserProfile, UserRole, UserStatus,
 };
 use uuid::Uuid;
 
@@ -24,6 +24,14 @@ pub fn UsersPanel(self_id: Option<Uuid>) -> Element {
             let api = api.clone();
             let _v = version();
             async move { api.get_admin_users().await }
+        }
+    });
+    let clubs_res = use_resource({
+        let api = api.clone();
+        move || {
+            let api = api.clone();
+            let _v = version();
+            async move { api.admin_list_clubs().await }
         }
     });
 
@@ -41,6 +49,16 @@ pub fn UsersPanel(self_id: Option<Uuid>) -> Element {
 
     let items: Vec<UserProfile> = match &*resource.read() {
         Some(Ok(v)) => v.clone(),
+        _ => Vec::new(),
+    };
+    let club_options: Vec<ComboOption> = match &*clubs_res.read() {
+        Some(Ok(clubs)) => clubs
+            .iter()
+            .map(|c: &Club| ComboOption {
+                value: c.id.to_string(),
+                label: format!("{} ({} — {})", c.name, c.code, c.city),
+            })
+            .collect(),
         _ => Vec::new(),
     };
 
@@ -75,7 +93,7 @@ pub fn UsersPanel(self_id: Option<Uuid>) -> Element {
             }
             let role_parsed: UserRole = role().parse().unwrap_or(UserRole::Fan);
             let status_parsed: UserStatus = status().parse().unwrap_or(UserStatus::Active);
-            // club_id : vide = inchangé (édition) / aucun (création), uuid = posé.
+            // club_id : vide = aucun (création) / effacé (édition), uuid = posé.
             let club_opt = parse_uuid_opt(&club_id());
             let api = api.clone();
             let mut version = version;
@@ -112,7 +130,11 @@ pub fn UsersPanel(self_id: Option<Uuid>) -> Element {
                             first_name: Some(req.2),
                             last_name: Some(req.3),
                             role: Some(req.4),
-                            club_id: req.6.map(Some),
+                            // Édition : champ vide = effacer le rattachement
+                            // (`Some(None)`), rempli = poser le club. Le backend
+                            // force de toute façon club_id à NULL si le rôle
+                            // effectif n'est pas club.
+                            club_id: Some(req.6),
                             license_number: if req.7.trim().is_empty() {
                                 None
                             } else {
@@ -207,8 +229,14 @@ pub fn UsersPanel(self_id: Option<Uuid>) -> Element {
                         }
                     }
                 }
-                Field { label: "Club (UUID, rôle club uniquement)",
-                    input { class: "page-input w-full", value: "{club_id}", oninput: move |e| club_id.set(e.value()), placeholder: "laisser vide = aucun" }
+                Field { label: "Club (rôle club uniquement)",
+                    Combobox {
+                        options: club_options.clone(),
+                        value: "{club_id}",
+                        on_change: move |v| club_id.set(v),
+                        placeholder: "Rechercher un club…",
+                        allow_empty: true,
+                    }
                 }
                 Field { label: "Numéro de licence",
                     input { class: "page-input w-full", value: "{license_number}", oninput: move |e| license_number.set(e.value()) }
