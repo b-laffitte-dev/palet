@@ -8,15 +8,21 @@
 #
 # En mode full, la DB et l'API lancées par ce script sont arrêtées à la sortie
 # (Ctrl+C) ; les données PostgreSQL restent dans le volume docker `pgdata`.
-# Si la DB tourne déjà (docker compose up), elle est réutilisée et laissée telle quelle.
+# Si la DB tourne déjà (docker compose up) ou si l'API écoute déjà sur :3000,
+# elles sont réutilisées et laissées telles quelles.
 #
 # Prérequis (installés une seule fois) :
 #   rustup target add wasm32-unknown-unknown   (déjà dans rust-toolchain)
 #   cargo install dioxus-cli --locked --version 0.7.10
+#   brew install openssl@3                     (requis par le binaire dx sur macOS ARM)
 #   docker + plugin compose v2                    (mode full uniquement)
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+port_in_use() {
+    lsof -i :"$1" -sTCP:LISTEN -t >/dev/null 2>&1
+}
 
 if ! command -v dx >/dev/null 2>&1; then
     echo "dioxus-cli (dx) introuvable. Installation :"
@@ -40,12 +46,20 @@ if [[ "${1:-}" == "full" ]]; then
         echo "PostgreSQL déjà actif (docker compose) : réutilisé sur le port 5432."
     fi
 
-    echo "Démarrage de l'API backend en local (port 3000)..."
-    cargo run -p palet-backend &
-    API_PID=$!
+    API_STARTED=0
+    if port_in_use 3000; then
+        echo "API déjà active sur le port 3000 : réutilisée."
+    else
+        echo "Démarrage de l'API backend en local (port 3000)..."
+        cargo run -p palet-backend &
+        API_PID=$!
+        API_STARTED=1
+    fi
 
     cleanup() {
-        kill "$API_PID" 2>/dev/null || true
+        if [[ "$API_STARTED" == "1" ]]; then
+            kill "$API_PID" 2>/dev/null || true
+        fi
         if [[ "$DB_STARTED" == "1" ]]; then
             echo "Arrêt de PostgreSQL (données conservées dans le volume pgdata)..."
             docker compose stop db >/dev/null 2>&1 || true
