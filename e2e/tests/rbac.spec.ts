@@ -696,13 +696,16 @@ test.describe('RBAC espace fédéral (API /divisions)', () => {
 // ---------------------------------------------------------------------------
 
 async function seedCompetitionAndTeams(request: APIRequestContext) {
-  const compsRes = await request.get(`${API}/competitions`);
-  const compsJson: any = await compsRes.json();
-  const competitions: any[] = compsJson?.data?.data ?? compsJson?.data ?? [];
+  // Le payload envoie competition_type: 'championship' : l'id doit venir de
+  // /championnats (table championships), pas de /competitions (tournois & co),
+  // sinon le trigger d'intégrité référentielle (migration 0015) bloque l'insert.
+  const champRes = await request.get(`${API}/championnats`);
+  const champJson: any = await champRes.json();
+  const championnats: any[] = champJson?.data?.data ?? champJson?.data ?? [];
   const teamsRes = await request.get(`${API}/equipes`);
   const teamsJson: any = await teamsRes.json();
   const teams: any[] = teamsJson?.data?.data ?? teamsJson?.data ?? [];
-  return { competitionId: competitions[0]?.id, teamIds: teams.map((t: any) => t.id) };
+  return { competitionId: championnats[0]?.id, teamIds: teams.map((t: any) => t.id) };
 }
 
 function matchPayload(competitionId: string, team1: string, team2: string, bestOf?: number) {

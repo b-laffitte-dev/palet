@@ -4,8 +4,8 @@
 
 use actix_web::{web, HttpResponse, Responder};
 use palet_shared::{
-    paginate_slice, ApiResponse, CreateMatchRequest, MancheScore, Match, MatchStatus, MatchWinner,
-    PaginatedResponse, PaginationParams, UpdateMatchRequest,
+    paginate_slice, ApiResponse, CompetitionType, CreateMatchRequest, MancheScore, Match,
+    MatchStatus, MatchWinner, PaginatedResponse, PaginationParams, UpdateMatchRequest,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -232,16 +232,32 @@ pub async fn create_match(
     if let Err(e) = validate_create_match(request.team1_id, request.team2_id, request.best_of) {
         return rules_error_response(e);
     }
-    let comp = match state
-        .db
-        .competitions
-        .get_competition(request.competition_id)
-        .await
-    {
-        Ok(c) => c,
-        Err(e) => return db_error_response(e, "lecture compétition"),
+    // Issue #55 : competition_id est polymorphique — 'championship' référence
+    // championships, les autres types référencent competitions (comme l'exige
+    // le trigger SQL). On valide la bonne table pour renvoyer un 404 propre
+    // au lieu de laisser le trigger lever une violation de FK (409).
+    let comp_exists = if matches!(request.competition_type, CompetitionType::Championship) {
+        match state
+            .db
+            .championships
+            .get_championship(request.competition_id)
+            .await
+        {
+            Ok(c) => c.is_some(),
+            Err(e) => return db_error_response(e, "lecture championnat"),
+        }
+    } else {
+        match state
+            .db
+            .competitions
+            .get_competition(request.competition_id)
+            .await
+        {
+            Ok(c) => c.is_some(),
+            Err(e) => return db_error_response(e, "lecture compétition"),
+        }
     };
-    if comp.is_none() {
+    if !comp_exists {
         return HttpResponse::NotFound().json(ApiResponse::<()> {
             data: (),
             message: Some("Compétition introuvable".to_string()),
