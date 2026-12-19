@@ -1193,6 +1193,15 @@ pub fn save_session(token: &AuthToken, user: &UserProfile) {
     }
 }
 
+/// Persiste uniquement le profil utilisateur (resync `/auth/me` sans re-login).
+pub fn save_user(user: &UserProfile) {
+    if let Some(s) = local_storage() {
+        if let Ok(json) = serde_json::to_string(user) {
+            let _ = s.set_item(KEY_USER, &json);
+        }
+    }
+}
+
 /// Supprime la session (logout)
 pub fn clear_session() {
     if let Some(s) = local_storage() {

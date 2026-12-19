@@ -1,6 +1,7 @@
 //! Main header: gold palet logo, brand, navigation, "S'inscrire" CTA
 
 use crate::hooks::use_auth::use_auth;
+use crate::utils::labels::is_super_admin;
 use crate::utils::nav::{active_section, nav_links};
 use crate::Route;
 use dioxus::prelude::*;
@@ -10,7 +11,10 @@ pub fn SiteHeader() -> Element {
     // Section active déduite de la route courante (pages détail incluses).
     let section = active_section(&use_route::<Route>());
     // Un visiteur non connecté ne voit que la fédération et les actualités.
-    let connected = use_auth().read().is_authenticated();
+    let auth = use_auth();
+    let connected = auth.read().is_authenticated();
+    let user = auth.read().user.clone();
+    let super_admin = user.as_ref().is_some_and(|u| is_super_admin(&u.role));
     let links = nav_links(connected);
 
     rsx! {
@@ -33,6 +37,14 @@ pub fn SiteHeader() -> Element {
                             to: href,
                             class: if section == href { "pv-nav-link active" } else { "pv-nav-link" },
                             "{label}"
+                        }
+                    }
+                    // Espace super admin : lien visible dans la nav principale.
+                    if super_admin {
+                        Link {
+                            to: "/admin",
+                            class: if section == "/admin" { "pv-nav-link active" } else { "pv-nav-link" },
+                            "Administration"
                         }
                     }
                 }

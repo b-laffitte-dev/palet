@@ -18,6 +18,7 @@ pub(crate) fn active_section(route: &Route) -> &'static str {
         Route::Joueurs | Route::PlayerDetail { .. } => "/joueurs",
         Route::Actualites | Route::ActualiteDetail { .. } => "/actualites",
         Route::Federation => "/federation",
+        Route::Admin => "/admin",
         _ => "",
     }
 }

@@ -1,6 +1,6 @@
 //! Main layout component for Palet Vendéen
 
-use super::{Footer, StickyHeader};
+use super::{Footer, MobileNav, StickyHeader};
 use crate::components::home::{SiteHeader, TopBar};
 use crate::hooks::use_auth::use_auth_guard;
 use dioxus::prelude::*;
@@ -28,6 +28,8 @@ pub fn Layout(children: Element) -> Element {
                 }
             }
             Footer {}
+            // Bottom nav mobile (inclut le lien Administration pour le super admin).
+            MobileNav {}
         }
     }
 }

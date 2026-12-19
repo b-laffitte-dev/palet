@@ -116,6 +116,26 @@ pub async fn logout() {
     auth.set(AuthState::default());
 }
 
+/// Resynchronise le profil stocké via `GET /auth/me` (le rôle est relu en
+/// base côté backend, issue #34) : corrige un rôle/club_id modifié après le
+/// login (promotion par un admin) sans attendre une reconnexion — le lien
+/// « Administration » apparaît dès le chargement suivant. Appelé au démarrage
+/// de l'app ; sans token stocké, ne fait rien.
+pub async fn refresh_current_user() {
+    if api::stored_access_token().is_none() {
+        return;
+    }
+    let Ok(user) = ApiService::new().me().await else {
+        return;
+    };
+    api::save_user(&user);
+    let mut auth = use_auth();
+    auth.set(AuthState {
+        user: Some(user),
+        error: None,
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,5 +163,27 @@ mod tests {
         let html = dioxus_ssr::render(&dom);
         assert!(html.contains("auth-probe"), "rendu vide: {html}");
         assert!(html.contains("connecté:false"), "rendu inattendu: {html}");
+    }
+
+    #[component]
+    fn RefreshProbe() -> Element {
+        use_future(|| async move { refresh_current_user().await });
+        rsx! { div { id: "refresh-probe" } }
+    }
+
+    /// Sans token stocké (hors WASM : pas de localStorage), la resync du
+    /// profil au démarrage doit être un no-op sans panic.
+    #[test]
+    fn refresh_current_user_sans_token_est_un_noop() {
+        #[component]
+        fn AppWithRefresh() -> Element {
+            provide_auth();
+            rsx! { RefreshProbe {} }
+        }
+        let mut dom = VirtualDom::new(AppWithRefresh);
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains("refresh-probe"), "rendu vide: {html}");
+        assert!(api::stored_access_token().is_none());
     }
 }

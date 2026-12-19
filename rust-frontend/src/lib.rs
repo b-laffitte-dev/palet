@@ -17,7 +17,7 @@ use dioxus::prelude::*;
 use log::info;
 use wasm_bindgen::prelude::wasm_bindgen;
 
-use hooks::use_auth::provide_auth;
+use hooks::use_auth::{provide_auth, refresh_current_user};
 use pages::{
     actualite_detail::ActualiteDetail, actualites::Actualites, admin::Admin, arbitrage::Arbitrage,
     arbitrage_match::ArbitrageMatch, championship_detail::ChampionnatDetail,
@@ -86,6 +86,9 @@ pub(crate) enum Route {
 #[component]
 fn App() -> Element {
     provide_auth();
+    // Resynchronise le profil (rôle/club) avec /auth/me au chargement :
+    // corrige un rôle promu après le login (lien Administration, gardes).
+    use_future(|| async move { refresh_current_user().await });
     rsx! {
         Router::<Route> {}
     }

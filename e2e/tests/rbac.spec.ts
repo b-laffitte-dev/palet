@@ -1,5 +1,5 @@
 import { test, expect, APIRequestContext } from '@playwright/test';
-import { API, ACCOUNTS, ensureSession, seedSession, sessionFor, sessionForClub } from './session';
+import { API, ACCOUNTS, ensureSession, promote, seedSession, sessionFor, sessionForClub, type Session } from './session';
 
 // ---------------------------------------------------------------------------
 // RBAC : matrice d'accès des routes (garde de route) et endpoints /admin.
@@ -294,9 +294,10 @@ test.describe('garde de route par rôle (UI)', () => {
     await page.goto('/admin', { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await page.waitForSelector('#main *', { timeout: 20_000 });
     expect(page.url()).toContain('/admin');
+    // attendre que la liste des utilisateurs soit chargée (resource async)
+    await expect(page.locator('#main')).toContainText(/administration/i, { timeout: 15_000 });
+    await expect(page.locator('#main')).toContainText(ACCOUNTS.superAdmin.email, { timeout: 15_000 });
     const text = await page.locator('#main').innerText();
-    expect(text.toLowerCase()).toContain('administration');
-    expect(text).toContain(ACCOUNTS.superAdmin.email);
     // les 10 onglets CRUD de l'espace super admin
     for (const label of ['Utilisateurs', 'Clubs', 'Fédérations', 'Divisions', 'Joueurs', 'Équipes', 'Tournois', 'Championnats', 'Matchs', 'Actualités']) {
       expect(text).toContain(label);
@@ -311,6 +312,52 @@ test.describe('garde de route par rôle (UI)', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await page.waitForSelector('#main *', { timeout: 20_000 });
     await expect(page.locator('header a', { hasText: 'Administration' })).toHaveCount(0);
+  });
+
+  test('super admin : lien Administration aussi dans la navigation mobile (bottom nav)', async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const session = await sessionFor(request, 'superAdmin');
+    seedSession(page, session);
+    await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForSelector('#main *', { timeout: 20_000 });
+    // bottom nav mobile (nav fixe) : le lien /admin y est présent
+    await expect(page.locator('nav.fixed a[href="/admin"]').first()).toHaveCount(1, { timeout: 10_000 });
+  });
+
+  test('profil stocké périmé (prénom modifié après login) : resync /auth/me au chargement', async ({ page, request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const email = `e2e-stale-${Date.now()}@example.com`;
+    await request.post(`${API}/auth/register`, {
+      data: { email, password: 'Password123!', first_name: 'Stale', last_name: 'Role' },
+    });
+    const loginRes = await request.post(`${API}/auth/login`, { data: { email, password: 'Password123!' } });
+    const s: any = await loginRes.json();
+    const stale: Session = {
+      access: s.data.token.access_token,
+      refresh: s.data.token.refresh_token,
+      user: JSON.stringify(s.data.user), // profil encore avec l'ancien prénom
+      role: s.data.user.role,
+    };
+    // Modifie le prénom SANS toucher au rôle/statut -> pas de révocation de session.
+    const list = await request.get(`${API}/admin/users`, {
+      headers: { Authorization: `Bearer ${superAdmin.access}` },
+    });
+    const target = (await list.json()).data.find((u: any) => u.email === email);
+    const upd = await request.put(`${API}/admin/users/${target.id}`, {
+      headers: { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' },
+      data: { first_name: 'Resync' },
+    });
+    expect(upd.status(), await upd.text()).toBe(200);
+
+    seedSession(page, stale); // localStorage : profil périmé
+    // page avec Layout (StickyHeader affiche « prénom nom »)
+    await page.goto('/clubs', { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForSelector('#main *', { timeout: 20_000 });
+    // resync /auth/me au démarrage : le header affiche le nouveau prénom
+    await expect(page.locator('body')).toContainText('Resync Role', { timeout: 15_000 });
+    // et le localStorage est persisté
+    const stored = await page.evaluate(() => localStorage.getItem('palet.user') ?? '');
+    expect(stored).toContain('"first_name":"Resync"');
   });
 });
 
