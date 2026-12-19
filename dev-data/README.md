@@ -57,8 +57,14 @@ docker exec -i palet-db-1 psql -U palet -d <base_cible> -f - < dev-data/data.sql
 ## Seed automatique (docker compose)
 
 `init-db.sh` est monté dans `/docker-entrypoint-initdb.d` du service `db`
-(docker-compose.yml) : à la première initialisation du volume `pgdata`,
-PostgreSQL l'exécute et charge la migration baseline
-(`rust-backend/migrations/0001_baseline.sql`, montée dans `/migrations`) puis
-`data.sql` dans la base `palet`. Re-seeder from scratch :
-`docker compose down -v && docker compose up`.
+(**docker-compose.yml uniquement** — build local et CI e2e) : à la première
+initialisation du volume `pgdata`, PostgreSQL l'exécute et charge la
+migration baseline (`rust-backend/migrations/0001_baseline.sql`, montée
+dans `/migrations`) puis `data.sql` dans la base `palet`. Re-seeder from
+scratch : `docker compose down -v && docker compose up`.
+
+> **docker-compose.dev.yml (déployé via `scripts/deploy-dev.sh`) ne monte
+> aucun de ces seeds** : seul le compte super admin par défaut (migration
+> `0011_seed_superadmin.sql`) est inséré, par le backend via les migrations
+> SQLx. Le volume `pgdata` est conservé par défaut entre deux déploiements ;
+> pour repartir d'une base vide sur le serveur : `./scripts/deploy-dev.sh --no-data`.

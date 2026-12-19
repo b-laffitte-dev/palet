@@ -3,7 +3,19 @@
 # sur le registry custom (job docker-dev de .github/workflows/rust-ci.yml).
 #
 #   ./scripts/deploy-dev.sh                          -> déploie le tag "dev" (dernier push CI)
+#   ./scripts/deploy-dev.sh --no-data                -> supprime aussi le volume pgdata :
+#                                                       la base repart à vide (schéma +
+#                                                       super admin par défaut, appliqués
+#                                                       par les migrations SQLx du backend ;
+#                                                       aucune donnée de démo dev-data)
 #   IMAGE_TAG=dev-<sha> ./scripts/deploy-dev.sh      -> déploie un tag précis
+#
+# Données : par défaut, le volume pgdata est CONSERVÉ (les données existantes
+# persistent d'un déploiement à l'autre). Avec --no-data, le volume est
+# supprimé et la base repart à vide. Dans les deux cas, docker-compose.dev.yml
+# ne monte aucun seed (dev-data, init-db.sh) : seul le compte super admin par
+# défaut (migration 0011_seed_superadmin.sql) est inséré, par le backend au
+# démarrage.
 #
 # Prérequis : docker + plugin compose v2, et un clone du dépôt sur le serveur
 # (le script s'exécute depuis la racine du dépôt).
@@ -25,6 +37,24 @@ if [[ -f .env.deploy ]]; then
     set +a
 fi
 
+usage() {
+    # Imprime le bloc de commentaire d'en-tête (lignes 2-28).
+    sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+NO_DATA=0
+for arg in ${1+"$@"}; do
+    case "$arg" in
+        --no-data) NO_DATA=1 ;;
+        -h|--help) usage; exit 0 ;;
+        *)
+            echo "Option inconnue : $arg" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
 : "${DOCKER_REGISTRY:?DOCKER_REGISTRY requis (variable env ou .env.deploy)}"
 : "${DOCKER_LOGIN_USER:?DOCKER_LOGIN_USER requis (variable env ou .env.deploy)}"
 : "${DOCKER_LOGIN_PASS:?DOCKER_LOGIN_PASS requis (variable env ou .env.deploy)}"
@@ -39,7 +69,13 @@ if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
 fi
 
 echo "STOP des services existants (tag ${IMAGE_TAG})..."
-docker compose -f "$COMPOSE_FILE" down
+if [[ "$NO_DATA" == "1" ]]; then
+    echo "--no-data : suppression du volume pgdata (base repartie à vide, super admin seul)."
+    docker compose -f "$COMPOSE_FILE" down -v
+else
+    echo "Volume pgdata conservé (données persistées)."
+    docker compose -f "$COMPOSE_FILE" down
+fi
 
 echo "Cleaning des images locales (tag ${IMAGE_TAG})..."
 docker compose -f "$COMPOSE_FILE" rm --force --stop --all
