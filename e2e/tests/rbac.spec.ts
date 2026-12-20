@@ -306,6 +306,57 @@ test.describe('garde de route par rôle (UI)', () => {
     await expect(page.locator('header a[href="/admin"]').first()).toHaveCount(1);
   });
 
+  test('super admin : modifier un club recharge sa fédération dans le formulaire', async ({ page, request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}` };
+    const suffix = Date.now();
+
+    // Données jetables : une fédération + un club rattaché à celle-ci.
+    const fedName = `E2E Fed ${suffix}`;
+    const fedRes = await request.post(`${API}/admin/federations`, {
+      headers: h,
+      data: { name: fedName, slug: `e2e-fed-${suffix}` },
+    });
+    expect(fedRes.status(), await fedRes.text()).toBe(201);
+    const fedId = (await fedRes.json()).data.id;
+
+    const clubName = `E2E Club ${suffix}`;
+    const clubRes = await request.post(`${API}/admin/clubs`, {
+      headers: h,
+      data: {
+        name: clubName,
+        code: `E2E${suffix}`,
+        city: 'Niort',
+        league: 'Deux-Sèvres',
+        division: 'D1',
+        federation_id: fedId,
+      },
+    });
+    expect(clubRes.status(), await clubRes.text()).toBe(201);
+    const clubId = (await clubRes.json()).data.id;
+
+    try {
+      seedSession(page, superAdmin);
+      await page.goto('/admin', { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      await page.getByRole('button', { name: 'Clubs', exact: true }).click();
+
+      // Attendre que la ligne du club et les options du select soient chargées.
+      const row = page.locator('tr', { hasText: clubName });
+      await expect(row).toBeVisible({ timeout: 15_000 });
+      const federationSelect = page.locator('label', { hasText: 'Fédération' }).locator('select');
+      await expect(federationSelect.locator('option', { hasText: fedName })).toBeAttached({ timeout: 15_000 });
+
+      // Clic sur « Modifier » : le formulaire doit être pré-rempli avec les
+      // valeurs du club, fédération comprise (régression : elle était vidée
+      // et le select restait sur « — choisir — »).
+      await row.getByRole('button', { name: 'Modifier' }).click();
+      await expect(federationSelect).toHaveValue(fedId, { timeout: 10_000 });
+    } finally {
+      await request.delete(`${API}/admin/clubs/${clubId}`, { headers: h });
+      await request.delete(`${API}/admin/federations/${fedId}`, { headers: h });
+    }
+  });
+
   test('joueur : pas de lien Administration dans le header', async ({ page, request }) => {
     const session = await sessionFor(request, 'joueur');
     seedSession(page, session);

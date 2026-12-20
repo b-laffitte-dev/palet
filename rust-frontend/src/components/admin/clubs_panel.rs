@@ -245,7 +245,7 @@ pub fn ClubsPanel() -> Element {
                                                     league.set(c.league.clone());
                                                     division.set(c.division.clone());
                                                     contact_email.set(c.contact_email.clone().unwrap_or_default());
-                                                    federation_id.set(String::new());
+                                                    federation_id.set(c.federation_id.map(|f| f.to_string()).unwrap_or_default());
                                                 }
                                             },
                                             "Modifier"
