@@ -217,6 +217,38 @@ impl ApiService {
         Ok(response.data)
     }
 
+    /// Get divisions assigned to a club — GET /clubs/{id}/divisions
+    pub async fn get_club_divisions(&self, id: uuid::Uuid) -> Result<Vec<Division>, String> {
+        let response: ApiResponse<Vec<Division>> =
+            self.get_json(&format!("/clubs/{id}/divisions")).await?;
+        Ok(response.data)
+    }
+
+    /// Assign a division to a club — POST /clubs/{id}/divisions (fédération+)
+    pub async fn assign_division_to_club(
+        &self,
+        club_id: uuid::Uuid,
+        division_id: uuid::Uuid,
+    ) -> Result<bool, String> {
+        let body = palet_shared::AssignDivisionToClubRequest { division_id };
+        let response: ApiResponse<bool> = self
+            .post_json(&format!("/clubs/{club_id}/divisions"), &body)
+            .await?;
+        Ok(response.data)
+    }
+
+    /// Remove a division from a club — DELETE /clubs/{id}/divisions/{division_id} (fédération+)
+    pub async fn remove_division_from_club(
+        &self,
+        club_id: uuid::Uuid,
+        division_id: uuid::Uuid,
+    ) -> Result<bool, String> {
+        let response: ApiResponse<bool> = self
+            .delete_json(&format!("/clubs/{club_id}/divisions/{division_id}"))
+            .await?;
+        Ok(response.data)
+    }
+
     /// Get all matches — GET /matchs
     pub async fn get_matches(&self) -> Result<Vec<Match>, String> {
         let response: ApiResponse<PaginatedResponse<Match>> = self.get_json("/matchs").await?;

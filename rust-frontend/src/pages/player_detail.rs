@@ -129,7 +129,13 @@ pub fn PlayerDetail(id: String) -> Element {
                                     h3 { "Club" }
                                     match &*club.read() {
                                         Some(Ok(c)) => rsx! {
-                                            p { "{c.name} — {c.city} ({c.league}, {c.division})" }
+                                            p { "{c.name} — {c.city} ({c.league})" }
+                                            if !c.divisions.is_empty() {
+                                                p { class: "muted",
+                                                    "Divisions : "
+                                                    {c.divisions.iter().map(|d| d.name.clone()).collect::<Vec<_>>().join(", ")}
+                                                }
+                                            }
                                             Link { to: "/clubs/{c.id}", class: "text-brand-orange-300 underline", "Voir la fiche club" }
                                         },
                                         Some(Err(e)) => rsx! { p { class: "muted", "{e}" } },

@@ -33,7 +33,15 @@ fn club_roundtrip_json() {
         "city": "La Roche-sur-Yon",
         "postal_code": "85000",
         "league": "Vendée",
-        "division": "D1",
+        "divisions": [{
+            "id": "77777777-7777-7777-7777-777777777777",
+            "name": "D1",
+            "league": "Vendée",
+            "season": "2026-2027",
+            "position": 1,
+            "created_at": "2024-09-01T10:00:00Z",
+            "updated_at": "2024-09-01T10:00:00Z"
+        }],
         "federation_id": null,
         "status": "active",
         "players_count": 42,

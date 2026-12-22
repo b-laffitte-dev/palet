@@ -355,7 +355,7 @@ async fn put_user_club_id_efface_si_role_effectif_non_club() {
             "code": "CTEST",
             "city": "Niort",
             "league": "dep",
-            "division": "D1",
+            "division_ids": [],
             "federation_id": fed_id
         })),
     )
@@ -573,7 +573,7 @@ async fn crud_clubs_complet() {
             "code": "LRPC",
             "city": "La Roche-sur-Yon",
             "league": "Vendée",
-            "division": "D1",
+            "division_ids": [],
             "federation_id": fed_id
         })),
     )
@@ -652,7 +652,7 @@ async fn club_federation_id_valide_persiste_et_404_si_inconnue() {
             "code": "CSF",
             "city": "Niort",
             "league": "Deux-Sèvres",
-            "division": "D1",
+            "division_ids": [],
             "federation_id": Uuid::nil()
         })),
     )
@@ -681,7 +681,7 @@ async fn club_federation_id_valide_persiste_et_404_si_inconnue() {
             "code": "NIO",
             "city": "Niort",
             "league": "Deux-Sèvres",
-            "division": "D1",
+            "division_ids": [],
             "federation_id": fed_id
         })),
     )
@@ -744,7 +744,7 @@ async fn club_code_unique_409_si_doublon() {
     let club = |name: &str| {
         json!({
             "name": name, "code": "DUP", "city": "Niort",
-            "league": "Deux-Sèvres", "division": "D1", "federation_id": fed_id
+            "league": "Deux-Sèvres", "division_ids": [], "federation_id": fed_id
         })
     };
 
@@ -855,7 +855,7 @@ async fn crud_joueurs_et_equipes_complet() {
         Some(&sa),
         Some(json!({
             "name": "Club Test", "code": "CT", "city": "Niort",
-            "league": "Deux-Sèvres", "division": "D1", "federation_id": fed_id
+            "league": "Deux-Sèvres", "division_ids": [], "federation_id": fed_id
         })),
     )
     .await;
@@ -1278,7 +1278,7 @@ async fn crud_matchs_complet_avec_regles_metier() {
         Some(&sa),
         Some(json!({
             "name": "Club Match", "code": "CM", "city": "Niort",
-            "league": "Deux-Sèvres", "division": "D1", "federation_id": fed_id
+            "league": "Deux-Sèvres", "division_ids": [], "federation_id": fed_id
         })),
     )
     .await;

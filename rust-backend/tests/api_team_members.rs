@@ -146,6 +146,7 @@ fn fixture_team(id: Uuid, club_id: Uuid, name: &str) -> Team {
         id,
         name: name.to_string(),
         club_id,
+        division_id: None,
         captain_id: None,
         logo: None,
         stats: TeamStats::default(),
@@ -161,6 +162,7 @@ impl TeamRepository for MockTeamRepository {
         &self,
         _n: String,
         _c: Uuid,
+        _d: Option<Uuid>,
         _cap: Option<Uuid>,
     ) -> Result<Team, DatabaseError> {
         unimplemented!()
@@ -181,6 +183,7 @@ impl TeamRepository for MockTeamRepository {
         &self,
         _id: Uuid,
         _n: Option<String>,
+        _d: Option<Option<Uuid>>,
         _cap: Option<Uuid>,
         _s: Option<TeamStats>,
         _st: Option<TeamStatus>,
@@ -191,6 +194,9 @@ impl TeamRepository for MockTeamRepository {
         unimplemented!()
     }
     async fn get_teams_by_club(&self, _club_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn get_teams_by_division(&self, _division_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
         unimplemented!()
     }
     async fn get_teams_by_status(&self, _s: TeamStatus) -> Result<Vec<Team>, DatabaseError> {

@@ -1006,7 +1006,12 @@ pub async fn admin_create_team(
         state
             .db
             .teams
-            .create_team(request.name, request.club_id, request.captain_id)
+            .create_team(
+                request.name,
+                request.club_id,
+                request.division_id,
+                request.captain_id,
+            )
             .await,
         "Équipe créée",
     )
@@ -1061,7 +1066,14 @@ pub async fn admin_update_team(
         state
             .db
             .teams
-            .update_team(*id, request.name, request.captain_id, None, request.status)
+            .update_team(
+                *id,
+                request.name,
+                request.division_id,
+                request.captain_id,
+                None,
+                request.status,
+            )
             .await,
         "Équipe mise à jour",
         "Équipe introuvable",

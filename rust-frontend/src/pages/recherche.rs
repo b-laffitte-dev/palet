@@ -34,7 +34,13 @@ pub fn Recherche(q: String) -> Element {
                                             for c in &r.clubs {
                                                 Link { to: "/clubs/{c.id}", key: "{c.id}", class: "page-card",
                                                     h3 { "{c.name}" }
-                                                    p { class: "muted", "{c.code} — {c.city} ({c.league}, {c.division})" }
+                                                    p { class: "muted", "{c.code} — {c.city} ({c.league})" }
+                                                    if !c.divisions.is_empty() {
+                                                        p { class: "muted",
+                                                            "Divisions : "
+                                                            {c.divisions.iter().map(|d| d.name.clone()).collect::<Vec<_>>().join(", ")}
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }

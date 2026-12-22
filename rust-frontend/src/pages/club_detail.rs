@@ -71,9 +71,15 @@ pub fn ClubDetail(id: String) -> Element {
                             let email = c.contact_email.clone().unwrap_or_else(|| "—".to_string());
                             let phone = c.contact_phone.clone().unwrap_or_else(|| "—".to_string());
                             let website = c.website.clone().unwrap_or_else(|| "—".to_string());
+                            let divisions_label = if c.divisions.is_empty() {
+                                "Aucune".to_string()
+                            } else {
+                                c.divisions.iter().map(|d| d.name.clone()).collect::<Vec<_>>().join(", ")
+                            };
                             rsx! {
                             h1 { class: "page-title", "{c.name}" }
-                            p { class: "page-sub", "{c.code} — {c.city} {c.postal_code.clone().unwrap_or_default()} · {c.league} · {c.division}" }
+                            p { class: "page-sub", "{c.code} — {c.city} {c.postal_code.clone().unwrap_or_default()} · {c.league}" }
+                            p { class: "page-sub", "Divisions : {divisions_label}" }
                             div { class: "page-detail",
                                 section { class: "page-card",
                                     h3 { "Statistiques" }

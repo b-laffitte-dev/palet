@@ -237,7 +237,7 @@ function bodies(): Record<string, any> {
   return {
     club: {
       name: 'E2E Club', code: `E2E${Date.now()}`, city: 'Niort',
-      league: 'D1', division: 'D1', federation_id: ids.federation ?? UUID0,
+      league: 'D1', division_ids: [], federation_id: ids.federation ?? UUID0,
     },
     match: {
       competition_id: comp, competition_type: 'tournament',
@@ -419,6 +419,61 @@ test.describe('CRUD authentifié (super admin)', () => {
     expect(get.status()).toBe(200);
     const del = await request.delete(`${API}/divisions/${id}`, { headers: auth(superAdmin) });
     expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('club divisions : assign -> list -> remove (migration 0016)', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    // Créer une division et un club de test
+    const divCreate = await request.post(`${API}/admin/divisions`, {
+      headers: h,
+      data: { name: `E2E${Date.now() % 100000}`, league: 'TEST-DIV', season: '2026-2027' },
+    });
+    expect(divCreate.status(), await divCreate.text()).toBeLessThan(300);
+    const divisionId = (await divCreate.json()).data.id;
+
+    const clubCreate = await request.post(`${API}/admin/clubs`, {
+      headers: h,
+      data: {
+        name: 'E2E Club Div', code: `DIV${Date.now()}`, city: 'Niort',
+        league: 'TEST-DIV', division_ids: [], federation_id: ids.federation ?? UUID0,
+      },
+    });
+    expect(clubCreate.status(), await clubCreate.text()).toBeLessThan(300);
+    const clubId = (await clubCreate.json()).data.id;
+
+    try {
+      // Assigner la division au club
+      const assign = await request.post(`${API}/clubs/${clubId}/divisions`, {
+        headers: h,
+        data: { division_id: divisionId },
+      });
+      expect(assign.status(), await assign.text()).toBe(201);
+
+      // Lister les divisions du club
+      const list = await request.get(`${API}/clubs/${clubId}/divisions`, { headers: auth(superAdmin) });
+      expect(list.status()).toBe(200);
+      const divisions = (await list.json()).data;
+      expect(divisions.length).toBe(1);
+      expect(divisions[0].id).toBe(divisionId);
+
+      // Réassigner -> 409 (déjà affectée)
+      const reassign = await request.post(`${API}/clubs/${clubId}/divisions`, {
+        headers: h,
+        data: { division_id: divisionId },
+      });
+      expect(reassign.status()).toBe(409);
+
+      // Retirer la division
+      const remove = await request.delete(`${API}/clubs/${clubId}/divisions/${divisionId}`, { headers: h });
+      expect(remove.status(), await remove.text()).toBe(200);
+
+      // La liste est vide
+      const listAfter = await request.get(`${API}/clubs/${clubId}/divisions`, { headers: auth(superAdmin) });
+      expect((await listAfter.json()).data.length).toBe(0);
+    } finally {
+      await request.delete(`${API}/admin/clubs/${clubId}`, { headers: auth(superAdmin) });
+      await request.delete(`${API}/admin/divisions/${divisionId}`, { headers: auth(superAdmin) });
+    }
   });
 
   test('actualites : create -> get -> update -> delete', async ({ request }) => {
@@ -946,7 +1001,7 @@ test.describe('issues #44-#54 : validations et codes HTTP', () => {
   const h = () => ({ ...auth(superAdmin), 'Content-Type': 'application/json' });
 
   test('issue #44 : POST /admin/clubs, fédération inconnue -> 404, valide -> 201 persistée', async ({ request }) => {
-    const base = { name: 'E2E Club Fed', code: `FED${Date.now()}`, city: 'Niort', league: 'D1', division: 'D1' };
+    const base = { name: 'E2E Club Fed', code: `FED${Date.now()}`, city: 'Niort', league: 'D1', division_ids: [] };
     const ko = await request.post(`${API}/admin/clubs`, {
       headers: h(), data: { ...base, federation_id: UUID0 },
     });
@@ -965,7 +1020,7 @@ test.describe('issues #44-#54 : validations et codes HTTP', () => {
 
   test('issue #45 : deux clubs avec le même code -> le 2e est en 409', async ({ request }) => {
     const code = `DUP${Date.now()}`;
-    const body = { name: 'Club A', code, city: 'Niort', league: 'D1', division: 'D1', federation_id: ids.federation };
+    const body = { name: 'Club A', code, city: 'Niort', league: 'D1', division_ids: [], federation_id: ids.federation };
     const first = await request.post(`${API}/admin/clubs`, { headers: h(), data: body });
     expect(first.status(), await first.text()).toBeLessThan(300);
     const second = await request.post(`${API}/admin/clubs`, { headers: h(), data: { ...body, name: 'Club B' } });

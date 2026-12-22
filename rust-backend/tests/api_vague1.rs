@@ -339,6 +339,7 @@ fn sample_team(id: Uuid, club_id: Uuid, name: &str) -> Team {
         id,
         name: name.to_string(),
         club_id,
+        division_id: None,
         captain_id: None,
         logo: None,
         stats: TeamStats::default(),
@@ -369,9 +370,11 @@ impl TeamRepository for MockTeamRepository {
         &self,
         name: String,
         club_id: Uuid,
+        division_id: Option<Uuid>,
         captain_id: Option<Uuid>,
     ) -> Result<Team, DatabaseError> {
         let mut t = sample_team(Uuid::new_v4(), club_id, &name);
+        t.division_id = division_id;
         t.captain_id = captain_id;
         self.teams.lock().unwrap().push(t.clone());
         Ok(t)
@@ -392,6 +395,7 @@ impl TeamRepository for MockTeamRepository {
         &self,
         id: Uuid,
         name: Option<String>,
+        division_id: Option<Option<Uuid>>,
         captain_id: Option<Uuid>,
         _stats: Option<TeamStats>,
         status: Option<TeamStatus>,
@@ -402,6 +406,9 @@ impl TeamRepository for MockTeamRepository {
         };
         if let Some(n) = name {
             t.name = n;
+        }
+        if let Some(d) = division_id {
+            t.division_id = d;
         }
         if let Some(c) = captain_id {
             t.captain_id = Some(c);
@@ -424,6 +431,16 @@ impl TeamRepository for MockTeamRepository {
             .unwrap()
             .iter()
             .filter(|t| t.club_id == club_id)
+            .cloned()
+            .collect())
+    }
+    async fn get_teams_by_division(&self, division_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
+        Ok(self
+            .teams
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|t| t.division_id == Some(division_id))
             .cloned()
             .collect())
     }

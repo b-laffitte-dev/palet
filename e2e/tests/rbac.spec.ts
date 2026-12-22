@@ -328,7 +328,7 @@ test.describe('garde de route par rôle (UI)', () => {
         code: `E2E${suffix}`,
         city: 'Niort',
         league: 'Deux-Sèvres',
-        division: 'D1',
+        division_ids: [],
         federation_id: fedId,
       },
     });
@@ -652,7 +652,7 @@ test.describe('RBAC espace club (API /clubs)', () => {
     const joueur = await sessionFor(request, 'joueur');
     const res = await request.post(`${API}/clubs`, {
       headers: { Authorization: `Bearer ${joueur.access}`, 'Content-Type': 'application/json' },
-      data: { name: 'Club Interdit', code: 'INT', city: 'Niort', league: 'D1', division: 'D1', federation_id: '00000000-0000-0000-0000-000000000000' },
+      data: { name: 'Club Interdit', code: 'INT', city: 'Niort', league: 'D1', division_ids: [], federation_id: '00000000-0000-0000-0000-000000000000' },
     });
     expect(res.status()).toBe(403);
   });

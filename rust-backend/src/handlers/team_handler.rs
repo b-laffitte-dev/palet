@@ -150,10 +150,29 @@ pub async fn create_team(
 ) -> Result<HttpResponse, AuthError> {
     let request = request.into_inner();
     check_club_scope(&manager.0, request.club_id)?;
+    // Verify the division belongs to the club (if provided)
+    if let Some(div_id) = request.division_id {
+        let club_divisions = state
+            .db
+            .clubs
+            .get_club_divisions(request.club_id)
+            .await
+            .map_err(|e| AuthError::Internal(e.to_string()))?;
+        if !club_divisions.iter().any(|d| d.id == div_id) {
+            return Ok(db_error_response(DatabaseError::ValidationError(
+                "Cette division n'est pas affectée à ce club".to_string(),
+            )));
+        }
+    }
     match state
         .db
         .teams
-        .create_team(request.name, request.club_id, request.captain_id)
+        .create_team(
+            request.name,
+            request.club_id,
+            request.division_id,
+            request.captain_id,
+        )
         .await
     {
         Ok(team) => Ok(HttpResponse::Created().json(ApiResponse {
@@ -196,10 +215,31 @@ pub async fn update_team(
         )));
     };
     check_club_scope(&manager.0, team.club_id)?;
+    // Verify the division belongs to the club (if provided)
+    if let Some(Some(div_id)) = request.division_id {
+        let club_divisions = state
+            .db
+            .clubs
+            .get_club_divisions(team.club_id)
+            .await
+            .map_err(|e| AuthError::Internal(e.to_string()))?;
+        if !club_divisions.iter().any(|d| d.id == div_id) {
+            return Ok(db_error_response(DatabaseError::ValidationError(
+                "Cette division n'est pas affectée à ce club".to_string(),
+            )));
+        }
+    }
     match state
         .db
         .teams
-        .update_team(*id, request.name, request.captain_id, None, request.status)
+        .update_team(
+            *id,
+            request.name,
+            request.division_id,
+            request.captain_id,
+            None,
+            request.status,
+        )
         .await
     {
         Ok(Some(team)) => Ok(HttpResponse::Ok().json(ApiResponse {

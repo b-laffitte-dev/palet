@@ -23,9 +23,19 @@ fn peut_voir_fiche_club(auth: &AuthState, club_id: Uuid) -> bool {
 /// simple carte sinon.
 #[component]
 fn ClubCard(club: Club, avec_lien: bool) -> Element {
+    let divisions_label = if club.divisions.is_empty() {
+        "Aucune division".to_string()
+    } else {
+        club.divisions
+            .iter()
+            .map(|d| d.name.clone())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let contenu = rsx! {
         h3 { "{club.name}" }
-        p { class: "muted", "{club.code} — {club.city} ({club.league}, {club.division})" }
+        p { class: "muted", "{club.code} — {club.city} ({club.league})" }
+        p { class: "muted", "Divisions : {divisions_label}" }
         p { class: "muted", "{club.players_count} joueurs · {club.teams_count} équipes" }
     };
     if avec_lien {

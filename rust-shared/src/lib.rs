@@ -776,7 +776,11 @@ pub struct Club {
 
     // Affiliation
     pub league: String,
-    pub division: String,
+    /// Divisions auxquelles le club est affecté (table jonction
+    /// `club_divisions`). Un club peut jouer dans plusieurs divisions, avec
+    /// une équipe par division.
+    #[serde(default)]
+    pub divisions: Vec<Division>,
     /// Fédération de rattachement (colonne `federation_id`, NULL possible).
     #[serde(default)]
     pub federation_id: Option<Uuid>,
@@ -1016,6 +1020,10 @@ pub struct Team {
     pub id: Uuid,
     pub name: String,
     pub club_id: Uuid,
+    /// Division dans laquelle cette équipe joue (une équipe par division et
+    /// par club). NULL si l'équipe n'est affectée à aucune division.
+    #[serde(default)]
+    pub division_id: Option<Uuid>,
     pub captain_id: Option<Uuid>,
     pub logo: Option<String>,
 
@@ -1622,12 +1630,19 @@ pub struct TeamMemberWithPlayer {
 pub struct CreateTeamRequest {
     pub name: String,
     pub club_id: Uuid,
+    /// Division de rattachement (doit faire partie des divisions du club).
+    #[serde(default)]
+    pub division_id: Option<Uuid>,
     pub captain_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct UpdateTeamRequest {
     pub name: Option<String>,
+    /// `Some(Some(id))` = affecter à cette division, `Some(None)` = retirer
+    /// de la division, `None` = inchangé.
+    #[serde(default, with = "crate::double_option")]
+    pub division_id: Option<Option<Uuid>>,
     pub captain_id: Option<Uuid>,
     pub status: Option<TeamStatus>,
 }
@@ -2085,7 +2100,9 @@ pub struct CreateClubRequest {
     pub city: String,
     pub postal_code: Option<String>,
     pub league: String,
-    pub division: String,
+    /// Divisions initiales du club (IDs de la table `divisions`).
+    #[serde(default)]
+    pub division_ids: Vec<Uuid>,
     pub federation_id: Uuid,
     pub contact_email: Option<String>,
     pub contact_phone: Option<String>,
@@ -2100,7 +2117,11 @@ pub struct UpdateClubRequest {
     pub city: Option<String>,
     pub postal_code: Option<String>,
     pub league: Option<String>,
-    pub division: Option<String>,
+    /// Remplace l'ensemble des divisions du club (table jonction
+    /// `club_divisions`). `None` = inchangé, `Some(vec![])` = retirer toutes
+    /// les divisions.
+    #[serde(default)]
+    pub division_ids: Option<Vec<Uuid>>,
     /// `Some(Some(id))` = rattacher à cette fédération, `Some(None)` =
     /// détacher (NULL), `None` = laisser inchangé.
     #[serde(default, with = "crate::double_option")]
@@ -2108,6 +2129,22 @@ pub struct UpdateClubRequest {
     pub contact_email: Option<String>,
     pub contact_phone: Option<String>,
     pub website: Option<String>,
+}
+
+/// Affectation d'une division à un club — POST /clubs/{id}/divisions.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct AssignDivisionToClubRequest {
+    pub division_id: Uuid,
+}
+
+/// Une affectation club ↔ division avec les infos de la division jointes —
+/// réponse de GET /clubs/{id}/divisions.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct ClubDivision {
+    pub club_id: Uuid,
+    pub division: Division,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]

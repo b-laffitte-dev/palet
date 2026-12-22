@@ -91,6 +91,10 @@ use palet_backend::{
         club_handler::get_clubs,
         club_handler::create_club,
         club_handler::get_club,
+        club_handler::get_club_divisions,
+        club_handler::get_club_division_assignments,
+        club_handler::assign_division_to_club,
+        club_handler::remove_division_from_club,
         match_handler::get_matches,
         match_handler::get_match,
         match_handler::get_matches_by_competition,
@@ -524,7 +528,23 @@ async fn main() -> std::io::Result<()> {
                 web::scope("/clubs")
                     .route("", web::get().to(club_handler::get_clubs))
                     .route("", web::post().to(club_handler::create_club))
-                    .route("/{id}", web::get().to(club_handler::get_club)),
+                    .route("/{id}", web::get().to(club_handler::get_club))
+                    .route(
+                        "/{id}/divisions",
+                        web::get().to(club_handler::get_club_divisions),
+                    )
+                    .route(
+                        "/{id}/divisions",
+                        web::post().to(club_handler::assign_division_to_club),
+                    )
+                    .route(
+                        "/{id}/divisions/assignments",
+                        web::get().to(club_handler::get_club_division_assignments),
+                    )
+                    .route(
+                        "/{id}/divisions/{division_id}",
+                        web::delete().to(club_handler::remove_division_from_club),
+                    ),
             )
             // Match endpoints
             .service(

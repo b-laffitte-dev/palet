@@ -20,12 +20,13 @@ use palet_backend::{
     AppState,
 };
 use palet_shared::{
-    ApiResponse, AppNotification, AvailabilityStatus, AvailabilitySummary, Club, ClubStats,
-    ClubStatus, CompetitionEvent, CompetitionType, CreateClubRequest, CreateCompetitionRequest,
-    CreateNewsRequest, CreatePlayerRequest, Match, MatchAvailability, MatchStatus, MatchWinner,
-    NewsArticle, Player, PlayerStats, Registration, SearchResults, SetAvailabilityRequest,
-    SocialLinks, Team, TeamMember, TeamMemberRole, TeamMemberWithPlayer, TeamStats, TeamStatus,
-    UpdateClubRequest, UpdateCompetitionRequest, UpdateNewsRequest, UserRole, UserStatus,
+    ApiResponse, AppNotification, AvailabilityStatus, AvailabilitySummary, Club, ClubDivision,
+    ClubStats, ClubStatus, CompetitionEvent, CompetitionType, CreateClubRequest,
+    CreateCompetitionRequest, CreateNewsRequest, CreatePlayerRequest, Division, Match,
+    MatchAvailability, MatchStatus, MatchWinner, NewsArticle, Player, PlayerStats, Registration,
+    SearchResults, SetAvailabilityRequest, SocialLinks, Team, TeamMember, TeamMemberRole,
+    TeamMemberWithPlayer, TeamStats, TeamStatus, UpdateClubRequest, UpdateCompetitionRequest,
+    UpdateNewsRequest, UserRole, UserStatus,
 };
 use sqlx::postgres::PgPoolOptions;
 use std::sync::{Arc, Mutex};
@@ -81,7 +82,7 @@ fn fixture_club(id: Uuid, name: &str) -> Club {
         city: "La Roche-sur-Yon".to_string(),
         postal_code: Some("85000".to_string()),
         league: "Vendée".to_string(),
-        division: "D1".to_string(),
+        divisions: vec![],
         federation_id: None,
         status: ClubStatus::Active,
         players_count: 3,
@@ -101,6 +102,7 @@ fn fixture_team(id: Uuid, club_id: Uuid, name: &str) -> Team {
         id,
         name: name.to_string(),
         club_id,
+        division_id: None,
         captain_id: None,
         logo: None,
         stats: TeamStats::default(),
@@ -601,7 +603,7 @@ impl ClubRepository for MockClubRepository {
     async fn get_clubs_by_league(&self, _l: String) -> Result<Vec<Club>, DatabaseError> {
         unimplemented!()
     }
-    async fn get_clubs_by_division(&self, _d: String) -> Result<Vec<Club>, DatabaseError> {
+    async fn get_clubs_by_division(&self, _d: Uuid) -> Result<Vec<Club>, DatabaseError> {
         unimplemented!()
     }
     async fn get_clubs_by_status(&self, _s: ClubStatus) -> Result<Vec<Club>, DatabaseError> {
@@ -614,6 +616,29 @@ impl ClubRepository for MockClubRepository {
         unimplemented!()
     }
     async fn get_club_by_code(&self, _code: &str) -> Result<Option<Club>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn get_club_divisions(&self, _club_id: Uuid) -> Result<Vec<Division>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn add_division_to_club(
+        &self,
+        _club_id: Uuid,
+        _division_id: Uuid,
+    ) -> Result<bool, DatabaseError> {
+        unimplemented!()
+    }
+    async fn remove_division_from_club(
+        &self,
+        _club_id: Uuid,
+        _division_id: Uuid,
+    ) -> Result<bool, DatabaseError> {
+        unimplemented!()
+    }
+    async fn get_club_division_assignments(
+        &self,
+        _club_id: Uuid,
+    ) -> Result<Vec<ClubDivision>, DatabaseError> {
         unimplemented!()
     }
 }
@@ -629,6 +654,7 @@ impl TeamRepository for MockTeamRepository {
         &self,
         _n: String,
         _c: Uuid,
+        _d: Option<Uuid>,
         _cap: Option<Uuid>,
     ) -> Result<Team, DatabaseError> {
         unimplemented!()
@@ -649,6 +675,7 @@ impl TeamRepository for MockTeamRepository {
         &self,
         _id: Uuid,
         _n: Option<String>,
+        _d: Option<Option<Uuid>>,
         _cap: Option<Uuid>,
         _s: Option<TeamStats>,
         _st: Option<TeamStatus>,
@@ -665,6 +692,16 @@ impl TeamRepository for MockTeamRepository {
             .unwrap()
             .iter()
             .filter(|t| t.club_id == club_id)
+            .cloned()
+            .collect())
+    }
+    async fn get_teams_by_division(&self, division_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
+        Ok(self
+            .teams
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|t| t.division_id == Some(division_id))
             .cloned()
             .collect())
     }

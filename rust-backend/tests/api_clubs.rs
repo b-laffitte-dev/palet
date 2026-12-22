@@ -20,8 +20,8 @@ use palet_backend::{
     AppState,
 };
 use palet_shared::{
-    ApiResponse, Club, ClubStatus, CreateClubRequest, PaginatedResponse, SocialLinks,
-    UpdateClubRequest, UserRole, UserStatus,
+    ApiResponse, Club, ClubDivision, ClubStatus, CreateClubRequest, Division, PaginatedResponse,
+    SocialLinks, UpdateClubRequest, UserRole, UserStatus,
 };
 use sqlx::postgres::PgPoolOptions;
 use std::sync::{Arc, Mutex};
@@ -62,7 +62,7 @@ impl ClubRepository for MockClubRepository {
     async fn get_clubs_by_league(&self, _l: String) -> Result<Vec<Club>, DatabaseError> {
         unimplemented!("hors périmètre de ces tests")
     }
-    async fn get_clubs_by_division(&self, _d: String) -> Result<Vec<Club>, DatabaseError> {
+    async fn get_clubs_by_division(&self, _d: Uuid) -> Result<Vec<Club>, DatabaseError> {
         unimplemented!("hors périmètre de ces tests")
     }
     async fn get_clubs_by_status(&self, _s: ClubStatus) -> Result<Vec<Club>, DatabaseError> {
@@ -76,6 +76,29 @@ impl ClubRepository for MockClubRepository {
     }
     async fn get_club_by_code(&self, _code: &str) -> Result<Option<Club>, DatabaseError> {
         unimplemented!()
+    }
+    async fn get_club_divisions(&self, _club_id: Uuid) -> Result<Vec<Division>, DatabaseError> {
+        unimplemented!("hors périmètre de ces tests")
+    }
+    async fn add_division_to_club(
+        &self,
+        _club_id: Uuid,
+        _division_id: Uuid,
+    ) -> Result<bool, DatabaseError> {
+        unimplemented!("hors périmètre de ces tests")
+    }
+    async fn remove_division_from_club(
+        &self,
+        _club_id: Uuid,
+        _division_id: Uuid,
+    ) -> Result<bool, DatabaseError> {
+        unimplemented!("hors périmètre de ces tests")
+    }
+    async fn get_club_division_assignments(
+        &self,
+        _club_id: Uuid,
+    ) -> Result<Vec<ClubDivision>, DatabaseError> {
+        unimplemented!("hors périmètre de ces tests")
     }
 }
 
@@ -177,7 +200,7 @@ fn fixture_club(id: Uuid, name: &str, code: &str) -> Club {
         city: "La Roche-sur-Yon".to_string(),
         postal_code: Some("85000".to_string()),
         league: "Vendée".to_string(),
-        division: "D1".to_string(),
+        divisions: Vec::new(),
         federation_id: None,
         status: ClubStatus::Active,
         players_count: 3,
@@ -459,7 +482,7 @@ async fn create_club_sans_token_401_joueur_403() {
     let app = app_clubs_users!(a, b, vec![user]);
     let body = serde_json::json!({
         "name": "Nouveau", "code": "NEW", "city": "Niort",
-        "league": "D1", "division": "D1", "federation_id": Uuid::new_v4(),
+        "league": "D1", "division_ids": [], "federation_id": Uuid::new_v4(),
     });
 
     let req = test::TestRequest::post()

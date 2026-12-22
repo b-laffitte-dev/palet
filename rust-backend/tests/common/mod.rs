@@ -50,7 +50,7 @@ pub fn sample_club(id: Uuid) -> Club {
         city: "Niort".to_string(),
         postal_code: Some("79000".to_string()),
         league: "Deux-Sèvres".to_string(),
-        division: "D1".to_string(),
+        divisions: vec![],
         federation_id: None,
         status: ClubStatus::Active,
         players_count: 0,
@@ -151,6 +151,7 @@ pub fn sample_team(id: Uuid, name: &str, club_id: Uuid) -> Team {
         id,
         name: name.to_string(),
         club_id,
+        division_id: None,
         captain_id: None,
         logo: None,
         stats: TeamStats::default(),
@@ -613,7 +614,14 @@ impl ClubRepository for MockClubRepository {
         club.code = request.code;
         club.city = request.city;
         club.league = request.league;
-        club.division = request.division;
+        // Migration 0016 : `division: String` -> `division_ids: Vec<Uuid>`.
+        // Le mock n'a pas de référentiel de divisions : on conserve les IDs
+        // dans des `Division` placeholder (seul `id` est significatif).
+        club.divisions = request
+            .division_ids
+            .iter()
+            .map(|&div_id| sample_division(div_id, "Division", &club.league, "2026-2027"))
+            .collect();
         club.federation_id = Some(request.federation_id);
         self.items.lock().unwrap().push(club.clone());
         Ok(club)
@@ -651,8 +659,13 @@ impl ClubRepository for MockClubRepository {
         if let Some(v) = request.league {
             c.league = v;
         }
-        if let Some(v) = request.division {
-            c.division = v;
+        if let Some(ids) = request.division_ids {
+            // `Some(vec![])` = retire toutes les divisions (même sémantique
+            // que le repository Postgres, migration 0016).
+            c.divisions = ids
+                .iter()
+                .map(|&div_id| sample_division(div_id, "Division", &c.league, "2026-2027"))
+                .collect();
         }
         if let Some(v) = request.federation_id {
             c.federation_id = v;
@@ -671,7 +684,7 @@ impl ClubRepository for MockClubRepository {
     async fn get_clubs_by_league(&self, _league: String) -> Result<Vec<Club>, DatabaseError> {
         unimplemented!()
     }
-    async fn get_clubs_by_division(&self, _division: String) -> Result<Vec<Club>, DatabaseError> {
+    async fn get_clubs_by_division(&self, _division_id: Uuid) -> Result<Vec<Club>, DatabaseError> {
         unimplemented!()
     }
     async fn get_clubs_by_status(&self, _status: ClubStatus) -> Result<Vec<Club>, DatabaseError> {
@@ -694,6 +707,37 @@ impl ClubRepository for MockClubRepository {
             .iter()
             .find(|c| c.code == code)
             .cloned())
+    }
+    // Club ↔ Division (table jonction club_divisions, migration 0016)
+    async fn get_club_divisions(&self, club_id: Uuid) -> Result<Vec<Division>, DatabaseError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|c| c.id == club_id)
+            .map(|c| c.divisions.clone())
+            .unwrap_or_default())
+    }
+    async fn add_division_to_club(
+        &self,
+        _club_id: Uuid,
+        _division_id: Uuid,
+    ) -> Result<bool, DatabaseError> {
+        unimplemented!("hors périmètre")
+    }
+    async fn remove_division_from_club(
+        &self,
+        _club_id: Uuid,
+        _division_id: Uuid,
+    ) -> Result<bool, DatabaseError> {
+        unimplemented!("hors périmètre")
+    }
+    async fn get_club_division_assignments(
+        &self,
+        _club_id: Uuid,
+    ) -> Result<Vec<ClubDivision>, DatabaseError> {
+        unimplemented!("hors périmètre")
     }
 }
 
@@ -903,9 +947,11 @@ impl TeamRepository for MockTeamRepository {
         &self,
         name: String,
         club_id: Uuid,
+        division_id: Option<Uuid>,
         captain_id: Option<Uuid>,
     ) -> Result<Team, DatabaseError> {
         let mut t = sample_team(Uuid::new_v4(), &name, club_id);
+        t.division_id = division_id;
         t.captain_id = captain_id;
         self.items.lock().unwrap().push(t.clone());
         Ok(t)
@@ -926,6 +972,7 @@ impl TeamRepository for MockTeamRepository {
         &self,
         team_id: Uuid,
         name: Option<String>,
+        division_id: Option<Option<Uuid>>,
         captain_id: Option<Uuid>,
         _stats: Option<TeamStats>,
         status: Option<TeamStatus>,
@@ -936,6 +983,9 @@ impl TeamRepository for MockTeamRepository {
         };
         if let Some(v) = name {
             t.name = v;
+        }
+        if let Some(d) = division_id {
+            t.division_id = d;
         }
         if captain_id.is_some() {
             t.captain_id = captain_id;
@@ -952,6 +1002,9 @@ impl TeamRepository for MockTeamRepository {
         Ok(items.len() != before)
     }
     async fn get_teams_by_club(&self, _club_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn get_teams_by_division(&self, _division_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
         unimplemented!()
     }
     async fn get_teams_by_status(&self, _status: TeamStatus) -> Result<Vec<Team>, DatabaseError> {

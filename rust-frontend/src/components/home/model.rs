@@ -610,10 +610,19 @@ pub fn hero_from_carousel(sel: &CarouselSelection) -> HeroMatch {
 }
 
 /// Division et ligue d'un match, déduites du club de l'équipe 1 (les matchs de
-/// championnat opposent deux clubs d'une même division).
+/// championnat opposent deux clubs d'une même division). Depuis la migration
+/// 0016, un club peut avoir plusieurs divisions : on retient la première par
+/// ordre de position (affichage carrousel uniquement — la division réelle d'un
+/// match est portée par `teams.division_id`).
 fn match_division(clubs: &[Club], m: &Match) -> (String, String) {
     match clubs.iter().find(|c| c.id == m.team1_id) {
-        Some(c) => (c.division.clone(), c.league.clone()),
+        Some(c) => (
+            c.divisions
+                .first()
+                .map(|d| d.name.clone())
+                .unwrap_or_else(|| "Divers".to_string()),
+            c.league.clone(),
+        ),
         None => ("Divers".to_string(), String::new()),
     }
 }
@@ -917,10 +926,23 @@ fn build_top(tabs: &[DivisionTab]) -> Vec<TopCard> {
 mod tests {
     use super::*;
     use palet_shared::{
-        ChampionshipTeam, CompetitionStatus, CurrentScores, MancheScore, MatchWinner,
+        ChampionshipTeam, CompetitionStatus, CurrentScores, Division, MancheScore, MatchWinner,
         TeamClassificationStatus, TeamStats,
     };
     use time::OffsetDateTime;
+
+    fn test_division(name: &str, league: &str) -> Division {
+        let now = OffsetDateTime::now_utc();
+        Division {
+            id: Uuid::new_v4(),
+            name: name.to_string(),
+            league: league.to_string(),
+            season: "2026-2027".to_string(),
+            position: 1,
+            created_at: now,
+            updated_at: now,
+        }
+    }
 
     fn club(id: Uuid, name: &str, city: &str) -> Club {
         Club {
@@ -933,7 +955,7 @@ mod tests {
             city: city.to_string(),
             postal_code: None,
             league: "Vendée".to_string(),
-            division: "D1".to_string(),
+            divisions: vec![test_division("D1", "Vendée")],
             federation_id: None,
             status: palet_shared::ClubStatus::Active,
             players_count: 0,
@@ -1321,7 +1343,7 @@ mod tests {
 
     fn club_in(id: Uuid, name: &str, division: &str, league: &str) -> Club {
         let mut c = club(id, name, "ville");
-        c.division = division.to_string();
+        c.divisions = vec![test_division(division, league)];
         c.league = league.to_string();
         c
     }

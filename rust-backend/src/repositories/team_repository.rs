@@ -24,6 +24,7 @@ pub trait TeamRepository {
         &self,
         name: String,
         club_id: Uuid,
+        division_id: Option<Uuid>,
         captain_id: Option<Uuid>,
     ) -> Result<Team, DatabaseError>;
     async fn get_team(&self, team_id: Uuid) -> Result<Option<Team>, DatabaseError>;
@@ -32,6 +33,7 @@ pub trait TeamRepository {
         &self,
         team_id: Uuid,
         name: Option<String>,
+        division_id: Option<Option<Uuid>>,
         captain_id: Option<Uuid>,
         stats: Option<TeamStats>,
         status: Option<TeamStatus>,
@@ -40,6 +42,7 @@ pub trait TeamRepository {
 
     // Query Operations
     async fn get_teams_by_club(&self, club_id: Uuid) -> Result<Vec<Team>, DatabaseError>;
+    async fn get_teams_by_division(&self, division_id: Uuid) -> Result<Vec<Team>, DatabaseError>;
     async fn get_teams_by_status(&self, status: TeamStatus) -> Result<Vec<Team>, DatabaseError>;
     async fn get_teams_by_captain(&self, captain_id: Uuid) -> Result<Vec<Team>, DatabaseError>;
 
@@ -89,6 +92,7 @@ impl PostgresTeamRepository {
         let id: Uuid = row.get("id");
         let name: String = row.get("name");
         let club_id: Uuid = row.get("club_id");
+        let division_id: Option<Uuid> = row.get("division_id");
         let captain_id: Option<Uuid> = row.get("captain_id");
         let logo: Option<String> = row.get("logo");
 
@@ -105,6 +109,7 @@ impl PostgresTeamRepository {
             id,
             name,
             club_id,
+            division_id,
             captain_id,
             logo,
             stats,
@@ -121,12 +126,14 @@ impl TeamRepository for PostgresTeamRepository {
         &self,
         name: String,
         club_id: Uuid,
+        division_id: Option<Uuid>,
         captain_id: Option<Uuid>,
     ) -> Result<Team, DatabaseError> {
         let team = Team {
             id: Uuid::new_v4(),
             name,
             club_id,
+            division_id,
             captain_id,
             logo: None,
             stats: TeamStats::default(),
@@ -138,9 +145,9 @@ impl TeamRepository for PostgresTeamRepository {
         // Insert into database
         let query = r#"
             INSERT INTO teams (
-                id, name, club_id, captain_id, logo, stats, status, created_at, updated_at
+                id, name, club_id, division_id, captain_id, logo, stats, status, created_at, updated_at
             ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8, $9
+                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
             )
             RETURNING *
         "#;
@@ -149,6 +156,7 @@ impl TeamRepository for PostgresTeamRepository {
             .bind(team.id)
             .bind(&team.name)
             .bind(team.club_id)
+            .bind(team.division_id)
             .bind(team.captain_id)
             .bind(team.logo)
             .bind(sqlx::types::Json(team.stats))
@@ -189,6 +197,7 @@ impl TeamRepository for PostgresTeamRepository {
         &self,
         team_id: Uuid,
         name: Option<String>,
+        division_id: Option<Option<Uuid>>,
         captain_id: Option<Uuid>,
         stats: Option<TeamStats>,
         status: Option<TeamStatus>,
@@ -202,6 +211,9 @@ impl TeamRepository for PostgresTeamRepository {
         if let Some(name) = name {
             team.name = name;
         }
+        if let Some(div_id) = division_id {
+            team.division_id = div_id;
+        }
         if let Some(captain_id) = captain_id {
             team.captain_id = Some(captain_id);
         }
@@ -214,20 +226,24 @@ impl TeamRepository for PostgresTeamRepository {
 
         team.updated_at = OffsetDateTime::now_utc();
 
-        // Update in database
+        // Update in database (`division_id` : CASE pour permettre NULL).
+        let has_division_update = division_id.is_some();
         let query = r#"
             UPDATE teams SET
                 name = COALESCE($1, name),
-                captain_id = COALESCE($2, captain_id),
-                stats = COALESCE($3, stats),
-                status = COALESCE($4, status),
-                updated_at = $5
-            WHERE id = $6
+                division_id = CASE WHEN $2 THEN $3 ELSE division_id END,
+                captain_id = COALESCE($4, captain_id),
+                stats = COALESCE($5, stats),
+                status = COALESCE($6, status),
+                updated_at = $7
+            WHERE id = $8
             RETURNING *
         "#;
 
         let row = sqlx::query(query)
             .bind(team.name)
+            .bind(has_division_update)
+            .bind(team.division_id)
             .bind(team.captain_id)
             .bind(sqlx::types::Json(team.stats))
             .bind(enum_to_db_string(&team.status))
@@ -253,6 +269,20 @@ impl TeamRepository for PostgresTeamRepository {
         let query = "SELECT * FROM teams WHERE club_id = $1 ORDER BY name";
         let rows = sqlx::query(query)
             .bind(club_id)
+            .fetch_all(&*self.pool)
+            .await?;
+
+        let mut teams = Vec::new();
+        for row in rows {
+            teams.push(Self::row_to_team(row).await?);
+        }
+        Ok(teams)
+    }
+
+    async fn get_teams_by_division(&self, division_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
+        let query = "SELECT * FROM teams WHERE division_id = $1 ORDER BY name";
+        let rows = sqlx::query(query)
+            .bind(division_id)
             .fetch_all(&*self.pool)
             .await?;
 
@@ -478,6 +508,7 @@ impl TeamRepository for MockTeamRepository {
         &self,
         name: String,
         club_id: Uuid,
+        division_id: Option<Uuid>,
         captain_id: Option<Uuid>,
     ) -> Result<Team, DatabaseError> {
         if self.should_fail {
@@ -490,6 +521,7 @@ impl TeamRepository for MockTeamRepository {
             id: Uuid::new_v4(),
             name,
             club_id,
+            division_id,
             captain_id,
             logo: None,
             stats: TeamStats::default(),
@@ -531,6 +563,7 @@ impl TeamRepository for MockTeamRepository {
         &self,
         team_id: Uuid,
         name: Option<String>,
+        division_id: Option<Option<Uuid>>,
         captain_id: Option<Uuid>,
         stats: Option<TeamStats>,
         status: Option<TeamStatus>,
@@ -545,6 +578,9 @@ impl TeamRepository for MockTeamRepository {
         if let Some(team) = teams.iter_mut().find(|t| t.id == team_id) {
             if let Some(name) = name {
                 team.name = name;
+            }
+            if let Some(div_id) = division_id {
+                team.division_id = div_id;
             }
             if let Some(captain_id) = captain_id {
                 team.captain_id = Some(captain_id);
@@ -593,6 +629,23 @@ impl TeamRepository for MockTeamRepository {
             .unwrap()
             .iter()
             .filter(|t| t.club_id == club_id)
+            .cloned()
+            .collect())
+    }
+
+    async fn get_teams_by_division(&self, division_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
+        if self.should_fail {
+            return Err(DatabaseError::ConnectionError(
+                "Mock connection failed".to_string(),
+            ));
+        }
+
+        Ok(self
+            .teams
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|t| t.division_id == Some(division_id))
             .cloned()
             .collect())
     }
