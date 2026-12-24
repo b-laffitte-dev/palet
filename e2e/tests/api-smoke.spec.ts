@@ -1102,3 +1102,128 @@ test.describe('issues #44-#54 : validations et codes HTTP', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Feuille de match (CDSMR 79) — GET public, PUT/DELETE officiels
+// ---------------------------------------------------------------------------
+
+test.describe('feuille de match', () => {
+  const h = () => ({ ...auth(superAdmin), 'Content-Type': 'application/json' });
+
+  test('GET /matchs/{id}/feuille sans feuille -> 404, PUT -> 200, GET -> 200, DELETE -> 200', async ({ request }) => {
+    if (!ids.match) return;
+    const matchId = ids.match;
+
+    // 1. Pas de feuille -> 404
+    const getKo = await request.get(`${API}/matchs/${matchId}/feuille`);
+    expect([200, 404]).toContain(getKo.status());
+
+    // 2. PUT sans auth -> 401
+    const putNoAuth = await request.put(`${API}/matchs/${matchId}/feuille`, {
+      headers: { 'Content-Type': 'application/json' },
+      data: { club_a_id: UUID0, club_b_id: UUID0, date: new Date().toISOString() },
+    });
+    expect(putNoAuth.status()).toBe(401);
+
+    // 3. Récupérer le match pour connaître ses équipes
+    const matchRes = await request.get(`${API}/matchs/${matchId}`, { headers: auth(superAdmin) });
+    expect(matchRes.status()).toBe(200);
+    const match = (await matchRes.json()).data;
+
+    // 4. PUT avec super admin -> 200 (upsert)
+    const sheetPayload = {
+      championnat: 'Championnat E2E',
+      division: 'D1',
+      date: match.date,
+      journee: match.journee ?? 1,
+      heure_debut: '14:00',
+      heure_fin: '16:00',
+      temps_match: '2h00',
+      lieu: match.location ?? 'Salle E2E',
+      club_a_id: match.team1_id,
+      club_b_id: match.team2_id,
+      nom_responsable_a: 'Responsable A',
+      nom_responsable_b: 'Responsable B',
+      joueurs_a: [
+        { position: 1, player_id: null, nom_prenom: 'Joueur A1', licence: 'L001', jeune: false, points_marques: 5, points_encaisses: 3 },
+      ],
+      joueurs_b: [
+        { position: 1, player_id: null, nom_prenom: 'Joueur B1', licence: 'L002', jeune: true, points_marques: 3, points_encaisses: 5 },
+      ],
+      score_a: 13,
+      score_b: 8,
+      plaque: 'PLAQUE-01',
+      exempts_a: 0,
+      exempts_b: 1,
+      remarques: 'Match de test E2E',
+    };
+
+    const put = await request.put(`${API}/matchs/${matchId}/feuille`, {
+      headers: h(),
+      data: sheetPayload,
+    });
+    expect(put.status(), await put.text()).toBe(200);
+    const created = (await put.json()).data;
+    expect(created.championnat).toBe('Championnat E2E');
+    expect(created.score_a).toBe(13);
+    expect(created.score_b).toBe(8);
+    expect(created.joueurs_a).toHaveLength(1);
+
+    // 5. GET avec feuille -> 200
+    const get = await request.get(`${API}/matchs/${matchId}/feuille`);
+    expect(get.status()).toBe(200);
+    const fetched = (await get.json()).data;
+    expect(fetched.id).toBe(created.id);
+    expect(fetched.championnat).toBe('Championnat E2E');
+
+    // 6. PUT update -> 200 (même match_id, upsert)
+    const putUpdate = await request.put(`${API}/matchs/${matchId}/feuille`, {
+      headers: h(),
+      data: { ...sheetPayload, score_a: 15, score_b: 10 },
+    });
+    expect(putUpdate.status(), await putUpdate.text()).toBe(200);
+    const updated = (await putUpdate.json()).data;
+    expect(updated.id).toBe(created.id); // même id (upsert)
+    expect(updated.score_a).toBe(15);
+
+    // 7. PUT avec club incohérent -> 400
+    const putBadClub = await request.put(`${API}/matchs/${matchId}/feuille`, {
+      headers: h(),
+      data: { ...sheetPayload, club_a_id: UUID0 },
+    });
+    expect(putBadClub.status()).toBe(400);
+
+    // 8. PUT avec plus de 6 joueurs -> 400
+    const tooManyPlayers = Array.from({ length: 7 }, (_, i) => ({
+      position: i + 1,
+      player_id: null,
+      nom_prenom: `Joueur ${i + 1}`,
+      licence: null,
+      jeune: false,
+      points_marques: null,
+      points_encaisses: null,
+    }));
+    const putTooMany = await request.put(`${API}/matchs/${matchId}/feuille`, {
+      headers: h(),
+      data: { ...sheetPayload, joueurs_a: tooManyPlayers },
+    });
+    expect(putTooMany.status()).toBe(400);
+
+    // 9. DELETE sans auth -> 401
+    const delNoAuth = await request.delete(`${API}/matchs/${matchId}/feuille`);
+    expect(delNoAuth.status()).toBe(401);
+
+    // 10. DELETE avec super admin -> 200
+    const del = await request.delete(`${API}/matchs/${matchId}/feuille`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBe(200);
+
+    // 11. GET après DELETE -> 404
+    const getAfterDel = await request.get(`${API}/matchs/${matchId}/feuille`);
+    expect(getAfterDel.status()).toBe(404);
+  });
+
+  test('GET /matchs/{uuid-inconnu}/feuille -> 404 (match introuvable)', async ({ request }) => {
+    const res = await request.get(`${API}/matchs/${UUID0}/feuille`);
+    expect(res.status()).toBe(404);
+  });
+});

@@ -14,6 +14,7 @@ pub use crate::repositories::{
     division_repository::{DivisionRepository, PostgresDivisionRepository},
     federation_repository::{FederationRepository, PostgresFederationRepository},
     match_repository::{MatchRepository, PostgresMatchRepository},
+    match_sheet_repository::{MatchSheetRepository, PostgresMatchSheetRepository},
     news_repository::{NewsRepository, PostgresNewsRepository},
     notification_repository::{NotificationRepository, PostgresNotificationRepository},
     player_repository::{PlayerRepository, PostgresPlayerRepository},
@@ -101,6 +102,7 @@ impl From<String> for DatabaseError {
 pub struct Database {
     pool: Arc<PgPool>,
     pub matches: Arc<dyn MatchRepository + Send + Sync>,
+    pub match_sheets: Arc<dyn MatchSheetRepository + Send + Sync>,
     pub championships: Arc<dyn ChampionshipRepository + Send + Sync>,
     pub clubs: Arc<dyn ClubRepository + Send + Sync>,
     pub players: Arc<dyn PlayerRepository + Send + Sync>,
@@ -122,6 +124,7 @@ impl Database {
         Self {
             pool: pool.clone(),
             matches: Arc::new(PostgresMatchRepository::new(pool.clone())),
+            match_sheets: Arc::new(PostgresMatchSheetRepository::new(pool.clone())),
             championships: Arc::new(PostgresChampionshipRepository::new(pool.clone())),
             clubs: Arc::new(PostgresClubRepository::new(pool.clone())),
             players: Arc::new(PostgresPlayerRepository::new(pool.clone())),

@@ -14,6 +14,7 @@ pub mod connexion;
 pub mod federation;
 pub mod home;
 pub mod inscription;
+pub mod match_sheet;
 pub mod mon_club;
 pub mod not_found;
 pub mod notifications;

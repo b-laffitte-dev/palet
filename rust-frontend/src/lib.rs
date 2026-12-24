@@ -23,9 +23,9 @@ use pages::{
     arbitrage_match::ArbitrageMatch, championship_detail::ChampionnatDetail,
     championships::Championnats, club_detail::ClubDetail, clubs::Clubs, compte::MonCompte,
     connexion::Connexion, federation::Federation, home::Home, inscription::Inscription,
-    mon_club::MonClub, not_found::NotFound, notifications::Notifications,
-    player_detail::PlayerDetail, players::Joueurs, recherche::Recherche,
-    tournament_detail::TournamentDetail, tournaments::Tournois,
+    match_sheet::MatchSheetPage, mon_club::MonClub, not_found::NotFound,
+    notifications::Notifications, player_detail::PlayerDetail, players::Joueurs,
+    recherche::Recherche, tournament_detail::TournamentDetail, tournaments::Tournois,
 };
 
 /// Route definitions
@@ -62,6 +62,8 @@ pub(crate) enum Route {
     Arbitrage,
     #[route("/arbitrage/:id")]
     ArbitrageMatch { id: String },
+    #[route("/matchs/:id/feuille")]
+    MatchSheetPage { id: String },
     #[route("/recherche/:q")]
     Recherche { q: String },
     #[route("/notifications")]

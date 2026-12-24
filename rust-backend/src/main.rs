@@ -19,9 +19,9 @@ use palet_backend::{
     db::Database,
     handlers::{
         admin_handler, auth_handler, availability_handler, championship_handler, club_handler,
-        competition_handler, division_handler, error, health_handler, match_handler, news_handler,
-        notification_handler, player_handler, search_handler, stats_handler, superadmin_handler,
-        team_handler,
+        competition_handler, division_handler, error, health_handler, match_handler,
+        match_sheet_handler, news_handler, notification_handler, player_handler, search_handler,
+        stats_handler, superadmin_handler, team_handler,
     },
     AppState,
 };
@@ -107,6 +107,9 @@ use palet_backend::{
         match_handler::add_manche,
         match_handler::verify_match,
         match_handler::unverify_match,
+        match_sheet_handler::get_match_sheet,
+        match_sheet_handler::upsert_match_sheet,
+        match_sheet_handler::delete_match_sheet,
         availability_handler::get_dispos,
         availability_handler::set_dispo,
         search_handler::search,
@@ -580,6 +583,18 @@ async fn main() -> std::io::Result<()> {
                     .route(
                         "/{id}/unverify",
                         web::post().to(match_handler::unverify_match),
+                    )
+                    .route(
+                        "/{id}/feuille",
+                        web::get().to(match_sheet_handler::get_match_sheet),
+                    )
+                    .route(
+                        "/{id}/feuille",
+                        web::put().to(match_sheet_handler::upsert_match_sheet),
+                    )
+                    .route(
+                        "/{id}/feuille",
+                        web::delete().to(match_sheet_handler::delete_match_sheet),
                     ),
             )
             // Recherche globale

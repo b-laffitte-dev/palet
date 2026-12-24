@@ -1592,6 +1592,124 @@ pub struct CurrentScores {
 }
 
 // ============================================
+// FEUILLE DE MATCH (Match Sheet)
+// ============================================
+
+/// Joueur inscrit sur la feuille de match (jusqu'à 6 par équipe, P-1 à P-6).
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct MatchSheetPlayer {
+    /// Numéro de poste sur la feuille (1 à 6, correspond à P-1 … P-6).
+    pub position: i32,
+    /// Joueur licencié référencé (si sélectionné dans l'effectif).
+    pub player_id: Option<Uuid>,
+    /// Nom / Prénom saisi sur la feuille.
+    pub nom_prenom: String,
+    /// Numéro de licence.
+    pub licence: Option<String>,
+    /// Indicateur « Jeune » (case à cocher sur la feuille papier).
+    pub jeune: bool,
+    /// Points marqués par ce joueur.
+    pub points_marques: Option<i32>,
+    /// Points encaissés par ce joueur.
+    pub points_encaisses: Option<i32>,
+}
+
+/// Feuille de match officielle (Commission Deux-Sévrienne du Palet).
+///
+/// Reprend le formulaire papier « Feuille de Match 2026-2027 » : clubs A/B,
+/// championnat, division, date, journée, horaires, composition des équipes
+/// (P-1 à P-6), scores, signatures des responsables et remarques.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct MatchSheet {
+    pub id: Uuid,
+    pub match_id: Uuid,
+
+    // En-tête
+    pub championnat: Option<String>,
+    pub division: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub date: OffsetDateTime,
+    pub journee: Option<i32>,
+    pub heure_debut: Option<String>,
+    pub heure_fin: Option<String>,
+    pub temps_match: Option<String>,
+    pub lieu: Option<String>,
+
+    // Clubs
+    pub club_a_id: Uuid,
+    pub club_b_id: Uuid,
+    pub nom_responsable_a: Option<String>,
+    pub nom_responsable_b: Option<String>,
+
+    // Composition (P-1 à P-6 par équipe)
+    pub joueurs_a: Vec<MatchSheetPlayer>,
+    pub joueurs_b: Vec<MatchSheetPlayer>,
+
+    // Scores
+    pub score_a: Option<i32>,
+    pub score_b: Option<i32>,
+    pub plaque: Option<String>,
+    pub exempts_a: Option<i32>,
+    pub exempts_b: Option<i32>,
+
+    // Pied de feuille
+    pub remarques: Option<String>,
+    pub signature_a: Option<String>,
+    pub signature_b: Option<String>,
+
+    // Timestamps
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: OffsetDateTime,
+}
+
+impl Identifiable for MatchSheet {
+    fn id(&self) -> &Uuid {
+        &self.id
+    }
+}
+
+impl Timestamped for MatchSheet {
+    fn created_at(&self) -> &OffsetDateTime {
+        &self.created_at
+    }
+    fn updated_at(&self) -> &OffsetDateTime {
+        &self.updated_at
+    }
+}
+
+/// Requête de création / mise à jour d'une feuille de match.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
+pub struct UpsertMatchSheetRequest {
+    pub championnat: Option<String>,
+    pub division: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub date: OffsetDateTime,
+    pub journee: Option<i32>,
+    pub heure_debut: Option<String>,
+    pub heure_fin: Option<String>,
+    pub temps_match: Option<String>,
+    pub lieu: Option<String>,
+    pub club_a_id: Uuid,
+    pub club_b_id: Uuid,
+    pub nom_responsable_a: Option<String>,
+    pub nom_responsable_b: Option<String>,
+    #[serde(default)]
+    pub joueurs_a: Vec<MatchSheetPlayer>,
+    #[serde(default)]
+    pub joueurs_b: Vec<MatchSheetPlayer>,
+    pub score_a: Option<i32>,
+    pub score_b: Option<i32>,
+    pub plaque: Option<String>,
+    pub exempts_a: Option<i32>,
+    pub exempts_b: Option<i32>,
+    pub remarques: Option<String>,
+    pub signature_a: Option<String>,
+    pub signature_b: Option<String>,
+}
+
+// ============================================
 // TEAM MEMBERSHIP (effectifs des équipes)
 // ============================================
 

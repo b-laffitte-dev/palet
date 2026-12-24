@@ -107,6 +107,7 @@ pub fn MatchTable(matches: Vec<Match>, teams: Vec<Team>, clubs: Vec<Club>) -> El
                                 th { "Score" }
                                 th { "Lieu" }
                                 th { "Statut" }
+                                th { "Feuille" }
                             }
                         }
                         tbody {
@@ -117,6 +118,9 @@ pub fn MatchTable(matches: Vec<Match>, teams: Vec<Team>, clubs: Vec<Club>) -> El
                                     td { "{row.score}" }
                                     td { "{row.location}" }
                                     td { span { class: "badge", "{row.status}" } }
+                                    td {
+                                        Link { to: "/matchs/{row.id}/feuille", class: "badge", "Voir" }
+                                    }
                                 }
                             }
                         }

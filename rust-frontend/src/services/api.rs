@@ -14,9 +14,10 @@
 use palet_shared::{
     ApiResponse, AppNotification, AuthResponse, AuthToken, AvailabilitySummary, Championship,
     ChampionshipClassification, Club, ClubStats, CompetitionEvent, CompetitionStats,
-    CreateDivisionRequest, Division, LoginRequest, Match, MatchAvailability, NewsArticle,
-    PaginatedResponse, Player, PlayerStats, RefreshTokenRequest, RegisterRequest, Registration,
-    SearchResults, SetAvailabilityRequest, Team, TeamMemberWithPlayer, UnreadCount, UserProfile,
+    CreateDivisionRequest, Division, LoginRequest, Match, MatchAvailability, MatchSheet,
+    NewsArticle, PaginatedResponse, Player, PlayerStats, RefreshTokenRequest, RegisterRequest,
+    Registration, SearchResults, SetAvailabilityRequest, Team, TeamMemberWithPlayer, UnreadCount,
+    UpsertMatchSheetRequest, UserProfile,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -567,6 +568,35 @@ impl ApiService {
         let response: ApiResponse<Match> =
             self.post_empty(&format!("/matchs/{id}/unverify")).await?;
         Ok(response.data)
+    }
+
+    // --------------------------------------------
+    // Feuille de match (CDSMR 79)
+    // --------------------------------------------
+
+    /// Get the match sheet — GET /matchs/{id}/feuille (public)
+    pub async fn get_match_sheet(&self, id: uuid::Uuid) -> Result<MatchSheet, String> {
+        let response: ApiResponse<MatchSheet> =
+            self.get_json(&format!("/matchs/{id}/feuille")).await?;
+        Ok(response.data)
+    }
+
+    /// Create or update the match sheet — PUT /matchs/{id}/feuille (official+)
+    pub async fn upsert_match_sheet(
+        &self,
+        id: uuid::Uuid,
+        request: &UpsertMatchSheetRequest,
+    ) -> Result<MatchSheet, String> {
+        let response: ApiResponse<MatchSheet> = self
+            .put_json(&format!("/matchs/{id}/feuille"), request)
+            .await?;
+        Ok(response.data)
+    }
+
+    /// Delete the match sheet — DELETE /matchs/{id}/feuille (official+)
+    pub async fn delete_match_sheet(&self, id: uuid::Uuid) -> Result<bool, String> {
+        let response: ApiResponse<()> = self.delete_json(&format!("/matchs/{id}/feuille")).await?;
+        Ok(response.success)
     }
 
     // --------------------------------------------

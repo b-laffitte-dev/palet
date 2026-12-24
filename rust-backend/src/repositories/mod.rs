@@ -11,6 +11,7 @@ pub mod division_repository;
 pub mod enum_conv;
 pub mod federation_repository;
 pub mod match_repository;
+pub mod match_sheet_repository;
 pub mod news_repository;
 pub mod notification_repository;
 pub mod player_repository;

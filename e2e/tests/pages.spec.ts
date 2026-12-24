@@ -245,6 +245,12 @@ test('page /cette-route-nexiste-pas sans erreur', async ({ page }) => {
   await expectPageSansErreur(page, '/cette-route-nexiste-pas');
 });
 
+// Feuille de match : page publique de consultation (/matchs/{id}/feuille).
+test('page feuille de match sans erreur', async ({ page }) => {
+  if (!ids.match) return;
+  await expectPageSansErreur(page, `/matchs/${ids.match}/feuille`);
+});
+
 // Le blog (/actualites) : article à la une + grille de cartes + filtres.
 test('blog : la liste affiche un article à la une et une grille de cartes', async ({ page }) => {
   const issues = await visit(page, '/actualites', session);

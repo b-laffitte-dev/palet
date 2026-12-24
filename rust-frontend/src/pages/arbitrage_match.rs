@@ -204,6 +204,9 @@ pub fn ArbitrageMatch(id: String) -> Element {
                                 if let Some(loc) = &m.location {
                                     p { class: "page-sub", "Lieu : {loc}" }
                                 }
+                                p { class: "page-sub",
+                                    Link { to: "/matchs/{m.id}/feuille", class: "badge", "Feuille de match" }
+                                }
                                 section { class: "page-card",
                                     h3 { "Score" }
                                     p { "{score_line}" }
