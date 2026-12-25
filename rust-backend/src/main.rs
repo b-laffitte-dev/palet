@@ -262,7 +262,12 @@ async fn main() -> std::io::Result<()> {
     // Create database wrapper
     let database = Database::new(pool.clone());
     if let Err(e) = database.initialize().await {
+        // Fail-fast : démarrer sur un schéma incomplet produit des 500 en
+        // cascade et fuit le verrou advisory de migration (qui bloque alors
+        // tout second démarrage). Même traitement que la config ou la
+        // connexion : on s'arrête nettement au lieu de servir du cassé.
         error!("Failed to initialize database schema: {:?}", e);
+        std::process::exit(1);
     }
     if !config.seed_dir.is_empty() && config.environment != "production" {
         if let Err(e) = palet_backend::db::seed_dev_data(&pool, &config.seed_dir).await {

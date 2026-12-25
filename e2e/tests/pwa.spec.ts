@@ -37,8 +37,11 @@ test.describe('PWA — coquille installable', () => {
     const res = await request.get('/sw.js');
     expect(res.status()).toBe(200);
     const body = await res.text();
-    expect(body).toContain("addEventListener('fetch'");
-    expect(body).toContain("addEventListener('install'");
+    // `dx serve` minifie sw.js en dev (guillemets doubles) alors que nginx
+    // sert le fichier source (guillemets simples) : on vérifie la présence
+    // des gestionnaires, pas le style de quotes ni le formatage.
+    expect(body).toMatch(/addEventListener\(["']fetch["']/);
+    expect(body).toMatch(/addEventListener\(["']install["']/);
   });
 
   test('index.html : liens manifest/icônes et meta theme-color', async ({ page }) => {
