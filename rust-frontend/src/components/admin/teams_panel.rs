@@ -3,9 +3,11 @@
 //! Depuis la migration 0016, une équipe peut être rattachée à une division
 //! (parmi celles affectées à son club). Une seule équipe par (club, division).
 
-use crate::components::admin::{confirm_delete, parse_uuid_opt, Field};
+use crate::components::admin::{spawn_action, Feedback, Field, RowActions};
 use crate::components::common::{Button, ButtonSize, ButtonVariant, ComboOption, Combobox};
+use crate::components::layout::read_list;
 use crate::services::api::ApiService;
+use crate::utils::forms::{confirm_delete, parse_uuid_opt};
 use dioxus::prelude::*;
 use palet_shared::{Club, CreateTeamRequest, Team, TeamStatus, UpdateTeamRequest};
 use uuid::Uuid;
@@ -40,14 +42,8 @@ pub fn TeamsPanel() -> Element {
     let busy = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
-    let items: Vec<Team> = match &*teams_res.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
-    let clubs: Vec<Club> = match &*clubs_res.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
+    let items: Vec<Team> = read_list(&teams_res.read());
+    let clubs: Vec<Club> = read_list(&clubs_res.read());
     let club_name = |id: Uuid| -> String {
         clubs
             .iter()
@@ -101,15 +97,6 @@ pub fn TeamsPanel() -> Element {
             let status_parsed: TeamStatus = status().parse().unwrap_or(TeamStatus::Active);
             let div_id = parse_uuid_opt(&division_id());
             let api = api.clone();
-            let mut version = version;
-            let mut busy = busy;
-            let mut feedback = feedback;
-            let mut editing = editing;
-            let mut name = name;
-            let mut club_id = club_id;
-            let mut division_id = division_id;
-            let mut captain_id = captain_id;
-            let mut status = status;
             let editing_id = editing();
             let req = (
                 name(),
@@ -118,46 +105,44 @@ pub fn TeamsPanel() -> Element {
                 parse_uuid_opt(&captain_id()),
                 status_parsed,
             );
-            spawn(async move {
-                busy.set(true);
-                feedback.set(None);
-                let result = if let Some(id) = editing_id {
-                    api.admin_update_team(
-                        id,
-                        &UpdateTeamRequest {
-                            name: Some(req.0),
-                            division_id: Some(req.2),
+            spawn_action(
+                busy,
+                feedback,
+                version,
+                async move {
+                    feedback.set(None);
+                    if let Some(id) = editing_id {
+                        api.admin_update_team(
+                            id,
+                            &UpdateTeamRequest {
+                                name: Some(req.0),
+                                division_id: Some(req.2),
+                                captain_id: req.3,
+                                status: Some(req.4),
+                            },
+                        )
+                        .await
+                        .map(|t| format!("« {} » mise à jour", t.name))
+                    } else {
+                        api.admin_create_team(&CreateTeamRequest {
+                            name: req.0,
+                            club_id: req.1,
+                            division_id: req.2,
                             captain_id: req.3,
-                            status: Some(req.4),
-                        },
-                    )
-                    .await
-                    .map(|t| format!("« {} » mise à jour", t.name))
-                } else {
-                    api.admin_create_team(&CreateTeamRequest {
-                        name: req.0,
-                        club_id: req.1,
-                        division_id: req.2,
-                        captain_id: req.3,
-                    })
-                    .await
-                    .map(|t| format!("« {} » créée", t.name))
-                };
-                match result {
-                    Ok(msg) => {
-                        feedback.set(Some((true, msg)));
-                        editing.set(None);
-                        name.set(String::new());
-                        club_id.set(String::new());
-                        division_id.set(String::new());
-                        captain_id.set(String::new());
-                        status.set("active".to_string());
+                        })
+                        .await
+                        .map(|t| format!("« {} » créée", t.name))
                     }
-                    Err(e) => feedback.set(Some((false, e))),
-                }
-                version.set(version() + 1);
-                busy.set(false);
-            });
+                },
+                move || {
+                    editing.set(None);
+                    name.set(String::new());
+                    club_id.set(String::new());
+                    division_id.set(String::new());
+                    captain_id.set(String::new());
+                    status.set("active".to_string());
+                },
+            );
         }
     };
 
@@ -232,9 +217,7 @@ pub fn TeamsPanel() -> Element {
                 }
             }
 
-            if let Some((ok, msg)) = &*feedback.read() {
-                p { class: if *ok { "page-sub" } else { "page-error" }, "{msg}" }
-            }
+            Feedback { feedback: feedback() }
 
             if items.is_empty() {
                 p { class: "page-empty", "Aucune équipe." }
@@ -250,53 +233,42 @@ pub fn TeamsPanel() -> Element {
                                     td { "{division_name(t.division_id)}" }
                                     td { "{t.stats.wins} / {t.stats.matches}" }
                                     td { "{t.status.as_str()}" }
-                                    td { class: "whitespace-nowrap",
-                                        Button {
-                                            variant: ButtonVariant::Ghost,
-                                            size: ButtonSize::S,
-                                            onclick: {
-                                                let t = t.clone();
-                                                move |_| {
-                                                    editing.set(Some(t.id));
-                                                    name.set(t.name.clone());
-                                                    club_id.set(t.club_id.to_string());
-                                                    division_id.set(t.division_id.map(|d| d.to_string()).unwrap_or_default());
-                                                    captain_id.set(t.captain_id.map(|c| c.to_string()).unwrap_or_default());
-                                                    status.set(t.status.as_str().to_string());
+                                    RowActions {
+                                        on_edit: {
+                                            let t = t.clone();
+                                            move |_| {
+                                                editing.set(Some(t.id));
+                                                name.set(t.name.clone());
+                                                club_id.set(t.club_id.to_string());
+                                                division_id.set(t.division_id.map(|d| d.to_string()).unwrap_or_default());
+                                                captain_id.set(t.captain_id.map(|c| c.to_string()).unwrap_or_default());
+                                                status.set(t.status.as_str().to_string());
+                                            }
+                                        },
+                                        on_delete: {
+                                            let api = api.clone();
+                                            let t = t.clone();
+                                            move |_| {
+                                                if !confirm_delete("l'équipe", &t.name) {
+                                                    return;
                                                 }
-                                            },
-                                            "Modifier"
-                                        }
-                                        Button {
-                                            variant: ButtonVariant::Danger,
-                                            size: ButtonSize::S,
-                                            disabled: busy(),
-                                            onclick: {
                                                 let api = api.clone();
-                                                let t = t.clone();
-                                                move |_| {
-                                                    if !confirm_delete("l'équipe", &t.name) {
-                                                        return;
-                                                    }
-                                                    let api = api.clone();
-                                                    let mut version = version;
-                                                    let mut busy = busy;
-                                                    let mut feedback = feedback;
-                                                    let id = t.id;
-                                                    let label = t.name.clone();
-                                                    spawn(async move {
-                                                        busy.set(true);
-                                                        match api.admin_delete_team(id).await {
-                                                            Ok(_) => feedback.set(Some((true, format!("« {label} » supprimée")))),
-                                                            Err(e) => feedback.set(Some((false, e))),
-                                                        }
-                                                        version.set(version() + 1);
-                                                        busy.set(false);
-                                                    });
-                                                }
-                                            },
-                                            "Supprimer"
-                                        }
+                                                let id = t.id;
+                                                let label = t.name.clone();
+                                                spawn_action(
+                                                    busy,
+                                                    feedback,
+                                                    version,
+                                                    async move {
+                                                        api.admin_delete_team(id)
+                                                            .await
+                                                            .map(|_| format!("« {label} » supprimée"))
+                                                    },
+                                                    || {},
+                                                );
+                                            }
+                                        },
+                                        busy: busy(),
                                     }
                                 }
                             }

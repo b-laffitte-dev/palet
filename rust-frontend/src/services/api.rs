@@ -218,44 +218,6 @@ impl ApiService {
         Ok(response.data)
     }
 
-    /// Get divisions assigned to a club — GET /clubs/{id}/divisions
-    pub async fn get_club_divisions(&self, id: uuid::Uuid) -> Result<Vec<Division>, String> {
-        let response: ApiResponse<Vec<Division>> =
-            self.get_json(&format!("/clubs/{id}/divisions")).await?;
-        Ok(response.data)
-    }
-
-    /// Assign a division to a club — POST /clubs/{id}/divisions (fédération+)
-    pub async fn assign_division_to_club(
-        &self,
-        club_id: uuid::Uuid,
-        division_id: uuid::Uuid,
-    ) -> Result<bool, String> {
-        let body = palet_shared::AssignDivisionToClubRequest { division_id };
-        let response: ApiResponse<bool> = self
-            .post_json(&format!("/clubs/{club_id}/divisions"), &body)
-            .await?;
-        Ok(response.data)
-    }
-
-    /// Remove a division from a club — DELETE /clubs/{id}/divisions/{division_id} (fédération+)
-    pub async fn remove_division_from_club(
-        &self,
-        club_id: uuid::Uuid,
-        division_id: uuid::Uuid,
-    ) -> Result<bool, String> {
-        let response: ApiResponse<bool> = self
-            .delete_json(&format!("/clubs/{club_id}/divisions/{division_id}"))
-            .await?;
-        Ok(response.data)
-    }
-
-    /// Get all matches — GET /matchs
-    pub async fn get_matches(&self) -> Result<Vec<Match>, String> {
-        let response: ApiResponse<PaginatedResponse<Match>> = self.get_json("/matchs").await?;
-        Ok(response.data.data)
-    }
-
     /// Get matches filtered by status — GET /matchs/status/{status}
     ///
     /// `status` is one of: scheduled, in_progress, completed, postponed,
@@ -406,19 +368,14 @@ impl ApiService {
         club_id: Option<uuid::Uuid>,
         category: Option<&str>,
     ) -> Result<Vec<Player>, String> {
-        let mut path = "/joueurs?".to_string();
-        let mut sep = "";
-        if let Some(q) = q {
-            path.push_str(&format!("{sep}q={}", url_encode(q)));
-            sep = "&";
-        }
-        if let Some(id) = club_id {
-            path.push_str(&format!("{sep}club_id={id}"));
-            sep = "&";
-        }
-        if let Some(c) = category {
-            path.push_str(&format!("{sep}category={}", url_encode(c)));
-        }
+        let path = format!(
+            "/joueurs?{}",
+            query_string(&[
+                ("q", q.map(url_encode)),
+                ("club_id", club_id.map(|id| id.to_string())),
+                ("category", category.map(url_encode)),
+            ])
+        );
         let response: ApiResponse<Vec<Player>> = self.get_json(&path).await?;
         Ok(response.data)
     }
@@ -435,20 +392,15 @@ impl ApiService {
         club_id: Option<uuid::Uuid>,
         q: Option<&str>,
     ) -> Result<Vec<Team>, String> {
-        let mut path = "/equipes?limit=100".to_string();
-        if let Some(id) = club_id {
-            path.push_str(&format!("&club_id={id}"));
-        }
-        if let Some(q) = q {
-            path.push_str(&format!("&q={}", url_encode(q)));
-        }
+        let path = format!(
+            "/equipes?{}",
+            query_string(&[
+                ("limit", Some("100".to_string())),
+                ("club_id", club_id.map(|id| id.to_string())),
+                ("q", q.map(url_encode)),
+            ])
+        );
         let response: ApiResponse<Vec<Team>> = self.get_json(&path).await?;
-        Ok(response.data)
-    }
-
-    /// Get a team — GET /equipes/{id}
-    pub async fn get_equipe(&self, id: uuid::Uuid) -> Result<Team, String> {
-        let response: ApiResponse<Team> = self.get_json(&format!("/equipes/{id}")).await?;
         Ok(response.data)
     }
 
@@ -469,15 +421,14 @@ impl ApiService {
         competition_type: Option<&str>,
         status: Option<&str>,
     ) -> Result<Vec<CompetitionEvent>, String> {
-        let mut path = "/competitions?limit=100".to_string();
-        let mut sep = "&";
-        if let Some(t) = competition_type {
-            path.push_str(&format!("{sep}type={t}"));
-            sep = "&";
-        }
-        if let Some(s) = status {
-            path.push_str(&format!("{sep}status={s}"));
-        }
+        let path = format!(
+            "/competitions?{}",
+            query_string(&[
+                ("limit", Some("100".to_string())),
+                ("type", competition_type.map(str::to_string)),
+                ("status", status.map(str::to_string)),
+            ])
+        );
         let response: ApiResponse<Vec<CompetitionEvent>> = self.get_json(&path).await?;
         Ok(response.data)
     }
@@ -593,12 +544,6 @@ impl ApiService {
         Ok(response.data)
     }
 
-    /// Delete the match sheet — DELETE /matchs/{id}/feuille (official+)
-    pub async fn delete_match_sheet(&self, id: uuid::Uuid) -> Result<bool, String> {
-        let response: ApiResponse<()> = self.delete_json(&format!("/matchs/{id}/feuille")).await?;
-        Ok(response.success)
-    }
-
     // --------------------------------------------
     // Effectifs — espace club
     // --------------------------------------------
@@ -644,15 +589,14 @@ impl ApiService {
         category: Option<&str>,
         q: Option<&str>,
     ) -> Result<Vec<NewsArticle>, String> {
-        let mut path = "/actualites?limit=100".to_string();
-        let mut sep = "&";
-        if let Some(c) = category {
-            path.push_str(&format!("{sep}category={}", url_encode(c)));
-            sep = "&";
-        }
-        if let Some(q) = q {
-            path.push_str(&format!("{sep}q={}", url_encode(q)));
-        }
+        let path = format!(
+            "/actualites?{}",
+            query_string(&[
+                ("limit", Some("100".to_string())),
+                ("category", category.map(url_encode)),
+                ("q", q.map(url_encode)),
+            ])
+        );
         let response: ApiResponse<Vec<NewsArticle>> = self.get_json(&path).await?;
         Ok(response.data)
     }
@@ -757,64 +701,65 @@ impl ApiService {
 
     /// Liste tous les utilisateurs — GET /admin/users (super admin uniquement)
     pub async fn get_admin_users(&self) -> Result<Vec<UserProfile>, String> {
-        let response: ApiResponse<Vec<UserProfile>> = self.get_json("/admin/users").await?;
-        Ok(response.data)
-    }
-
-    /// Change le rôle d'un utilisateur — PATCH /admin/users/{id}/role (super admin)
-    pub async fn set_user_role(
-        &self,
-        id: uuid::Uuid,
-        role: palet_shared::UserRole,
-    ) -> Result<UserProfile, String> {
-        let response: ApiResponse<UserProfile> = self
-            .request_json(
-                "PATCH",
-                &format!("/admin/users/{id}/role"),
-                Some(&palet_shared::UpdateUserRoleRequest {
-                    role,
-                    club_id: None,
-                    license_number: None,
-                }),
-            )
-            .await?;
-        Ok(response.data)
-    }
-
-    /// Change le statut d'un compte — PATCH /admin/users/{id}/status (super admin)
-    pub async fn set_user_status(
-        &self,
-        id: uuid::Uuid,
-        status: palet_shared::UserStatus,
-    ) -> Result<UserProfile, String> {
-        let response: ApiResponse<UserProfile> = self
-            .request_json(
-                "PATCH",
-                &format!("/admin/users/{id}/status"),
-                Some(&palet_shared::UpdateUserStatusRequest { status }),
-            )
-            .await?;
-        Ok(response.data)
+        self.admin_list("users").await
     }
 
     // ============================================
     // Espace super admin — CRUD de tous les objets métier (/admin/*)
     // ============================================
 
+    /// GET /admin/{resource} — liste (`ApiResponse<Vec<T>>`).
+    async fn admin_list<T: DeserializeOwned>(&self, resource: &str) -> Result<Vec<T>, String> {
+        let response: ApiResponse<Vec<T>> = self.get_json(&format!("/admin/{resource}")).await?;
+        Ok(response.data)
+    }
+
+    /// POST /admin/{resource} — création (`ApiResponse<T>`).
+    async fn admin_create<T: DeserializeOwned>(
+        &self,
+        resource: &str,
+        body: &impl Serialize,
+    ) -> Result<T, String> {
+        let response: ApiResponse<T> = self.post_json(&format!("/admin/{resource}"), body).await?;
+        Ok(response.data)
+    }
+
+    /// GET /admin/{resource}/{id} — détail (`ApiResponse<T>`).
+    async fn admin_get<T: DeserializeOwned>(
+        &self,
+        resource: &str,
+        id: uuid::Uuid,
+    ) -> Result<T, String> {
+        let response: ApiResponse<T> = self.get_json(&format!("/admin/{resource}/{id}")).await?;
+        Ok(response.data)
+    }
+
+    /// PUT /admin/{resource}/{id} — mise à jour (`ApiResponse<T>`).
+    async fn admin_update<T: DeserializeOwned>(
+        &self,
+        resource: &str,
+        id: uuid::Uuid,
+        body: &impl Serialize,
+    ) -> Result<T, String> {
+        let response: ApiResponse<T> = self
+            .put_json(&format!("/admin/{resource}/{id}"), body)
+            .await?;
+        Ok(response.data)
+    }
+
+    /// DELETE /admin/{resource}/{id} — suppression (`ApiResponse<bool>`).
+    async fn admin_delete(&self, resource: &str, id: uuid::Uuid) -> Result<bool, String> {
+        let response: ApiResponse<bool> =
+            self.delete_json(&format!("/admin/{resource}/{id}")).await?;
+        Ok(response.data)
+    }
+
     /// Crée un compte avec le rôle choisi — POST /admin/users
     pub async fn admin_create_user(
         &self,
         request: &palet_shared::AdminCreateUserRequest,
     ) -> Result<UserProfile, String> {
-        let response: ApiResponse<UserProfile> = self.post_json("/admin/users", request).await?;
-        Ok(response.data)
-    }
-
-    /// Détail d'un compte — GET /admin/users/{id}
-    pub async fn admin_get_user(&self, id: uuid::Uuid) -> Result<UserProfile, String> {
-        let response: ApiResponse<UserProfile> =
-            self.get_json(&format!("/admin/users/{id}")).await?;
-        Ok(response.data)
+        self.admin_create("users", request).await
     }
 
     /// Mise à jour partielle d'un compte — PUT /admin/users/{id}
@@ -823,22 +768,17 @@ impl ApiService {
         id: uuid::Uuid,
         request: &palet_shared::AdminUpdateUserRequest,
     ) -> Result<UserProfile, String> {
-        let response: ApiResponse<UserProfile> = self
-            .put_json(&format!("/admin/users/{id}"), request)
-            .await?;
-        Ok(response.data)
+        self.admin_update("users", id, request).await
     }
 
     /// Supprime un compte — DELETE /admin/users/{id}
     pub async fn admin_delete_user(&self, id: uuid::Uuid) -> Result<bool, String> {
-        let response: ApiResponse<bool> = self.delete_json(&format!("/admin/users/{id}")).await?;
-        Ok(response.data)
+        self.admin_delete("users", id).await
     }
 
     /// Liste tous les clubs — GET /admin/clubs
     pub async fn admin_list_clubs(&self) -> Result<Vec<Club>, String> {
-        let response: ApiResponse<Vec<Club>> = self.get_json("/admin/clubs").await?;
-        Ok(response.data)
+        self.admin_list("clubs").await
     }
 
     /// Crée un club — POST /admin/clubs
@@ -846,14 +786,12 @@ impl ApiService {
         &self,
         request: &palet_shared::CreateClubRequest,
     ) -> Result<Club, String> {
-        let response: ApiResponse<Club> = self.post_json("/admin/clubs", request).await?;
-        Ok(response.data)
+        self.admin_create("clubs", request).await
     }
 
     /// Détail d'un club — GET /admin/clubs/{id}
     pub async fn admin_get_club(&self, id: uuid::Uuid) -> Result<Club, String> {
-        let response: ApiResponse<Club> = self.get_json(&format!("/admin/clubs/{id}")).await?;
-        Ok(response.data)
+        self.admin_get("clubs", id).await
     }
 
     /// Mise à jour d'un club — PUT /admin/clubs/{id}
@@ -862,23 +800,17 @@ impl ApiService {
         id: uuid::Uuid,
         request: &palet_shared::UpdateClubRequest,
     ) -> Result<Club, String> {
-        let response: ApiResponse<Club> = self
-            .put_json(&format!("/admin/clubs/{id}"), request)
-            .await?;
-        Ok(response.data)
+        self.admin_update("clubs", id, request).await
     }
 
     /// Supprime un club — DELETE /admin/clubs/{id}
     pub async fn admin_delete_club(&self, id: uuid::Uuid) -> Result<bool, String> {
-        let response: ApiResponse<bool> = self.delete_json(&format!("/admin/clubs/{id}")).await?;
-        Ok(response.data)
+        self.admin_delete("clubs", id).await
     }
 
     /// Liste toutes les fédérations — GET /admin/federations
     pub async fn admin_list_federations(&self) -> Result<Vec<palet_shared::Federation>, String> {
-        let response: ApiResponse<Vec<palet_shared::Federation>> =
-            self.get_json("/admin/federations").await?;
-        Ok(response.data)
+        self.admin_list("federations").await
     }
 
     /// Crée une fédération — POST /admin/federations
@@ -886,9 +818,7 @@ impl ApiService {
         &self,
         request: &palet_shared::CreateFederationRequest,
     ) -> Result<palet_shared::Federation, String> {
-        let response: ApiResponse<palet_shared::Federation> =
-            self.post_json("/admin/federations", request).await?;
-        Ok(response.data)
+        self.admin_create("federations", request).await
     }
 
     /// Détail d'une fédération — GET /admin/federations/{id}
@@ -896,9 +826,7 @@ impl ApiService {
         &self,
         id: uuid::Uuid,
     ) -> Result<palet_shared::Federation, String> {
-        let response: ApiResponse<palet_shared::Federation> =
-            self.get_json(&format!("/admin/federations/{id}")).await?;
-        Ok(response.data)
+        self.admin_get("federations", id).await
     }
 
     /// Mise à jour d'une fédération — PUT /admin/federations/{id}
@@ -907,24 +835,17 @@ impl ApiService {
         id: uuid::Uuid,
         request: &palet_shared::UpdateFederationRequest,
     ) -> Result<palet_shared::Federation, String> {
-        let response: ApiResponse<palet_shared::Federation> = self
-            .put_json(&format!("/admin/federations/{id}"), request)
-            .await?;
-        Ok(response.data)
+        self.admin_update("federations", id, request).await
     }
 
     /// Supprime une fédération — DELETE /admin/federations/{id}
     pub async fn admin_delete_federation(&self, id: uuid::Uuid) -> Result<bool, String> {
-        let response: ApiResponse<bool> = self
-            .delete_json(&format!("/admin/federations/{id}"))
-            .await?;
-        Ok(response.data)
+        self.admin_delete("federations", id).await
     }
 
     /// Liste toutes les divisions — GET /admin/divisions
     pub async fn admin_list_divisions(&self) -> Result<Vec<Division>, String> {
-        let response: ApiResponse<Vec<Division>> = self.get_json("/admin/divisions").await?;
-        Ok(response.data)
+        self.admin_list("divisions").await
     }
 
     /// Crée une division — POST /admin/divisions
@@ -932,15 +853,12 @@ impl ApiService {
         &self,
         request: &palet_shared::CreateDivisionRequest,
     ) -> Result<Division, String> {
-        let response: ApiResponse<Division> = self.post_json("/admin/divisions", request).await?;
-        Ok(response.data)
+        self.admin_create("divisions", request).await
     }
 
     /// Détail d'une division — GET /admin/divisions/{id}
     pub async fn admin_get_division(&self, id: uuid::Uuid) -> Result<Division, String> {
-        let response: ApiResponse<Division> =
-            self.get_json(&format!("/admin/divisions/{id}")).await?;
-        Ok(response.data)
+        self.admin_get("divisions", id).await
     }
 
     /// Mise à jour d'une division — PUT /admin/divisions/{id}
@@ -949,23 +867,17 @@ impl ApiService {
         id: uuid::Uuid,
         request: &palet_shared::UpdateDivisionRequest,
     ) -> Result<Division, String> {
-        let response: ApiResponse<Division> = self
-            .put_json(&format!("/admin/divisions/{id}"), request)
-            .await?;
-        Ok(response.data)
+        self.admin_update("divisions", id, request).await
     }
 
     /// Supprime une division — DELETE /admin/divisions/{id}
     pub async fn admin_delete_division(&self, id: uuid::Uuid) -> Result<bool, String> {
-        let response: ApiResponse<bool> =
-            self.delete_json(&format!("/admin/divisions/{id}")).await?;
-        Ok(response.data)
+        self.admin_delete("divisions", id).await
     }
 
     /// Liste tous les joueurs — GET /admin/joueurs
     pub async fn admin_list_players(&self) -> Result<Vec<Player>, String> {
-        let response: ApiResponse<Vec<Player>> = self.get_json("/admin/joueurs").await?;
-        Ok(response.data)
+        self.admin_list("joueurs").await
     }
 
     /// Crée un joueur — POST /admin/joueurs
@@ -973,14 +885,12 @@ impl ApiService {
         &self,
         request: &palet_shared::CreatePlayerRequest,
     ) -> Result<Player, String> {
-        let response: ApiResponse<Player> = self.post_json("/admin/joueurs", request).await?;
-        Ok(response.data)
+        self.admin_create("joueurs", request).await
     }
 
     /// Détail d'un joueur — GET /admin/joueurs/{id}
     pub async fn admin_get_player(&self, id: uuid::Uuid) -> Result<Player, String> {
-        let response: ApiResponse<Player> = self.get_json(&format!("/admin/joueurs/{id}")).await?;
-        Ok(response.data)
+        self.admin_get("joueurs", id).await
     }
 
     /// Mise à jour complète d'un joueur — PUT /admin/joueurs/{id}
@@ -989,22 +899,17 @@ impl ApiService {
         id: uuid::Uuid,
         request: &palet_shared::CreatePlayerRequest,
     ) -> Result<Player, String> {
-        let response: ApiResponse<Player> = self
-            .put_json(&format!("/admin/joueurs/{id}"), request)
-            .await?;
-        Ok(response.data)
+        self.admin_update("joueurs", id, request).await
     }
 
     /// Supprime un joueur — DELETE /admin/joueurs/{id}
     pub async fn admin_delete_player(&self, id: uuid::Uuid) -> Result<bool, String> {
-        let response: ApiResponse<bool> = self.delete_json(&format!("/admin/joueurs/{id}")).await?;
-        Ok(response.data)
+        self.admin_delete("joueurs", id).await
     }
 
     /// Liste toutes les équipes — GET /admin/equipes
     pub async fn admin_list_teams(&self) -> Result<Vec<Team>, String> {
-        let response: ApiResponse<Vec<Team>> = self.get_json("/admin/equipes").await?;
-        Ok(response.data)
+        self.admin_list("equipes").await
     }
 
     /// Crée une équipe — POST /admin/equipes
@@ -1012,14 +917,12 @@ impl ApiService {
         &self,
         request: &palet_shared::CreateTeamRequest,
     ) -> Result<Team, String> {
-        let response: ApiResponse<Team> = self.post_json("/admin/equipes", request).await?;
-        Ok(response.data)
+        self.admin_create("equipes", request).await
     }
 
     /// Détail d'une équipe — GET /admin/equipes/{id}
     pub async fn admin_get_team(&self, id: uuid::Uuid) -> Result<Team, String> {
-        let response: ApiResponse<Team> = self.get_json(&format!("/admin/equipes/{id}")).await?;
-        Ok(response.data)
+        self.admin_get("equipes", id).await
     }
 
     /// Mise à jour d'une équipe — PUT /admin/equipes/{id}
@@ -1028,23 +931,17 @@ impl ApiService {
         id: uuid::Uuid,
         request: &palet_shared::UpdateTeamRequest,
     ) -> Result<Team, String> {
-        let response: ApiResponse<Team> = self
-            .put_json(&format!("/admin/equipes/{id}"), request)
-            .await?;
-        Ok(response.data)
+        self.admin_update("equipes", id, request).await
     }
 
     /// Supprime une équipe — DELETE /admin/equipes/{id}
     pub async fn admin_delete_team(&self, id: uuid::Uuid) -> Result<bool, String> {
-        let response: ApiResponse<bool> = self.delete_json(&format!("/admin/equipes/{id}")).await?;
-        Ok(response.data)
+        self.admin_delete("equipes", id).await
     }
 
     /// Liste toutes les compétitions (tournois/coupes) — GET /admin/competitions
     pub async fn admin_list_competitions(&self) -> Result<Vec<CompetitionEvent>, String> {
-        let response: ApiResponse<Vec<CompetitionEvent>> =
-            self.get_json("/admin/competitions").await?;
-        Ok(response.data)
+        self.admin_list("competitions").await
     }
 
     /// Crée une compétition — POST /admin/competitions
@@ -1052,16 +949,12 @@ impl ApiService {
         &self,
         request: &palet_shared::CreateCompetitionRequest,
     ) -> Result<CompetitionEvent, String> {
-        let response: ApiResponse<CompetitionEvent> =
-            self.post_json("/admin/competitions", request).await?;
-        Ok(response.data)
+        self.admin_create("competitions", request).await
     }
 
     /// Détail d'une compétition — GET /admin/competitions/{id}
     pub async fn admin_get_competition(&self, id: uuid::Uuid) -> Result<CompetitionEvent, String> {
-        let response: ApiResponse<CompetitionEvent> =
-            self.get_json(&format!("/admin/competitions/{id}")).await?;
-        Ok(response.data)
+        self.admin_get("competitions", id).await
     }
 
     /// Mise à jour d'une compétition — PUT /admin/competitions/{id}
@@ -1070,24 +963,17 @@ impl ApiService {
         id: uuid::Uuid,
         request: &palet_shared::UpdateCompetitionRequest,
     ) -> Result<CompetitionEvent, String> {
-        let response: ApiResponse<CompetitionEvent> = self
-            .put_json(&format!("/admin/competitions/{id}"), request)
-            .await?;
-        Ok(response.data)
+        self.admin_update("competitions", id, request).await
     }
 
     /// Supprime une compétition — DELETE /admin/competitions/{id}
     pub async fn admin_delete_competition(&self, id: uuid::Uuid) -> Result<bool, String> {
-        let response: ApiResponse<bool> = self
-            .delete_json(&format!("/admin/competitions/{id}"))
-            .await?;
-        Ok(response.data)
+        self.admin_delete("competitions", id).await
     }
 
     /// Liste tous les championnats — GET /admin/championnats
     pub async fn admin_list_championships(&self) -> Result<Vec<Championship>, String> {
-        let response: ApiResponse<Vec<Championship>> = self.get_json("/admin/championnats").await?;
-        Ok(response.data)
+        self.admin_list("championnats").await
     }
 
     /// Crée un championnat — POST /admin/championnats
@@ -1095,16 +981,12 @@ impl ApiService {
         &self,
         request: &palet_shared::CreateChampionshipRequest,
     ) -> Result<Championship, String> {
-        let response: ApiResponse<Championship> =
-            self.post_json("/admin/championnats", request).await?;
-        Ok(response.data)
+        self.admin_create("championnats", request).await
     }
 
     /// Détail d'un championnat — GET /admin/championnats/{id}
     pub async fn admin_get_championship(&self, id: uuid::Uuid) -> Result<Championship, String> {
-        let response: ApiResponse<Championship> =
-            self.get_json(&format!("/admin/championnats/{id}")).await?;
-        Ok(response.data)
+        self.admin_get("championnats", id).await
     }
 
     /// Mise à jour d'un championnat — PUT /admin/championnats/{id}
@@ -1113,24 +995,17 @@ impl ApiService {
         id: uuid::Uuid,
         request: &palet_shared::UpdateChampionshipRequest,
     ) -> Result<Championship, String> {
-        let response: ApiResponse<Championship> = self
-            .put_json(&format!("/admin/championnats/{id}"), request)
-            .await?;
-        Ok(response.data)
+        self.admin_update("championnats", id, request).await
     }
 
     /// Supprime un championnat — DELETE /admin/championnats/{id}
     pub async fn admin_delete_championship(&self, id: uuid::Uuid) -> Result<bool, String> {
-        let response: ApiResponse<bool> = self
-            .delete_json(&format!("/admin/championnats/{id}"))
-            .await?;
-        Ok(response.data)
+        self.admin_delete("championnats", id).await
     }
 
     /// Liste tous les matchs — GET /admin/matchs
     pub async fn admin_list_matches(&self) -> Result<Vec<Match>, String> {
-        let response: ApiResponse<Vec<Match>> = self.get_json("/admin/matchs").await?;
-        Ok(response.data)
+        self.admin_list("matchs").await
     }
 
     /// Crée un match — POST /admin/matchs
@@ -1138,14 +1013,12 @@ impl ApiService {
         &self,
         request: &palet_shared::CreateMatchRequest,
     ) -> Result<Match, String> {
-        let response: ApiResponse<Match> = self.post_json("/admin/matchs", request).await?;
-        Ok(response.data)
+        self.admin_create("matchs", request).await
     }
 
     /// Détail d'un match — GET /admin/matchs/{id}
     pub async fn admin_get_match(&self, id: uuid::Uuid) -> Result<Match, String> {
-        let response: ApiResponse<Match> = self.get_json(&format!("/admin/matchs/{id}")).await?;
-        Ok(response.data)
+        self.admin_get("matchs", id).await
     }
 
     /// Mise à jour d'un match — PUT /admin/matchs/{id}
@@ -1154,22 +1027,17 @@ impl ApiService {
         id: uuid::Uuid,
         request: &palet_shared::UpdateMatchRequest,
     ) -> Result<Match, String> {
-        let response: ApiResponse<Match> = self
-            .put_json(&format!("/admin/matchs/{id}"), request)
-            .await?;
-        Ok(response.data)
+        self.admin_update("matchs", id, request).await
     }
 
     /// Supprime un match — DELETE /admin/matchs/{id}
     pub async fn admin_delete_match(&self, id: uuid::Uuid) -> Result<bool, String> {
-        let response: ApiResponse<bool> = self.delete_json(&format!("/admin/matchs/{id}")).await?;
-        Ok(response.data)
+        self.admin_delete("matchs", id).await
     }
 
     /// Liste tous les articles (brouillons compris) — GET /admin/actualites
     pub async fn admin_list_news(&self) -> Result<Vec<NewsArticle>, String> {
-        let response: ApiResponse<Vec<NewsArticle>> = self.get_json("/admin/actualites").await?;
-        Ok(response.data)
+        self.admin_list("actualites").await
     }
 
     /// Crée un article — POST /admin/actualites
@@ -1177,16 +1045,12 @@ impl ApiService {
         &self,
         request: &palet_shared::CreateNewsRequest,
     ) -> Result<NewsArticle, String> {
-        let response: ApiResponse<NewsArticle> =
-            self.post_json("/admin/actualites", request).await?;
-        Ok(response.data)
+        self.admin_create("actualites", request).await
     }
 
     /// Détail d'un article — GET /admin/actualites/{id}
     pub async fn admin_get_news(&self, id: uuid::Uuid) -> Result<NewsArticle, String> {
-        let response: ApiResponse<NewsArticle> =
-            self.get_json(&format!("/admin/actualites/{id}")).await?;
-        Ok(response.data)
+        self.admin_get("actualites", id).await
     }
 
     /// Mise à jour d'un article — PUT /admin/actualites/{id}
@@ -1195,17 +1059,12 @@ impl ApiService {
         id: uuid::Uuid,
         request: &palet_shared::UpdateNewsRequest,
     ) -> Result<NewsArticle, String> {
-        let response: ApiResponse<NewsArticle> = self
-            .put_json(&format!("/admin/actualites/{id}"), request)
-            .await?;
-        Ok(response.data)
+        self.admin_update("actualites", id, request).await
     }
 
     /// Supprime un article — DELETE /admin/actualites/{id}
     pub async fn admin_delete_news(&self, id: uuid::Uuid) -> Result<bool, String> {
-        let response: ApiResponse<bool> =
-            self.delete_json(&format!("/admin/actualites/{id}")).await?;
-        Ok(response.data)
+        self.admin_delete("actualites", id).await
     }
 }
 
@@ -1290,182 +1149,18 @@ pub fn url_encode(segment: &str) -> String {
     out
 }
 
-#[cfg(test)]
-mod tests {
-
-    use super::*;
-
-    /// Issue #38 : le message d'erreur affiché à l'utilisateur doit être le
-    /// `message` métier de l'ApiResponse — jamais "HTTP 401 for <url>: <json brut>".
-    #[test]
-    fn erreur_api_extrait_le_message_metier_sans_fuite() {
-        let body = r#"{"data":null,"message":"Identifiants invalides","success":false}"#;
-        let msg = api_error_message(401, body);
-        assert_eq!(msg, "Identifiants invalides");
-        assert!(!msg.contains("HTTP"), "{msg}");
-        assert!(!msg.contains("localhost"), "{msg}");
-    }
-
-    #[test]
-    fn erreur_api_409_register_extrait_le_message_metier() {
-        let body =
-            r#"{"data":null,"message":"Un compte existe déjà pour cet email","success":false}"#;
-        assert_eq!(
-            api_error_message(409, body),
-            "Un compte existe déjà pour cet email"
-        );
-    }
-
-    #[test]
-    fn erreur_api_body_non_json_ou_sans_message_renvoie_un_fallback_generique() {
-        assert_eq!(
-            api_error_message(502, "<html>Bad Gateway</html>"),
-            "Erreur inattendue (HTTP 502)"
-        );
-        assert_eq!(
-            api_error_message(400, r#"{"data":null,"message":null,"success":false}"#),
-            "Erreur inattendue (HTTP 400)"
-        );
-        // un body "success": true n'est pas une erreur -> fallback aussi
-        assert_eq!(
-            api_error_message(500, r#"{"data":{},"message":"x","success":true}"#),
-            "Erreur inattendue (HTTP 500)"
-        );
-    }
-
-    use palet_shared::MatchStatus;
-
-    /// Sample shaped exactly like `GET /matchs/status/in_progress`
-    /// (Actix handler wraps everything in `ApiResponse`).
-    #[test]
-    fn parses_match_list_response() {
-        let body = r#"{
-            "data": [
-                {
-                    "id": "9b2c0f62-7c4e-4b1a-9f3a-2f0d1c8a5e11",
-                    "competition_id": "11111111-1111-1111-1111-111111111111",
-                    "competition_type": "championship",
-                    "journee": 12,
-                    "phase": "Finale",
-                    "round": null,
-                    "team1_id": "22222222-2222-2222-2222-222222222222",
-                    "team2_id": "33333333-3333-3333-3333-333333333333",
-                    "team1_score": 72,
-                    "team2_score": 68,
-                    "winner": null,
-                    "manches": null,
-                    "best_of": 13,
-                    "current_manche": 24,
-                    "current_scores": {"team1": 72, "team2": 68, "manche": 24},
-                    "status": "in_progress",
-                    "verified": false,
-                    "verified_by": null,
-                    "verified_at": null,
-                    "date": "2025-06-14T13:00:00Z",
-                    "time": "15h00",
-                    "location": "Terrain clos de La Roche-sur-Yon",
-                    "duration": null,
-                    "created_at": "2025-06-01T10:00:00Z",
-                    "updated_at": "2025-06-14T16:00:00Z",
-                    "started_at": "2025-06-14T15:00:00Z",
-                    "ended_at": null
-                }
-            ],
-            "message": "Matchs retrieved successfully",
-            "success": true
-        }"#;
-
-        let parsed: ApiResponse<Vec<Match>> = serde_json::from_str(body).expect("decode");
-        assert!(parsed.success);
-        assert_eq!(parsed.data.len(), 1);
-        let m = &parsed.data[0];
-        assert_eq!(m.status, MatchStatus::InProgress);
-        assert_eq!(m.current_scores.as_ref().unwrap().team1, 72);
-        assert_eq!(m.journee, Some(12));
-    }
-
-    /// Sample shaped like `GET /clubs` (`ApiResponse<PaginatedResponse<Club>>`).
-    #[test]
-    fn parses_paginated_club_response() {
-        let body = r#"{
-            "data": {
-                "data": [
-                    {
-                        "id": "22222222-2222-2222-2222-222222222222",
-                        "name": "La Roche-sur-Yon Palet Club",
-                        "nickname": null,
-                        "code": "LRY",
-                        "logo": null,
-                        "address": null,
-                        "city": "La Roche-sur-Yon",
-                        "postal_code": "85000",
-                        "league": "Vendée",
-                        "division": "D1",
-                        "status": "active",
-                        "players_count": 42,
-                        "teams_count": 3,
-                        "contact_email": null,
-                        "contact_phone": null,
-                        "website": null,
-                        "social": {"facebook": null, "twitter": null, "instagram": null},
-                        "created_at": "2024-09-01T10:00:00Z",
-                        "updated_at": "2025-01-01T10:00:00Z"
-                    }
-                ],
-                "pagination": {
-                    "current": 1, "total": 1, "page_size": 1,
-                    "total_items": 1, "has_next": false, "has_previous": false
-                }
-            },
-            "message": "Clubs retrieved successfully",
-            "success": true
-        }"#;
-
-        let parsed: ApiResponse<PaginatedResponse<Club>> =
-            serde_json::from_str(body).expect("decode");
-        assert_eq!(parsed.data.data.len(), 1);
-        assert_eq!(parsed.data.data[0].city, "La Roche-sur-Yon");
-    }
-
-    /// Sample shaped exactly like `GET /divisions?league=Deux-Sèvres`.
-    #[test]
-    fn parses_division_list_response() {
-        let body = r#"{
-            "data": [
-                {
-                    "id": "185420b2-3a6a-4d2a-acea-53f98733eee6",
-                    "name": "D1",
-                    "league": "Deux-Sèvres",
-                    "season": "2026-2027",
-                    "position": 1,
-                    "created_at": "2026-11-08T14:14:57.919667Z",
-                    "updated_at": "2026-11-08T14:14:57.919667Z"
-                },
-                {
-                    "id": "ff889101-9233-4f52-a032-ba486da2d62e",
-                    "name": "D2",
-                    "league": "Deux-Sèvres",
-                    "season": "2026-2027",
-                    "position": 2,
-                    "created_at": "2026-11-08T14:14:57.943486Z",
-                    "updated_at": "2026-11-08T14:14:57.943486Z"
-                }
-            ],
-            "message": "Divisions retrieved successfully",
-            "success": true
-        }"#;
-
-        let parsed: ApiResponse<Vec<Division>> = serde_json::from_str(body).expect("decode");
-        assert!(parsed.success);
-        assert_eq!(parsed.data.len(), 2);
-        assert_eq!(parsed.data[0].name, "D1");
-        assert_eq!(parsed.data[1].position, 2);
-        assert_eq!(parsed.data[0].league, "Deux-Sèvres");
-    }
-
-    #[test]
-    fn url_encode_percent_encodes_non_ascii() {
-        assert_eq!(url_encode("Deux-Sèvres"), "Deux-S%C3%A8vres");
-        assert_eq!(url_encode("D1"), "D1");
-    }
+/// Construit une query string (`a=1&b=2`) à partir de paires
+/// clé/valeur optionnelles : les `None` sont omis et l'ordre est préservé.
+/// N'encode rien — l'appelant encode les valeurs concernées (`url_encode`).
+///
+/// Pure Rust, testable hors navigateur.
+fn query_string(params: &[(&str, Option<String>)]) -> String {
+    params
+        .iter()
+        .filter_map(|(key, value)| value.as_deref().map(|v| format!("{key}={v}")))
+        .collect::<Vec<_>>()
+        .join("&")
 }
+
+#[cfg(test)]
+mod tests;

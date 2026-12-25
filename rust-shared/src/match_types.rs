@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::common::{Identifiable, Timestamped};
 use crate::competition::CompetitionType;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
@@ -111,21 +110,6 @@ pub struct Match {
     pub ended_at: Option<OffsetDateTime>,
 }
 
-impl Identifiable for Match {
-    fn id(&self) -> &Uuid {
-        &self.id
-    }
-}
-
-impl Timestamped for Match {
-    fn created_at(&self) -> &OffsetDateTime {
-        &self.created_at
-    }
-    fn updated_at(&self) -> &OffsetDateTime {
-        &self.updated_at
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MatchWinner {
@@ -219,21 +203,6 @@ pub struct MatchSheet {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
-}
-
-impl Identifiable for MatchSheet {
-    fn id(&self) -> &Uuid {
-        &self.id
-    }
-}
-
-impl Timestamped for MatchSheet {
-    fn created_at(&self) -> &OffsetDateTime {
-        &self.created_at
-    }
-    fn updated_at(&self) -> &OffsetDateTime {
-        &self.updated_at
-    }
 }
 
 /// Requête de création / mise à jour d'une feuille de match.

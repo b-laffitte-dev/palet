@@ -20,6 +20,9 @@ time = { version = "0.3", features = ["serde", "macros", "formatting", "parsing"
 # Utilities
 log = "0.4.34"
 
+# Shared types and validation
+palet-shared = { path = "../rust-shared" }
+
 [features]
 default = []
 mobile = []

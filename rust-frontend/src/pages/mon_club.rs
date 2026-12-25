@@ -2,7 +2,7 @@
 //! ajouter / retirer des joueurs (POST/DELETE /equipes/{id}/joueurs...).
 
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
-use crate::components::layout::Layout;
+use crate::components::layout::{read_list, AccessDenied, PageShell};
 use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::labels::{is_club_manager, team_member_role_label};
@@ -66,18 +66,9 @@ pub fn MonClub() -> Element {
     let mut busy = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
-    let teams_list: Vec<Team> = match &*my_teams.read() {
-        Some(Ok(t)) => t.clone(),
-        _ => Vec::new(),
-    };
-    let players_list: Vec<Player> = match &*club_players.read() {
-        Some(Ok(p)) => p.clone(),
-        _ => Vec::new(),
-    };
-    let effectif_list: Vec<TeamMemberWithPlayer> = match &*effectif.read() {
-        Some(Ok(e)) => e.clone(),
-        _ => Vec::new(),
-    };
+    let teams_list: Vec<Team> = read_list(&my_teams.read());
+    let players_list: Vec<Player> = read_list(&club_players.read());
+    let effectif_list: Vec<TeamMemberWithPlayer> = read_list(&effectif.read());
     let member_ids: Vec<Uuid> = effectif_list.iter().map(|m| m.player_id).collect();
     let available: Vec<&Player> = players_list
         .iter()
@@ -98,18 +89,11 @@ pub fn MonClub() -> Element {
 
     if !allowed {
         return rsx! {
-            Layout {
-                main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                    div { class: "max-w-7xl mx-auto",
-                        h1 { class: "page-title", "Mon club" }
-                        if user.is_none() {
-                            p { class: "page-sub", "Vous devez être connecté avec un compte responsable de club." }
-                            Link { to: "/connexion", class: "badge", "Se connecter" }
-                        } else {
-                            p { class: "page-sub", "Cet espace est réservé aux responsables de club." }
-                        }
-                    }
-                }
+            AccessDenied {
+                title: "Mon club".to_string(),
+                anonymous: user.is_none(),
+                anonymous_message: "Vous devez être connecté avec un compte responsable de club.".to_string(),
+                restricted_message: "Cet espace est réservé aux responsables de club.".to_string(),
             }
         };
     }
@@ -158,12 +142,10 @@ pub fn MonClub() -> Element {
     let ra_remove = remove_player.clone();
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-7xl mx-auto",
-                    h1 { class: "page-title", "Mon club" }
-                    p { class: "page-sub", "Gérez les effectifs de vos équipes." }
-                    div { class: "page-filters",
+        PageShell {
+            title: "Mon club".to_string(),
+            subtitle: "Gérez les effectifs de vos équipes.".to_string(),
+            div { class: "page-filters",
                         label {
                             "Équipe"
                             select {
@@ -259,13 +241,11 @@ pub fn MonClub() -> Element {
                             }
                         }
                     }
-                    if let Some((ok, msg)) = &*feedback.read() {
-                        if *ok {
-                            p { class: "page-sub", "{msg}" }
-                        } else {
-                            p { class: "page-error", "{msg}" }
-                        }
-                    }
+            if let Some((ok, msg)) = &*feedback.read() {
+                if *ok {
+                    p { class: "page-sub", "{msg}" }
+                } else {
+                    p { class: "page-error", "{msg}" }
                 }
             }
         }

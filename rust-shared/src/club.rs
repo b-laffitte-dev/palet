@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::common::{Identifiable, SocialLinks, Timestamped};
+use crate::common::SocialLinks;
 use crate::division::Division;
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
@@ -49,21 +49,6 @@ pub struct Club {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
-}
-
-impl Identifiable for Club {
-    fn id(&self) -> &Uuid {
-        &self.id
-    }
-}
-
-impl Timestamped for Club {
-    fn created_at(&self) -> &OffsetDateTime {
-        &self.created_at
-    }
-    fn updated_at(&self) -> &OffsetDateTime {
-        &self.updated_at
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]

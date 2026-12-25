@@ -2,7 +2,7 @@
 //! écriture réservée aux administrateurs.
 
 use crate::db::DatabaseError;
-use crate::handlers::error::bad_request;
+use crate::handlers::error::{bad_request, db_error_response};
 use crate::middleware::auth::AdminUser;
 use crate::services::auth_service::AuthError;
 use crate::AppState;
@@ -21,29 +21,6 @@ pub struct NewsQuery {
     // Issue #54 : pagination
     pub page: Option<i64>,
     pub limit: Option<i64>,
-}
-
-fn db_error_response(e: DatabaseError) -> HttpResponse {
-    match e {
-        DatabaseError::ValidationError(msg) => HttpResponse::BadRequest().json(ApiResponse::<()> {
-            data: (),
-            message: Some(msg),
-            success: false,
-        }),
-        DatabaseError::NotFound(msg) => HttpResponse::NotFound().json(ApiResponse::<()> {
-            data: (),
-            message: Some(msg),
-            success: false,
-        }),
-        other => {
-            log::error!("news db error: {other:?}");
-            HttpResponse::InternalServerError().json(ApiResponse::<()> {
-                data: (),
-                message: Some("Erreur interne".to_string()),
-                success: false,
-            })
-        }
-    }
 }
 
 /// Liste des actualités publiées (public)
@@ -85,7 +62,7 @@ pub async fn get_actualites(
                 success: true,
             })
         }
-        Err(e) => db_error_response(e),
+        Err(e) => db_error_response(e, "lecture des actualités"),
     }
 }
 
@@ -108,10 +85,11 @@ pub async fn get_actualite(state: web::Data<AppState>, id: web::Path<Uuid>) -> H
             message: Some("Article récupéré".to_string()),
             success: true,
         }),
-        Ok(Some(_)) | Ok(None) => db_error_response(DatabaseError::NotFound(
-            "Article introuvable ou non publié".to_string(),
-        )),
-        Err(e) => db_error_response(e),
+        Ok(Some(_)) | Ok(None) => db_error_response(
+            DatabaseError::NotFound("Article introuvable ou non publié".to_string()),
+            "lecture de l'actualité",
+        ),
+        Err(e) => db_error_response(e, "lecture de l'actualité"),
     }
 }
 
@@ -147,7 +125,7 @@ pub async fn create_actualite(
             message: Some("Article créé".to_string()),
             success: true,
         })),
-        Err(e) => Ok(db_error_response(e)),
+        Err(e) => Ok(db_error_response(e, "création de l'actualité")),
     }
 }
 
@@ -183,8 +161,11 @@ pub async fn update_actualite(
             message: Some("Article mis à jour".to_string()),
             success: true,
         }),
-        Ok(None) => db_error_response(DatabaseError::NotFound("Article introuvable".to_string())),
-        Err(e) => db_error_response(e),
+        Ok(None) => db_error_response(
+            DatabaseError::NotFound("Article introuvable".to_string()),
+            "mise à jour de l'actualité",
+        ),
+        Err(e) => db_error_response(e, "mise à jour de l'actualité"),
     }
 }
 
@@ -213,7 +194,10 @@ pub async fn delete_actualite(
             message: Some("Article supprimé".to_string()),
             success: true,
         }),
-        Ok(false) => db_error_response(DatabaseError::NotFound("Article introuvable".to_string())),
-        Err(e) => db_error_response(e),
+        Ok(false) => db_error_response(
+            DatabaseError::NotFound("Article introuvable".to_string()),
+            "suppression de l'actualité",
+        ),
+        Err(e) => db_error_response(e, "suppression de l'actualité"),
     }
 }

@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::common::{Identifiable, Timestamped};
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CompetitionType {
@@ -108,21 +106,6 @@ pub struct Competition {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
-}
-
-impl Identifiable for Competition {
-    fn id(&self) -> &Uuid {
-        &self.id
-    }
-}
-
-impl Timestamped for Competition {
-    fn created_at(&self) -> &OffsetDateTime {
-        &self.created_at
-    }
-    fn updated_at(&self) -> &OffsetDateTime {
-        &self.updated_at
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]

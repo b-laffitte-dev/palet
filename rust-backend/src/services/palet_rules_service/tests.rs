@@ -1,13 +1,17 @@
 use super::*;
-use palet_shared::MancheScore;
+use palet_shared::CompetitionType;
+
+// ------------------------------------------------------------------
+// Règles de score Palet Vendéen (fonctions pures utilisées en production
+// par validate_manche / validate_complete / validate_update /
+// match_points_target)
+// ------------------------------------------------------------------
 
 #[test]
 fn test_get_match_points_target_normal() {
     // GIVEN: A normal match (not final)
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Getting points target
-    let target = service.get_match_points_target(CompetitionType::Championship, None);
+    let target = phase_points_target(None);
 
     // THEN: Should be 13
     assert_eq!(target, 13);
@@ -16,11 +20,8 @@ fn test_get_match_points_target_normal() {
 #[test]
 fn test_get_match_points_target_final() {
     // GIVEN: A final match
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Getting points target for final
-    let target =
-        service.get_match_points_target(CompetitionType::Tournament, Some("Finale".to_string()));
+    let target = phase_points_target(Some("Finale"));
 
     // THEN: Should be 15
     assert_eq!(target, 15);
@@ -29,11 +30,8 @@ fn test_get_match_points_target_final() {
 #[test]
 fn test_get_match_points_target_la_balle() {
     // GIVEN: A match in "la balle" phase (final)
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Getting points target for "la balle"
-    let target =
-        service.get_match_points_target(CompetitionType::Tournament, Some("La Balle".to_string()));
+    let target = phase_points_target(Some("La Balle"));
 
     // THEN: Should be 15
     assert_eq!(target, 15);
@@ -42,10 +40,8 @@ fn test_get_match_points_target_la_balle() {
 #[test]
 fn test_validate_manche_score_valid() {
     // GIVEN: Valid manche scores
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Validating scores
-    let result = service.validate_manche_score(3, 1, 1);
+    let result = validate_manche_score(3, 1);
 
     // THEN: Should succeed
     assert!(result.is_ok());
@@ -54,10 +50,8 @@ fn test_validate_manche_score_valid() {
 #[test]
 fn test_validate_manche_score_negative() {
     // GIVEN: Negative score
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Validating negative score
-    let result = service.validate_manche_score(-1, 3, 1);
+    let result = validate_manche_score(-1, 3);
 
     // THEN: Should fail
     assert!(result.is_err());
@@ -71,10 +65,8 @@ fn test_validate_manche_score_negative() {
 #[test]
 fn test_validate_manche_score_too_high() {
     // GIVEN: Score exceeding maximum (6)
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Validating too high score
-    let result = service.validate_manche_score(7, 0, 1);
+    let result = validate_manche_score(7, 0);
 
     // THEN: Should fail
     assert!(result.is_err());
@@ -88,10 +80,8 @@ fn test_validate_manche_score_too_high() {
 #[test]
 fn test_validate_manche_score_total_too_high() {
     // GIVEN: Total score exceeding maximum (6)
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Validating total score too high
-    let result = service.validate_manche_score(4, 3, 1);
+    let result = validate_manche_score(4, 3);
 
     // THEN: Should fail
     assert!(result.is_err());
@@ -103,48 +93,10 @@ fn test_validate_manche_score_total_too_high() {
 }
 
 #[test]
-fn test_calculate_manche_winner_team1() {
-    // GIVEN: Team1 has higher score
-    let service = PaletRulesServiceImpl::new();
-
-    // WHEN: Calculating winner
-    let winner = service.calculate_manche_winner(3, 1);
-
-    // THEN: Team1 should win
-    assert_eq!(winner, Some(MatchWinner::Team1));
-}
-
-#[test]
-fn test_calculate_manche_winner_team2() {
-    // GIVEN: Team2 has higher score
-    let service = PaletRulesServiceImpl::new();
-
-    // WHEN: Calculating winner
-    let winner = service.calculate_manche_winner(1, 3);
-
-    // THEN: Team2 should win
-    assert_eq!(winner, Some(MatchWinner::Team2));
-}
-
-#[test]
-fn test_calculate_manche_winner_draw() {
-    // GIVEN: Both teams have same score
-    let service = PaletRulesServiceImpl::new();
-
-    // WHEN: Calculating winner
-    let winner = service.calculate_manche_winner(3, 3);
-
-    // THEN: Should be None (draw)
-    assert_eq!(winner, None);
-}
-
-#[test]
 fn test_is_match_completed_13_points() {
     // GIVEN: Team1 reached 13 points
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Checking completion
-    let completed = service.is_match_completed(13, 8, 13);
+    let completed = is_match_completed(13, 8, 13);
 
     // THEN: Should be completed
     assert!(completed);
@@ -153,10 +105,8 @@ fn test_is_match_completed_13_points() {
 #[test]
 fn test_is_match_completed_15_points() {
     // GIVEN: Team2 reached 15 points in final
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Checking completion
-    let completed = service.is_match_completed(12, 15, 15);
+    let completed = is_match_completed(12, 15, 15);
 
     // THEN: Should be completed
     assert!(completed);
@@ -165,10 +115,8 @@ fn test_is_match_completed_15_points() {
 #[test]
 fn test_is_match_completed_not_yet() {
     // GIVEN: Neither team reached target
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Checking completion
-    let completed = service.is_match_completed(10, 8, 13);
+    let completed = is_match_completed(10, 8, 13);
 
     // THEN: Should not be completed
     assert!(!completed);
@@ -177,10 +125,8 @@ fn test_is_match_completed_not_yet() {
 #[test]
 fn test_determine_match_winner_team1() {
     // GIVEN: Team1 has higher score
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Determining winner
-    let winner = service.determine_match_winner(13, 8);
+    let winner = determine_match_winner(13, 8);
 
     // THEN: Team1 should win
     assert_eq!(winner, Some(MatchWinner::Team1));
@@ -189,10 +135,8 @@ fn test_determine_match_winner_team1() {
 #[test]
 fn test_determine_match_winner_team2() {
     // GIVEN: Team2 has higher score
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Determining winner
-    let winner = service.determine_match_winner(8, 13);
+    let winner = determine_match_winner(8, 13);
 
     // THEN: Team2 should win
     assert_eq!(winner, Some(MatchWinner::Team2));
@@ -201,369 +145,11 @@ fn test_determine_match_winner_team2() {
 #[test]
 fn test_determine_match_winner_draw() {
     // GIVEN: Both teams have same score
-    let service = PaletRulesServiceImpl::new();
-
     // WHEN: Determining winner
-    let winner = service.determine_match_winner(13, 13);
+    let winner = determine_match_winner(13, 13);
 
     // THEN: Should be None (draw)
     assert_eq!(winner, None);
-}
-
-#[test]
-fn test_get_championship_classification_rules() {
-    // GIVEN: Palet rules service
-    let service = PaletRulesServiceImpl::new();
-
-    // WHEN: Getting classification rules
-    let rules = service.get_championship_classification_rules();
-
-    // THEN: Should have correct Palet Vendéen rules
-    assert_eq!(rules.primary, palet_shared::ClassificationPrimary::Points);
-    assert_eq!(rules.secondary, palet_shared::ClassificationSecondary::Diff);
-    assert_eq!(
-        rules.tertiary,
-        palet_shared::ClassificationTertiary::PointsFor
-    );
-}
-
-#[test]
-fn test_calculate_team_classification_by_points() {
-    // GIVEN: Teams with different points
-    let service = PaletRulesServiceImpl::new();
-
-    let team1 = palet_shared::ChampionshipTeam {
-        position: 0,
-        team_id: Uuid::new_v4(),
-        stats: palet_shared::TeamStats {
-            matches: 5,
-            wins: 4,
-            draws: 1,
-            losses: 0,
-            points_for: 45,
-            points_against: 20,
-            diff: 25,
-            points: 13, // 4 wins * 3 + 1 draw * 1 = 13
-            win_rate: 0.8,
-        },
-        form: vec![],
-        status: palet_shared::TeamClassificationStatus::Qualified,
-    };
-
-    let team2 = palet_shared::ChampionshipTeam {
-        position: 0,
-        team_id: Uuid::new_v4(),
-        stats: palet_shared::TeamStats {
-            matches: 5,
-            wins: 3,
-            draws: 1,
-            losses: 1,
-            points_for: 40,
-            points_against: 25,
-            diff: 15,
-            points: 10, // 3 wins * 3 + 1 draw * 1 = 10
-            win_rate: 0.6,
-        },
-        form: vec![],
-        status: palet_shared::TeamClassificationStatus::Qualified,
-    };
-
-    let team3 = palet_shared::ChampionshipTeam {
-        position: 0,
-        team_id: Uuid::new_v4(),
-        stats: palet_shared::TeamStats {
-            matches: 5,
-            wins: 2,
-            draws: 2,
-            losses: 1,
-            points_for: 35,
-            points_against: 30,
-            diff: 5,
-            points: 8, // 2 wins * 3 + 2 draws * 1 = 8
-            win_rate: 0.4,
-        },
-        form: vec![],
-        status: palet_shared::TeamClassificationStatus::Safe,
-    };
-
-    let teams = vec![team1, team2, team3];
-
-    // WHEN: Calculating classification
-    let classified_teams = service.calculate_team_classification(teams);
-
-    // THEN: Teams should be sorted by points
-    assert_eq!(classified_teams.len(), 3);
-    assert_eq!(classified_teams[0].stats.points, 13);
-    assert_eq!(classified_teams[1].stats.points, 10);
-    assert_eq!(classified_teams[2].stats.points, 8);
-    assert_eq!(classified_teams[0].position, 1);
-    assert_eq!(classified_teams[1].position, 2);
-    assert_eq!(classified_teams[2].position, 3);
-}
-
-#[test]
-fn test_calculate_team_classification_by_diff() {
-    // GIVEN: Teams with same points but different diffs
-    let service = PaletRulesServiceImpl::new();
-
-    let team1 = palet_shared::ChampionshipTeam {
-        position: 0,
-        team_id: Uuid::new_v4(),
-        stats: palet_shared::TeamStats {
-            matches: 5,
-            wins: 3,
-            draws: 1,
-            losses: 1,
-            points_for: 50,
-            points_against: 20,
-            diff: 30,
-            points: 10,
-            win_rate: 0.6,
-        },
-        form: vec![],
-        status: palet_shared::TeamClassificationStatus::Qualified,
-    };
-
-    let team2 = palet_shared::ChampionshipTeam {
-        position: 0,
-        team_id: Uuid::new_v4(),
-        stats: palet_shared::TeamStats {
-            matches: 5,
-            wins: 3,
-            draws: 1,
-            losses: 1,
-            points_for: 45,
-            points_against: 25,
-            diff: 20,
-            points: 10,
-            win_rate: 0.6,
-        },
-        form: vec![],
-        status: palet_shared::TeamClassificationStatus::Qualified,
-    };
-
-    let teams = vec![team1, team2];
-
-    // WHEN: Calculating classification
-    let classified_teams = service.calculate_team_classification(teams);
-
-    // THEN: Teams should be sorted by diff (secondary rule)
-    assert_eq!(classified_teams.len(), 2);
-    assert_eq!(classified_teams[0].stats.diff, 30);
-    assert_eq!(classified_teams[1].stats.diff, 20);
-}
-
-#[test]
-fn test_get_win_points() {
-    // GIVEN: Palet rules service
-    let service = PaletRulesServiceImpl::new();
-
-    // WHEN: Getting win points
-    let points = service.get_win_points();
-
-    // THEN: Should be 3
-    assert_eq!(points, 3);
-}
-
-#[test]
-fn test_get_draw_points() {
-    // GIVEN: Palet rules service
-    let service = PaletRulesServiceImpl::new();
-
-    // WHEN: Getting draw points
-    let points = service.get_draw_points();
-
-    // THEN: Should be 1
-    assert_eq!(points, 1);
-}
-
-#[test]
-fn test_get_loss_points() {
-    // GIVEN: Palet rules service
-    let service = PaletRulesServiceImpl::new();
-
-    // WHEN: Getting loss points
-    let points = service.get_loss_points();
-
-    // THEN: Should be 0
-    assert_eq!(points, 0);
-}
-
-#[test]
-fn test_validate_championship_rules_valid() {
-    // GIVEN: A championship with valid Palet Vendéen rules
-    let service = PaletRulesServiceImpl::new();
-
-    let championship = palet_shared::Championship {
-        id: Uuid::new_v4(),
-        name: "Test Championship".to_string(),
-        code: None,
-        season: "2025-2026".to_string(),
-        description: None,
-        league: "Vendée".to_string(),
-        divisions: vec!["D1".to_string()],
-        total_journees: 10,
-        journee_duration: None,
-        classification_rules: palet_shared::ClassificationRules {
-            primary: palet_shared::ClassificationPrimary::Points,
-            secondary: palet_shared::ClassificationSecondary::Diff,
-            tertiary: palet_shared::ClassificationTertiary::PointsFor,
-        },
-        status: palet_shared::CompetitionStatus::Pending,
-        current_journee: None,
-        current_phase: None,
-        organizer_id: Uuid::new_v4(),
-        created_at: time::OffsetDateTime::now_utc(),
-        updated_at: time::OffsetDateTime::now_utc(),
-    };
-
-    // WHEN: Validating rules
-    let result = service.validate_championship_rules(&championship);
-
-    // THEN: Should succeed
-    assert!(result.is_ok());
-}
-
-#[test]
-fn test_validate_championship_rules_invalid_primary() {
-    // GIVEN: A championship with invalid primary rule
-    let service = PaletRulesServiceImpl::new();
-
-    let championship = palet_shared::Championship {
-        id: Uuid::new_v4(),
-        name: "Test Championship".to_string(),
-        code: None,
-        season: "2025-2026".to_string(),
-        description: None,
-        league: "Vendée".to_string(),
-        divisions: vec!["D1".to_string()],
-        total_journees: 10,
-        journee_duration: None,
-        classification_rules: palet_shared::ClassificationRules {
-            primary: palet_shared::ClassificationPrimary::WinRate, // Invalid for Palet
-            secondary: palet_shared::ClassificationSecondary::Diff,
-            tertiary: palet_shared::ClassificationTertiary::PointsFor,
-        },
-        status: palet_shared::CompetitionStatus::Pending,
-        current_journee: None,
-        current_phase: None,
-        organizer_id: Uuid::new_v4(),
-        created_at: time::OffsetDateTime::now_utc(),
-        updated_at: time::OffsetDateTime::now_utc(),
-    };
-
-    // WHEN: Validating rules
-    let result = service.validate_championship_rules(&championship);
-
-    // THEN: Should fail
-    assert!(result.is_err());
-    if let Err(PaletRulesError::RuleViolation(msg)) = result {
-        assert!(msg.contains("Invalid primary classification rule"));
-    } else {
-        panic!("Expected RuleViolation error");
-    }
-}
-
-#[test]
-fn test_validate_match_rules_valid() {
-    // GIVEN: A match with valid Palet Vendéen rules
-    let service = PaletRulesServiceImpl::new();
-
-    let match_obj = palet_shared::Match {
-        id: Uuid::new_v4(),
-        competition_id: Uuid::new_v4(),
-        competition_type: CompetitionType::Championship,
-        journee: Some(1),
-        phase: None,
-        round: None,
-        team1_id: Uuid::new_v4(),
-        team2_id: Uuid::new_v4(),
-        team1_score: Some(13),
-        team2_score: Some(8),
-        winner: Some(MatchWinner::Team1),
-        manches: Some(vec![
-            MancheScore {
-                number: 1,
-                team1: 3,
-                team2: 1,
-                winner: Some(MatchWinner::Team1),
-            },
-            MancheScore {
-                number: 2,
-                team1: 4,
-                team2: 2,
-                winner: Some(MatchWinner::Team1),
-            },
-        ]),
-        best_of: Some(13),
-        current_manche: Some(2),
-        current_scores: None,
-        status: MatchStatus::Completed,
-        verified: false,
-        verified_by: None,
-        verified_at: None,
-        date: time::OffsetDateTime::now_utc(),
-        time: None,
-        location: None,
-        duration: None,
-        created_at: time::OffsetDateTime::now_utc(),
-        updated_at: time::OffsetDateTime::now_utc(),
-        started_at: Some(time::OffsetDateTime::now_utc()),
-        ended_at: Some(time::OffsetDateTime::now_utc()),
-    };
-
-    // WHEN: Validating rules
-    let result = service.validate_match_rules(&match_obj);
-
-    // THEN: Should succeed
-    assert!(result.is_ok());
-}
-
-#[test]
-fn test_validate_match_rules_invalid_best_of() {
-    // GIVEN: A match with invalid best_of value
-    let service = PaletRulesServiceImpl::new();
-
-    let match_obj = palet_shared::Match {
-        id: Uuid::new_v4(),
-        competition_id: Uuid::new_v4(),
-        competition_type: CompetitionType::Championship,
-        journee: Some(1),
-        phase: None,
-        round: None,
-        team1_id: Uuid::new_v4(),
-        team2_id: Uuid::new_v4(),
-        team1_score: Some(13),
-        team2_score: Some(8),
-        winner: Some(MatchWinner::Team1),
-        manches: None,
-        best_of: Some(10), // Invalid: must be 13 or 15
-        current_manche: None,
-        current_scores: None,
-        status: MatchStatus::Completed,
-        verified: false,
-        verified_by: None,
-        verified_at: None,
-        date: time::OffsetDateTime::now_utc(),
-        time: None,
-        location: None,
-        duration: None,
-        created_at: time::OffsetDateTime::now_utc(),
-        updated_at: time::OffsetDateTime::now_utc(),
-        started_at: Some(time::OffsetDateTime::now_utc()),
-        ended_at: Some(time::OffsetDateTime::now_utc()),
-    };
-
-    // WHEN: Validating rules
-    let result = service.validate_match_rules(&match_obj);
-
-    // THEN: Should fail
-    assert!(result.is_err());
-    if let Err(PaletRulesError::RuleViolation(msg)) = result {
-        assert!(msg.contains("Invalid best_of value"));
-    } else {
-        panic!("Expected RuleViolation error");
-    }
 }
 
 // ------------------------------------------------------------------

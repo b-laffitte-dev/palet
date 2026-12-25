@@ -2,7 +2,7 @@
 //! responsables de club (périmètre club) et administrateurs.
 
 use crate::db::DatabaseError;
-use crate::handlers::error::bad_request;
+use crate::handlers::error::{bad_request, db_error_response};
 use crate::middleware::auth::{check_club_scope, ClubManagerUser};
 use crate::services::auth_service::AuthError;
 use crate::AppState;
@@ -25,29 +25,6 @@ pub struct PlayerQuery {
     // Issue #42 : pagination
     pub page: Option<i64>,
     pub limit: Option<i64>,
-}
-
-fn db_error_response(e: DatabaseError) -> HttpResponse {
-    match e {
-        DatabaseError::ValidationError(msg) => HttpResponse::BadRequest().json(ApiResponse::<()> {
-            data: (),
-            message: Some(msg),
-            success: false,
-        }),
-        DatabaseError::NotFound(msg) => HttpResponse::NotFound().json(ApiResponse::<()> {
-            data: (),
-            message: Some(msg),
-            success: false,
-        }),
-        other => {
-            log::error!("player db error: {other:?}");
-            HttpResponse::InternalServerError().json(ApiResponse::<()> {
-                data: (),
-                message: Some("Erreur interne".to_string()),
-                success: false,
-            })
-        }
-    }
 }
 
 fn apply_filters(mut players: Vec<Player>, query: &PlayerQuery) -> Vec<Player> {
@@ -111,7 +88,7 @@ pub async fn get_players(
                 success: true,
             })
         }
-        Err(e) => db_error_response(e),
+        Err(e) => db_error_response(e, "lecture des joueurs"),
     }
 }
 
@@ -134,8 +111,11 @@ pub async fn get_player(state: web::Data<AppState>, id: web::Path<Uuid>) -> Http
             message: Some("Joueur récupéré".to_string()),
             success: true,
         }),
-        Ok(None) => db_error_response(DatabaseError::NotFound("Joueur introuvable".to_string())),
-        Err(e) => db_error_response(e),
+        Ok(None) => db_error_response(
+            DatabaseError::NotFound("Joueur introuvable".to_string()),
+            "lecture du joueur",
+        ),
+        Err(e) => db_error_response(e, "lecture du joueur"),
     }
 }
 
@@ -172,7 +152,7 @@ pub async fn create_player(
             message: Some("Joueur créé".to_string()),
             success: true,
         })),
-        Err(e) => Ok(db_error_response(e)),
+        Err(e) => Ok(db_error_response(e, "création du joueur")),
     }
 }
 
@@ -204,9 +184,10 @@ pub async fn update_player(
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?;
     let Some(existing) = existing else {
-        return Ok(db_error_response(DatabaseError::NotFound(
-            "Joueur introuvable".to_string(),
-        )));
+        return Ok(db_error_response(
+            DatabaseError::NotFound("Joueur introuvable".to_string()),
+            "mise à jour du joueur",
+        ));
     };
     let mut request = request.into_inner();
     // Issue #46 : validation du format de l'email.
@@ -222,10 +203,11 @@ pub async fn update_player(
             message: Some("Joueur mis à jour".to_string()),
             success: true,
         })),
-        Ok(None) => Ok(db_error_response(DatabaseError::NotFound(
-            "Joueur introuvable".to_string(),
-        ))),
-        Err(e) => Ok(db_error_response(e)),
+        Ok(None) => Ok(db_error_response(
+            DatabaseError::NotFound("Joueur introuvable".to_string()),
+            "mise à jour du joueur",
+        )),
+        Err(e) => Ok(db_error_response(e, "mise à jour du joueur")),
     }
 }
 
@@ -255,9 +237,10 @@ pub async fn delete_player(
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?;
     let Some(existing) = existing else {
-        return Ok(db_error_response(DatabaseError::NotFound(
-            "Joueur introuvable".to_string(),
-        )));
+        return Ok(db_error_response(
+            DatabaseError::NotFound("Joueur introuvable".to_string()),
+            "suppression du joueur",
+        ));
     };
     check_club_scope(&manager.0, existing.club_id)?;
     match state.db.players.delete_player(*id).await {
@@ -266,9 +249,10 @@ pub async fn delete_player(
             message: Some("Joueur supprimé".to_string()),
             success: true,
         })),
-        Ok(false) => Ok(db_error_response(DatabaseError::NotFound(
-            "Joueur introuvable".to_string(),
-        ))),
-        Err(e) => Ok(db_error_response(e)),
+        Ok(false) => Ok(db_error_response(
+            DatabaseError::NotFound("Joueur introuvable".to_string()),
+            "suppression du joueur",
+        )),
+        Err(e) => Ok(db_error_response(e, "suppression du joueur")),
     }
 }

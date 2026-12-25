@@ -16,6 +16,4 @@ pub mod news_repository;
 pub mod notification_repository;
 pub mod player_repository;
 pub mod team_repository;
-#[cfg(test)]
-pub mod test_mocks;
 pub mod user_repository;

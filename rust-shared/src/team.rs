@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::common::{Identifiable, Timestamped};
 use crate::player::Player;
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
@@ -30,21 +29,6 @@ pub struct Team {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
-}
-
-impl Identifiable for Team {
-    fn id(&self) -> &Uuid {
-        &self.id
-    }
-}
-
-impl Timestamped for Team {
-    fn created_at(&self) -> &OffsetDateTime {
-        &self.created_at
-    }
-    fn updated_at(&self) -> &OffsetDateTime {
-        &self.updated_at
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, Default, PartialEq)]

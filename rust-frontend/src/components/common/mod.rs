@@ -1,8 +1,6 @@
 //! Common components for Palet Vendéen Frontend
 
-pub mod badge;
 pub mod button;
-pub mod card;
 pub mod combobox;
 pub mod logo;
 pub mod match_table;

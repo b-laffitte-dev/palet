@@ -3,10 +3,11 @@
 //! La fiche club n'est demandée à l'API que si l'utilisateur y a accès
 //! (fédération+, ou son propre club) : `GET /clubs/{id}` renvoie 403 sinon.
 
-use crate::components::layout::Layout;
+use crate::components::layout::{ErrorState, Loading, PageShell};
 use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
+use crate::utils::labels::divisions_label;
 use dioxus::prelude::*;
 use palet_shared::UserRole;
 use uuid::Uuid;
@@ -79,10 +80,8 @@ pub fn PlayerDetail(id: String) -> Element {
     });
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-7xl mx-auto",
-                    match &*player.read() {
+        PageShell {
+            match &*player.read() {
                         Some(Ok(p)) => {
                             let alias = p.alias.clone().unwrap_or_else(|| "—".to_string());
                             rsx! {
@@ -133,7 +132,7 @@ pub fn PlayerDetail(id: String) -> Element {
                                             if !c.divisions.is_empty() {
                                                 p { class: "muted",
                                                     "Divisions : "
-                                                    {c.divisions.iter().map(|d| d.name.clone()).collect::<Vec<_>>().join(", ")}
+                                                    {divisions_label(&c.divisions)}
                                                 }
                                             }
                                             Link { to: "/clubs/{c.id}", class: "text-brand-orange-300 underline", "Voir la fiche club" }
@@ -145,10 +144,8 @@ pub fn PlayerDetail(id: String) -> Element {
                             }
                         }
                         },
-                        Some(Err(e)) => rsx! { p { class: "page-error", "Joueur introuvable : {e}" } },
-                        None => rsx! { p { class: "page-empty", "Chargement…" } },
-                    }
-                }
+                    Some(Err(e)) => rsx! { ErrorState { error: e.clone(), prefix: "Joueur introuvable".to_string() } },
+                    None => rsx! { Loading {} },
             }
         }
     }

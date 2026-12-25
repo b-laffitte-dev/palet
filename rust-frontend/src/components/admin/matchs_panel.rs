@@ -1,10 +1,12 @@
 //! Panel super admin : CRUD des matchs (`/admin/matchs`).
 
-use crate::components::admin::{
-    confirm_delete, datetime_local_to_rfc3339, empty_to_none, parse_uuid_opt, Field,
-};
+use crate::components::admin::{spawn_action, Feedback, Field, RowActions};
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
+use crate::components::layout::read_list;
 use crate::services::api::ApiService;
+use crate::utils::forms::{
+    confirm_delete, datetime_local_to_rfc3339, empty_to_none, parse_uuid_opt,
+};
 use crate::utils::labels::match_status_label;
 use dioxus::prelude::*;
 use palet_shared::{
@@ -58,18 +60,9 @@ pub fn MatchsPanel() -> Element {
     let busy = use_signal(|| false);
     let feedback = use_signal(|| Option::<(bool, String)>::None);
 
-    let items: Vec<Match> = match &*matchs_res.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
-    let comps: Vec<CompetitionEvent> = match &*comps_res.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
-    let teams: Vec<Team> = match &*teams_res.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
+    let items: Vec<Match> = read_list(&matchs_res.read());
+    let comps: Vec<CompetitionEvent> = read_list(&comps_res.read());
+    let teams: Vec<Team> = read_list(&teams_res.read());
     let statuses: Vec<MatchStatus> = MatchStatus::ALL_STR
         .iter()
         .filter_map(|s| s.parse().ok())
@@ -83,6 +76,10 @@ pub fn MatchsPanel() -> Element {
             .unwrap_or_else(|| id.to_string())
     };
 
+    // Soumission spécifique : les validations de création (uuids, date) sont
+    // faites dans la tâche async et interrompent l'action SANS incrémenter
+    // `version` (pas de rechargement) — d'où un `spawn` dédié plutôt que
+    // `spawn_action`.
     let submit = {
         let api = api.clone();
         let team_name = team_name.clone();
@@ -304,9 +301,7 @@ pub fn MatchsPanel() -> Element {
                 }
             }
 
-            if let Some((ok, msg)) = &*feedback.read() {
-                p { class: if *ok { "page-sub" } else { "page-error" }, "{msg}" }
-            }
+            Feedback { feedback: feedback() }
 
             if items.is_empty() {
                 p { class: "page-empty", "Aucun match." }
@@ -323,53 +318,42 @@ pub fn MatchsPanel() -> Element {
                                     }
                                     td { "{match_status_label(&m.status)}" }
                                     td { if m.verified { "oui" } else { "non" } }
-                                    td { class: "whitespace-nowrap",
-                                        Button {
-                                            variant: ButtonVariant::Ghost,
-                                            size: ButtonSize::S,
-                                            onclick: {
-                                                let m = m.clone();
-                                                move |_| {
-                                                    editing.set(Some(m.id));
-                                                    score1.set(m.team1_score.map(|s| s.to_string()).unwrap_or_default());
-                                                    score2.set(m.team2_score.map(|s| s.to_string()).unwrap_or_default());
-                                                    status.set(m.status.as_str().to_string());
-                                                    winner.set(m.winner.as_ref().map(|w| w.as_str().to_string()).unwrap_or_else(|| "team1".to_string()));
-                                                    verified.set(m.verified);
+                                    RowActions {
+                                        on_edit: {
+                                            let m = m.clone();
+                                            move |_| {
+                                                editing.set(Some(m.id));
+                                                score1.set(m.team1_score.map(|s| s.to_string()).unwrap_or_default());
+                                                score2.set(m.team2_score.map(|s| s.to_string()).unwrap_or_default());
+                                                status.set(m.status.as_str().to_string());
+                                                winner.set(m.winner.as_ref().map(|w| w.as_str().to_string()).unwrap_or_else(|| "team1".to_string()));
+                                                verified.set(m.verified);
+                                            }
+                                        },
+                                        on_delete: {
+                                            let api = api.clone();
+                                            let m = m.clone();
+                                            let team_name = team_name.clone();
+                                            move |_| {
+                                                if !confirm_delete("le match", &format!("{} vs {}", team_name(m.team1_id), team_name(m.team2_id))) {
+                                                    return;
                                                 }
-                                            },
-                                            "Modifier"
-                                        }
-                                        Button {
-                                            variant: ButtonVariant::Danger,
-                                            size: ButtonSize::S,
-                                            disabled: busy(),
-                                            onclick: {
                                                 let api = api.clone();
-                                                let m = m.clone();
-                                                let team_name = team_name.clone();
-                                                move |_| {
-                                                    if !confirm_delete("le match", &format!("{} vs {}", team_name(m.team1_id), team_name(m.team2_id))) {
-                                                        return;
-                                                    }
-                                                    let api = api.clone();
-                                                    let mut version = version;
-                                                    let mut busy = busy;
-                                                    let mut feedback = feedback;
-                                                    let id = m.id;
-                                                    spawn(async move {
-                                                        busy.set(true);
-                                                        match api.admin_delete_match(id).await {
-                                                            Ok(_) => feedback.set(Some((true, "Match supprimé".to_string()))),
-                                                            Err(e) => feedback.set(Some((false, e))),
-                                                        }
-                                                        version.set(version() + 1);
-                                                        busy.set(false);
-                                                    });
-                                                }
-                                            },
-                                            "Supprimer"
-                                        }
+                                                let id = m.id;
+                                                spawn_action(
+                                                    busy,
+                                                    feedback,
+                                                    version,
+                                                    async move {
+                                                        api.admin_delete_match(id)
+                                                            .await
+                                                            .map(|_| "Match supprimé".to_string())
+                                                    },
+                                                    || {},
+                                                );
+                                            }
+                                        },
+                                        busy: busy(),
                                     }
                                 }
                             }

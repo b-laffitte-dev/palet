@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::common::{Identifiable, Timestamped};
-
 /// A departmental division (D1, D2, D3…) of a league (département).
 ///
 /// Divisions are dynamic: the federal space (`/federation`) can create as
@@ -26,21 +24,6 @@ pub struct Division {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
-}
-
-impl Identifiable for Division {
-    fn id(&self) -> &Uuid {
-        &self.id
-    }
-}
-
-impl Timestamped for Division {
-    fn created_at(&self) -> &OffsetDateTime {
-        &self.created_at
-    }
-    fn updated_at(&self) -> &OffsetDateTime {
-        &self.updated_at
-    }
 }
 
 /// Normalise un nom de division (trim + majuscules) et vérifie le format

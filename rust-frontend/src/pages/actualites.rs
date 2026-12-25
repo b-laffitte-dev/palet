@@ -2,7 +2,7 @@
 //! (chips) et recherche, puis grille de cartes. GET /actualites
 
 use crate::components::blog::{ArticleCard, FeaturedArticle};
-use crate::components::layout::Layout;
+use crate::components::layout::{EmptyState, ErrorState, Loading, PageShell};
 use crate::services::api::ApiService;
 use crate::utils::labels::news_category_label;
 use dioxus::prelude::*;
@@ -55,10 +55,8 @@ pub fn Actualites() -> Element {
     });
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "blog-container",
-                    header { class: "blog-head",
+        PageShell { container_class: "blog-container".to_string(),
+            header { class: "blog-head",
                         p { class: "blog-kicker", "Blog" }
                         h1 { class: "blog-title", "Actualités du palet en Deux-Sèvres" }
                         p { class: "blog-sub", "Résultats, annonces et règlements : toute la vie du palet en Deux-Sèvres et en Vendée." }
@@ -96,7 +94,7 @@ pub fn Actualites() -> Element {
                         let list = filtered.read();
                         match &*articles.read() {
                             Some(Ok(_)) if list.is_empty() => rsx! {
-                                p { class: "page-empty", "Aucun article ne correspond à votre recherche." }
+                                EmptyState { message: "Aucun article ne correspond à votre recherche.".to_string() }
                             },
                             Some(Ok(_)) => {
                                 let featured = list.first();
@@ -115,12 +113,10 @@ pub fn Actualites() -> Element {
                                     }
                                 }
                             }
-                            Some(Err(e)) => rsx! { p { class: "page-error", "Erreur : {e}" } },
-                            None => rsx! { p { class: "page-empty", "Chargement…" } },
+                            Some(Err(e)) => rsx! { ErrorState { error: e.clone() } },
+                            None => rsx! { Loading {} },
                         }
                     }
-                }
-            }
         }
     }
 }

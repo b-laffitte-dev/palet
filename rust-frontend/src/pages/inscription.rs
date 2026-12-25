@@ -1,7 +1,7 @@
 //! Page d'inscription — POST /auth/register (auto-login, puis accueil)
 
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
-use crate::components::layout::Layout;
+use crate::components::layout::PageShell;
 use crate::hooks::use_auth::{register, use_auth};
 use crate::utils::validation::validate_email;
 use dioxus::prelude::*;
@@ -72,14 +72,10 @@ pub fn Inscription() -> Element {
         .or_else(|| use_auth().read().error.clone());
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-7xl mx-auto",
-                    h1 { class: "page-title", "Inscription" }
-                    p { class: "page-sub",
-                        "Créez votre compte. Le rattachement à votre club et votre licence FNSMR se fait ensuite auprès de votre responsable de club."
-                    }
-                    form { class: "page-form", onsubmit: on_submit,
+        PageShell {
+            title: "Inscription".to_string(),
+            subtitle: "Créez votre compte. Le rattachement à votre club et votre licence FNSMR se fait ensuite auprès de votre responsable de club.".to_string(),
+            form { class: "page-form", onsubmit: on_submit,
                         label {
                             "Prénom"
                             input { class: "page-input", r#type: "text", value: "{first_name}", oninput: move |evt: FormEvent| first_name.set(evt.value()) }
@@ -111,11 +107,9 @@ pub fn Inscription() -> Element {
                             "Créer mon compte"
                         }
                     }
-                    p { class: "page-sub mt-4",
-                        "Déjà inscrit ? "
-                        Link { to: "/connexion", class: "text-brand-orange-300 underline", "Connectez-vous" }
-                    }
-                }
+            p { class: "page-sub mt-4",
+                "Déjà inscrit ? "
+                Link { to: "/connexion", class: "text-brand-orange-300 underline", "Connectez-vous" }
             }
         }
     }

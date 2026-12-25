@@ -4,7 +4,7 @@
 //! équipes : POST /competitions/{id}/inscrire.
 
 use crate::components::common::{team_name, Button, ButtonSize, ButtonVariant, MatchTable};
-use crate::components::layout::Layout;
+use crate::components::layout::{read_list, EmptyState, ErrorState, Loading, PageShell};
 use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
@@ -117,18 +117,9 @@ pub fn TournamentDetail(id: String) -> Element {
             async move { api.get_clubs().await }
         }
     });
-    let teams_list = match &*teams.read() {
-        Some(Ok(t)) => t.clone(),
-        _ => Vec::new(),
-    };
-    let clubs_list = match &*clubs.read() {
-        Some(Ok(c)) => c.clone(),
-        _ => Vec::new(),
-    };
-    let my_teams_list = match &*my_teams.read() {
-        Some(Ok(t)) => t.clone(),
-        _ => Vec::new(),
-    };
+    let teams_list = read_list(&teams.read());
+    let clubs_list = read_list(&clubs.read());
+    let my_teams_list = read_list(&my_teams.read());
     let my_team_ids: Vec<Uuid> = my_teams_list.iter().map(|t| t.id).collect();
     let already_registered = match &*inscriptions.read() {
         Some(Ok(list)) => list
@@ -138,10 +129,8 @@ pub fn TournamentDetail(id: String) -> Element {
     };
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-7xl mx-auto",
-                    match &*competition.read() {
+        PageShell {
+            match &*competition.read() {
                         Some(Ok(c)) => {
                             let teams_count = match c.max_teams {
                                 Some(max) => format!("{} / {max}", c.registered_teams),
@@ -284,26 +273,24 @@ pub fn TournamentDetail(id: String) -> Element {
                                                 }
                                             }
                                         },
-                                        Some(Ok(_)) => rsx! { p { class: "page-empty", "Aucune équipe inscrite pour le moment." } },
-                                        Some(Err(e)) => rsx! { p { class: "page-error", "Erreur inscriptions : {e}" } },
-                                        None => rsx! { p { class: "page-empty", "Chargement…" } },
+                                        Some(Ok(_)) => rsx! { EmptyState { message: "Aucune équipe inscrite pour le moment.".to_string() } },
+                                        Some(Err(e)) => rsx! { ErrorState { error: e.clone(), prefix: "Erreur inscriptions".to_string() } },
+                                        None => rsx! { Loading {} },
                                     }
                                 }
                                 section {
                                     h2 { class: "page-title", "Matchs" }
                                     match &*matches.read() {
                                         Some(Ok(list)) => rsx! { MatchTable { matches: list.clone(), teams: teams_list.clone(), clubs: clubs_list.clone() } },
-                                        Some(Err(e)) => rsx! { p { class: "page-error", "Erreur matchs : {e}" } },
-                                        None => rsx! { p { class: "page-empty", "Chargement…" } },
+                                        Some(Err(e)) => rsx! { ErrorState { error: e.clone(), prefix: "Erreur matchs".to_string() } },
+                                        None => rsx! { Loading {} },
                                     }
                                 }
                             }
                             }
                         },
-                        Some(Err(e)) => rsx! { p { class: "page-error", "Compétition introuvable : {e}" } },
-                        None => rsx! { p { class: "page-empty", "Chargement…" } },
-                    }
-                }
+                    Some(Err(e)) => rsx! { ErrorState { error: e.clone(), prefix: "Compétition introuvable".to_string() } },
+                    None => rsx! { Loading {} },
             }
         }
     }

@@ -26,3 +26,25 @@ async fn db_error_response_ne_fuit_pas_le_detail_sqlx() {
         );
     }
 }
+
+/// Référence canonique du message 500 : format uniforme
+/// « {action} : erreur interne », sans fuite du détail interne. C'est ce
+/// format que les handlers alignés sur `db_error_response` doivent produire.
+#[actix_web::test]
+async fn db_error_response_500_message_uniforme_avec_action() {
+    let resp = db_error_response(
+        DatabaseError::QueryError("détail SQL interne".to_string()),
+        "lecture des compétitions",
+    );
+    assert_eq!(resp.status().as_u16(), 500);
+    let body = to_bytes(resp.into_body()).await.unwrap();
+    let texte = String::from_utf8_lossy(&body);
+    assert!(
+        texte.contains("lecture des compétitions : erreur interne"),
+        "message 500 non uniforme : {texte}"
+    );
+    assert!(
+        !texte.contains("détail SQL interne"),
+        "fuite SQLx : {texte}"
+    );
+}

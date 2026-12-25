@@ -1,7 +1,7 @@
 //! Espace arbitre — liste des matchs à arbitrer (programmés, en cours, contestés)
 
 use crate::components::common::team_name;
-use crate::components::layout::Layout;
+use crate::components::layout::{read_list, AccessDenied, ErrorState, Loading, PageShell};
 use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
@@ -52,33 +52,18 @@ pub fn Arbitrage() -> Element {
             async move { api.get_clubs().await }
         }
     });
-    let teams_list: Vec<Team> = match &*teams.read() {
-        Some(Ok(t)) => t.clone(),
-        _ => Vec::new(),
-    };
-    let clubs_list = match &*clubs.read() {
-        Some(Ok(c)) => c.clone(),
-        _ => Vec::new(),
-    };
-
-    let not_allowed = rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-7xl mx-auto",
-                    h1 { class: "page-title", "Arbitrage" }
-                    if user.is_none() {
-                        p { class: "page-sub", "Vous devez être connecté avec un compte arbitre pour accéder à cet espace." }
-                        Link { to: "/connexion", class: "badge", "Se connecter" }
-                    } else {
-                        p { class: "page-sub", "Cet espace est réservé aux arbitres et administrateurs." }
-                    }
-                }
-            }
-        }
-    };
+    let teams_list: Vec<Team> = read_list(&teams.read());
+    let clubs_list = read_list(&clubs.read());
 
     if !allowed {
-        return not_allowed;
+        return rsx! {
+            AccessDenied {
+                title: "Arbitrage".to_string(),
+                anonymous: user.is_none(),
+                anonymous_message: "Vous devez être connecté avec un compte arbitre pour accéder à cet espace.".to_string(),
+                restricted_message: "Cet espace est réservé aux arbitres et administrateurs.".to_string(),
+            }
+        };
     }
 
     let render_section = |title: &str,
@@ -103,23 +88,19 @@ pub fn Arbitrage() -> Element {
                 }
             },
             Some(Ok(_)) => rsx! {},
-            Some(Err(e)) => rsx! { p { class: "page-error", "Erreur : {e}" } },
-            None => rsx! { p { class: "page-empty", "Chargement…" } },
+            Some(Err(e)) => rsx! { ErrorState { error: e.clone() } },
+            None => rsx! { Loading {} },
         }
     };
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-7xl mx-auto",
-                    h1 { class: "page-title", "Arbitrage" }
-                    p { class: "page-sub", "Matchs programmés, en cours et contestés." }
-                    div { class: "page-detail",
-                        {render_section("En cours", &in_progress)}
-                        {render_section("Programmés", &scheduled)}
-                        {render_section("Contestés", &disputed)}
-                    }
-                }
+        PageShell {
+            title: "Arbitrage".to_string(),
+            subtitle: "Matchs programmés, en cours et contestés.".to_string(),
+            div { class: "page-detail",
+                {render_section("En cours", &in_progress)}
+                {render_section("Programmés", &scheduled)}
+                {render_section("Contestés", &disputed)}
             }
         }
     }

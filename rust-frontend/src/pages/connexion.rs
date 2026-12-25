@@ -1,7 +1,7 @@
 //! Page de connexion (email + mot de passe) — POST /auth/login
 
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
-use crate::components::layout::Layout;
+use crate::components::layout::PageShell;
 use crate::hooks::use_auth::{login, use_auth};
 use crate::utils::validation::validate_email;
 use dioxus::prelude::*;
@@ -39,12 +39,10 @@ pub fn Connexion() -> Element {
     let error = use_auth().read().error.clone();
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-7xl mx-auto",
-                    h1 { class: "page-title", "Connexion" }
-                    p { class: "page-sub", "Accédez à votre espace joueur, club ou arbitre." }
-                    form { class: "page-form", onsubmit: on_submit,
+        PageShell {
+            title: "Connexion".to_string(),
+            subtitle: "Accédez à votre espace joueur, club ou arbitre.".to_string(),
+            form { class: "page-form", onsubmit: on_submit,
                         label {
                             "Email"
                             input {
@@ -76,11 +74,9 @@ pub fn Connexion() -> Element {
                             "Se connecter"
                         }
                     }
-                    p { class: "page-sub mt-4",
-                        "Pas encore de compte ? "
-                        Link { to: "/inscription", class: "text-brand-orange-300 underline", "Inscrivez-vous" }
-                    }
-                }
+            p { class: "page-sub mt-4",
+                "Pas encore de compte ? "
+                Link { to: "/inscription", class: "text-brand-orange-300 underline", "Inscrivez-vous" }
             }
         }
     }

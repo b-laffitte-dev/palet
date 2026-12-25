@@ -2,7 +2,7 @@
 //! présentée comme un article de blog + suggestions « À lire aussi ».
 
 use crate::components::blog::{initial_of, ArticleBody, ArticleCard};
-use crate::components::layout::Layout;
+use crate::components::layout::{ErrorState, Loading, PageShell};
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
 use crate::utils::labels::news_category_label;
@@ -44,11 +44,9 @@ pub fn ActualiteDetail(id: String) -> Element {
     });
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "blog-container blog-container-article",
-                    Link { to: "/actualites", class: "blog-back", "← Tous les articles" }
-                    match &*article.read() {
+        PageShell { container_class: "blog-container blog-container-article".to_string(),
+            Link { to: "/actualites", class: "blog-back", "← Tous les articles" }
+            match &*article.read() {
                         Some(Ok(a)) => {
                             let category = news_category_label(&a.category);
                             let date = a.published_at.map(|d| format_date_fr(&d)).unwrap_or_default();
@@ -88,10 +86,8 @@ pub fn ActualiteDetail(id: String) -> Element {
                                 }
                             }
                         }
-                        Some(Err(e)) => rsx! { p { class: "page-error", "Article introuvable : {e}" } },
-                        None => rsx! { p { class: "page-empty", "Chargement…" } },
-                    }
-                }
+                    Some(Err(e)) => rsx! { ErrorState { error: e.clone(), prefix: "Article introuvable".to_string() } },
+                    None => rsx! { Loading {} },
             }
         }
     }

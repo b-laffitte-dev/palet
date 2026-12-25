@@ -8,55 +8,22 @@
 //! - Édition : officiels (fédération, super admin) via PUT /matchs/{id}/feuille
 
 use crate::components::common::{team_name, Button, ButtonSize, ButtonVariant};
-use crate::components::layout::Layout;
+use crate::components::layout::{read_list, ErrorState, Loading, PageShell};
 use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
+use crate::utils::forms::empty_to_none;
 use crate::utils::labels::{is_match_official, match_status_label};
 use dioxus::prelude::*;
-use palet_shared::{Match, MatchSheet, MatchSheetPlayer, Player, Team, UpsertMatchSheetRequest};
+use palet_shared::{Match, MatchSheet, MatchSheetPlayer, Player, Team};
 use uuid::Uuid;
 
-/// Nombre de postes joueur par équipe sur la feuille (P-1 à P-6).
-const NB_POSTES: i32 = 6;
+mod model;
+
+use self::model::{build_upsert_request, initial_form_values, normalize_players, SheetFormValues};
 
 /// Tiret cadratin pour les valeurs manquantes (évite les souci de parsing rsx).
 const DASH: &str = "–";
-
-/// Crée un joueur vide pour un poste donné.
-fn empty_player(position: i32) -> MatchSheetPlayer {
-    MatchSheetPlayer {
-        position,
-        player_id: None,
-        nom_prenom: String::new(),
-        licence: None,
-        jeune: false,
-        points_marques: None,
-        points_encaisses: None,
-    }
-}
-
-/// Complète une liste de joueurs à 6 postes (P-1 à P-6).
-fn normalize_players(players: &[MatchSheetPlayer]) -> Vec<MatchSheetPlayer> {
-    let mut result: Vec<MatchSheetPlayer> = (1..=NB_POSTES).map(empty_player).collect();
-    for p in players {
-        if p.position >= 1 && p.position <= NB_POSTES {
-            let idx = (p.position - 1) as usize;
-            result[idx] = p.clone();
-        }
-    }
-    result
-}
-
-/// Transforme une chaîne vide en None.
-fn non_empty(s: &str) -> Option<String> {
-    let trimmed = s.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
-    }
-}
 
 #[component]
 pub fn MatchSheetPage(id: String) -> Element {
@@ -124,18 +91,9 @@ pub fn MatchSheetPage(id: String) -> Element {
         }
     });
 
-    let teams_list: Vec<Team> = match &*teams_res.read() {
-        Some(Ok(t)) => t.clone(),
-        _ => Vec::new(),
-    };
-    let clubs_list = match &*clubs_res.read() {
-        Some(Ok(c)) => c.clone(),
-        _ => Vec::new(),
-    };
-    let players_list: Vec<Player> = match &*players_res.read() {
-        Some(Ok(p)) => p.clone(),
-        _ => Vec::new(),
-    };
+    let teams_list: Vec<Team> = read_list(&teams_res.read());
+    let clubs_list = read_list(&clubs_res.read());
+    let players_list: Vec<Player> = read_list(&players_res.read());
 
     // ---- État du formulaire (initialisé une fois le match chargé) ----
     // On utilise des signaux optionnels initialisés au premier rendu du match.
@@ -173,99 +131,24 @@ pub fn MatchSheetPage(id: String) -> Element {
         let sheet = sheet.clone();
         move || {
             if let Some(ref match_data) = m {
-                let s = sheet.clone();
-                f_championnat.set(
-                    s.as_ref()
-                        .and_then(|x| x.championnat.clone())
-                        .unwrap_or_default(),
-                );
-                f_division.set(
-                    s.as_ref()
-                        .and_then(|x| x.division.clone())
-                        .unwrap_or_default(),
-                );
-                f_journee.set(
-                    s.as_ref()
-                        .and_then(|x| x.journee)
-                        .or(match_data.journee)
-                        .map(|j| j.to_string())
-                        .unwrap_or_default(),
-                );
-                f_heure_debut.set(
-                    s.as_ref()
-                        .and_then(|x| x.heure_debut.clone())
-                        .or(match_data.time.clone())
-                        .unwrap_or_default(),
-                );
-                f_heure_fin.set(
-                    s.as_ref()
-                        .and_then(|x| x.heure_fin.clone())
-                        .unwrap_or_default(),
-                );
-                f_temps_match.set(
-                    s.as_ref()
-                        .and_then(|x| x.temps_match.clone())
-                        .or(match_data.duration.clone())
-                        .unwrap_or_default(),
-                );
-                f_lieu.set(
-                    s.as_ref()
-                        .and_then(|x| x.lieu.clone())
-                        .or(match_data.location.clone())
-                        .unwrap_or_default(),
-                );
-                f_nom_resp_a.set(
-                    s.as_ref()
-                        .and_then(|x| x.nom_responsable_a.clone())
-                        .unwrap_or_default(),
-                );
-                f_nom_resp_b.set(
-                    s.as_ref()
-                        .and_then(|x| x.nom_responsable_b.clone())
-                        .unwrap_or_default(),
-                );
-                f_score_a.set(
-                    s.as_ref()
-                        .and_then(|x| x.score_a)
-                        .or(match_data.team1_score)
-                        .map(|v| v.to_string())
-                        .unwrap_or_default(),
-                );
-                f_score_b.set(
-                    s.as_ref()
-                        .and_then(|x| x.score_b)
-                        .or(match_data.team2_score)
-                        .map(|v| v.to_string())
-                        .unwrap_or_default(),
-                );
-                f_plaque.set(
-                    s.as_ref()
-                        .and_then(|x| x.plaque.clone())
-                        .unwrap_or_default(),
-                );
-                f_exempts_a.set(
-                    s.as_ref()
-                        .and_then(|x| x.exempts_a)
-                        .map(|v| v.to_string())
-                        .unwrap_or_default(),
-                );
-                f_exempts_b.set(
-                    s.as_ref()
-                        .and_then(|x| x.exempts_b)
-                        .map(|v| v.to_string())
-                        .unwrap_or_default(),
-                );
-                f_remarques.set(
-                    s.as_ref()
-                        .and_then(|x| x.remarques.clone())
-                        .unwrap_or_default(),
-                );
-                f_joueurs_a.set(normalize_players(
-                    &s.as_ref().map(|x| x.joueurs_a.clone()).unwrap_or_default(),
-                ));
-                f_joueurs_b.set(normalize_players(
-                    &s.as_ref().map(|x| x.joueurs_b.clone()).unwrap_or_default(),
-                ));
+                let values = initial_form_values(match_data, sheet.as_ref());
+                f_championnat.set(values.championnat);
+                f_division.set(values.division);
+                f_journee.set(values.journee);
+                f_heure_debut.set(values.heure_debut);
+                f_heure_fin.set(values.heure_fin);
+                f_temps_match.set(values.temps_match);
+                f_lieu.set(values.lieu);
+                f_nom_resp_a.set(values.nom_resp_a);
+                f_nom_resp_b.set(values.nom_resp_b);
+                f_score_a.set(values.score_a);
+                f_score_b.set(values.score_b);
+                f_plaque.set(values.plaque);
+                f_exempts_a.set(values.exempts_a);
+                f_exempts_b.set(values.exempts_b);
+                f_remarques.set(values.remarques);
+                f_joueurs_a.set(values.joueurs_a);
+                f_joueurs_b.set(values.joueurs_b);
             }
         }
     };
@@ -273,14 +156,10 @@ pub fn MatchSheetPage(id: String) -> Element {
     // ---- Rendu ----
     let Some(match_data) = m else {
         return rsx! {
-            Layout {
-                main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                    div { class: "max-w-5xl mx-auto",
-                        match &*match_res.read() {
-                            Some(Err(e)) => rsx! { p { class: "page-error", "Match introuvable : {e}" } },
-                            _ => rsx! { p { class: "page-empty", "Chargement…" } },
-                        }
-                    }
+            PageShell { container_class: "max-w-5xl mx-auto".to_string(),
+                match &*match_res.read() {
+                    Some(Err(e)) => rsx! { ErrorState { error: e.clone(), prefix: "Match introuvable".to_string() } },
+                    _ => rsx! { Loading {} },
                 }
             }
         };
@@ -320,30 +199,26 @@ pub fn MatchSheetPage(id: String) -> Element {
             busy.set(true);
             feedback.set(None);
 
-            let req = UpsertMatchSheetRequest {
-                championnat: non_empty(&f_championnat.read()),
-                division: non_empty(&f_division.read()),
-                date: match_data.date,
-                journee: f_journee.read().parse::<i32>().ok(),
-                heure_debut: non_empty(&f_heure_debut.read()),
-                heure_fin: non_empty(&f_heure_fin.read()),
-                temps_match: non_empty(&f_temps_match.read()),
-                lieu: non_empty(&f_lieu.read()),
-                club_a_id,
-                club_b_id,
-                nom_responsable_a: non_empty(&f_nom_resp_a.read()),
-                nom_responsable_b: non_empty(&f_nom_resp_b.read()),
-                joueurs_a: f_joueurs_a.read().clone(),
-                joueurs_b: f_joueurs_b.read().clone(),
-                score_a: f_score_a.read().parse::<i32>().ok(),
-                score_b: f_score_b.read().parse::<i32>().ok(),
-                plaque: non_empty(&f_plaque.read()),
-                exempts_a: f_exempts_a.read().parse::<i32>().ok(),
-                exempts_b: f_exempts_b.read().parse::<i32>().ok(),
-                remarques: non_empty(&f_remarques.read()),
-                signature_a: None,
-                signature_b: None,
+            let form = SheetFormValues {
+                championnat: f_championnat(),
+                division: f_division(),
+                journee: f_journee(),
+                heure_debut: f_heure_debut(),
+                heure_fin: f_heure_fin(),
+                temps_match: f_temps_match(),
+                lieu: f_lieu(),
+                nom_resp_a: f_nom_resp_a(),
+                nom_resp_b: f_nom_resp_b(),
+                score_a: f_score_a(),
+                score_b: f_score_b(),
+                plaque: f_plaque(),
+                exempts_a: f_exempts_a(),
+                exempts_b: f_exempts_b(),
+                remarques: f_remarques(),
+                joueurs_a: f_joueurs_a(),
+                joueurs_b: f_joueurs_b(),
             };
+            let req = build_upsert_request(&form, match_data.date, club_a_id, club_b_id);
 
             spawn(async move {
                 match api.upsert_match_sheet(match_id, &req).await {
@@ -360,9 +235,7 @@ pub fn MatchSheetPage(id: String) -> Element {
     };
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-5xl mx-auto",
+        PageShell { container_class: "max-w-5xl mx-auto".to_string(),
                     // ---- Titre ----
                     div { class: "flex items-center justify-between flex-wrap gap-2 mb-4",
                         div {
@@ -713,8 +586,6 @@ pub fn MatchSheetPage(id: String) -> Element {
                         p { "Contact : Mr Landrit André — 34 Rue des Joncs — 79380 SAINT ANDRE SUR SEVRE" }
                         p { "E-mail : cdsp79@sportrural.fr (préciser l'objet et le nom de votre club)" }
                     }
-                }
-            }
         }
     }
 }
@@ -847,7 +718,7 @@ pub fn PlayerEditRow(props: PlayerEditRowProps) -> Element {
                         let mut sig = players_signal;
                         let mut list = sig.read().clone();
                         if let Some(p) = list.get_mut(idx) {
-                            p.licence = non_empty(&e.value());
+                            p.licence = empty_to_none(&e.value());
                         }
                         sig.set(list);
                     },

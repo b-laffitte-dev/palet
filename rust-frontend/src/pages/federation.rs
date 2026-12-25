@@ -5,7 +5,7 @@
 
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
 use crate::components::home::model::HOME_LEAGUE;
-use crate::components::layout::Layout;
+use crate::components::layout::PageShell;
 use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::format::current_season;
@@ -72,10 +72,8 @@ pub fn Federation() -> Element {
     };
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-7xl mx-auto",
-                    h1 { class: "text-heading-xl font-bold text-white uppercase tracking-wide mb-8", "Espace fédéral" }
+        PageShell {
+            h1 { class: "text-heading-xl font-bold text-white uppercase tracking-wide mb-8", "Espace fédéral" }
                     p { class: "text-brand-green-200 mb-8",
                         "Gestion des divisions départementales — {HOME_LEAGUE} (79). "
                         "Chaque division ajoutée apparaît comme onglet sur la page d'accueil."
@@ -194,8 +192,6 @@ pub fn Federation() -> Element {
                             }
                         }
                     }
-                }
-            }
         }
     }
 }

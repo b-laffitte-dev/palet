@@ -2,6 +2,7 @@
 //! réservée aux responsables de club (périmètre club) et administrateurs.
 
 use crate::db::DatabaseError;
+use crate::handlers::error::db_error_response;
 use crate::middleware::auth::{check_club_scope, ClubManagerUser};
 use crate::services::auth_service::AuthError;
 use crate::AppState;
@@ -21,12 +22,6 @@ pub struct TeamQuery {
     // Issue #54 : pagination
     pub page: Option<i64>,
     pub limit: Option<i64>,
-}
-
-/// Délègue au mapping partagé (issue #36/#40) : NotFound -> 404,
-/// ValidationError -> 400, Conflict -> 409, sinon 500 générique.
-fn db_error_response(e: DatabaseError) -> HttpResponse {
-    crate::handlers::error::db_error_response(e, "team")
 }
 
 async fn team_or_404(state: &web::Data<AppState>, id: Uuid) -> Result<Option<Team>, DatabaseError> {
@@ -74,7 +69,7 @@ pub async fn get_teams(state: web::Data<AppState>, query: web::Query<TeamQuery>)
                 success: true,
             })
         }
-        Err(e) => db_error_response(e),
+        Err(e) => db_error_response(e, "lecture des équipes"),
     }
 }
 
@@ -97,8 +92,11 @@ pub async fn get_team(state: web::Data<AppState>, id: web::Path<Uuid>) -> HttpRe
             message: Some("Équipe récupérée".to_string()),
             success: true,
         }),
-        Ok(None) => db_error_response(DatabaseError::NotFound("Équipe introuvable".to_string())),
-        Err(e) => db_error_response(e),
+        Ok(None) => db_error_response(
+            DatabaseError::NotFound("Équipe introuvable".to_string()),
+            "lecture de l'équipe",
+        ),
+        Err(e) => db_error_response(e, "lecture de l'équipe"),
     }
 }
 
@@ -116,16 +114,19 @@ pub async fn get_team(state: web::Data<AppState>, id: web::Path<Uuid>) -> HttpRe
 )]
 pub async fn get_effectif(state: web::Data<AppState>, id: web::Path<Uuid>) -> HttpResponse {
     match state.db.teams.get_team(*id).await {
-        Ok(None) => db_error_response(DatabaseError::NotFound("Équipe introuvable".to_string())),
+        Ok(None) => db_error_response(
+            DatabaseError::NotFound("Équipe introuvable".to_string()),
+            "lecture de l'effectif",
+        ),
         Ok(Some(_)) => match state.db.teams.get_team_members(*id).await {
             Ok(members) => HttpResponse::Ok().json(ApiResponse {
                 data: members,
                 message: Some("Effectif récupéré".to_string()),
                 success: true,
             }),
-            Err(e) => db_error_response(e),
+            Err(e) => db_error_response(e, "lecture de l'effectif"),
         },
-        Err(e) => db_error_response(e),
+        Err(e) => db_error_response(e, "lecture de l'effectif"),
     }
 }
 
@@ -159,9 +160,12 @@ pub async fn create_team(
             .await
             .map_err(|e| AuthError::Internal(e.to_string()))?;
         if !club_divisions.iter().any(|d| d.id == div_id) {
-            return Ok(db_error_response(DatabaseError::ValidationError(
-                "Cette division n'est pas affectée à ce club".to_string(),
-            )));
+            return Ok(db_error_response(
+                DatabaseError::ValidationError(
+                    "Cette division n'est pas affectée à ce club".to_string(),
+                ),
+                "création de l'équipe",
+            ));
         }
     }
     match state
@@ -180,7 +184,7 @@ pub async fn create_team(
             message: Some("Équipe créée".to_string()),
             success: true,
         })),
-        Err(e) => Ok(db_error_response(e)),
+        Err(e) => Ok(db_error_response(e, "création de l'équipe")),
     }
 }
 
@@ -210,9 +214,10 @@ pub async fn update_team(
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?
     else {
-        return Ok(db_error_response(DatabaseError::NotFound(
-            "Équipe introuvable".to_string(),
-        )));
+        return Ok(db_error_response(
+            DatabaseError::NotFound("Équipe introuvable".to_string()),
+            "mise à jour de l'équipe",
+        ));
     };
     check_club_scope(&manager.0, team.club_id)?;
     // Verify the division belongs to the club (if provided)
@@ -224,9 +229,12 @@ pub async fn update_team(
             .await
             .map_err(|e| AuthError::Internal(e.to_string()))?;
         if !club_divisions.iter().any(|d| d.id == div_id) {
-            return Ok(db_error_response(DatabaseError::ValidationError(
-                "Cette division n'est pas affectée à ce club".to_string(),
-            )));
+            return Ok(db_error_response(
+                DatabaseError::ValidationError(
+                    "Cette division n'est pas affectée à ce club".to_string(),
+                ),
+                "mise à jour de l'équipe",
+            ));
         }
     }
     match state
@@ -247,10 +255,11 @@ pub async fn update_team(
             message: Some("Équipe mise à jour".to_string()),
             success: true,
         })),
-        Ok(None) => Ok(db_error_response(DatabaseError::NotFound(
-            "Équipe introuvable".to_string(),
-        ))),
-        Err(e) => Ok(db_error_response(e)),
+        Ok(None) => Ok(db_error_response(
+            DatabaseError::NotFound("Équipe introuvable".to_string()),
+            "mise à jour de l'équipe",
+        )),
+        Err(e) => Ok(db_error_response(e, "mise à jour de l'équipe")),
     }
 }
 
@@ -277,9 +286,10 @@ pub async fn delete_team(
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?
     else {
-        return Ok(db_error_response(DatabaseError::NotFound(
-            "Équipe introuvable".to_string(),
-        )));
+        return Ok(db_error_response(
+            DatabaseError::NotFound("Équipe introuvable".to_string()),
+            "suppression de l'équipe",
+        ));
     };
     check_club_scope(&manager.0, team.club_id)?;
     match state.db.teams.delete_team(*id).await {
@@ -288,10 +298,11 @@ pub async fn delete_team(
             message: Some("Équipe supprimée".to_string()),
             success: true,
         })),
-        Ok(false) => Ok(db_error_response(DatabaseError::NotFound(
-            "Équipe introuvable".to_string(),
-        ))),
-        Err(e) => Ok(db_error_response(e)),
+        Ok(false) => Ok(db_error_response(
+            DatabaseError::NotFound("Équipe introuvable".to_string()),
+            "suppression de l'équipe",
+        )),
+        Err(e) => Ok(db_error_response(e, "suppression de l'équipe")),
     }
 }
 
@@ -321,9 +332,10 @@ pub async fn add_team_member(
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?
     else {
-        return Ok(db_error_response(DatabaseError::NotFound(
-            "Équipe introuvable".to_string(),
-        )));
+        return Ok(db_error_response(
+            DatabaseError::NotFound("Équipe introuvable".to_string()),
+            "ajout d'un membre à l'effectif",
+        ));
     };
     check_club_scope(&manager.0, team.club_id)?;
     let role = request.role.unwrap_or(TeamMemberRole::Member);
@@ -338,7 +350,7 @@ pub async fn add_team_member(
             message: Some("Membre ajouté à l'effectif".to_string()),
             success: true,
         })),
-        Err(e) => Ok(db_error_response(e)),
+        Err(e) => Ok(db_error_response(e, "ajout d'un membre à l'effectif")),
     }
 }
 
@@ -366,9 +378,10 @@ pub async fn remove_team_member(
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?
     else {
-        return Ok(db_error_response(DatabaseError::NotFound(
-            "Équipe introuvable".to_string(),
-        )));
+        return Ok(db_error_response(
+            DatabaseError::NotFound("Équipe introuvable".to_string()),
+            "retrait d'un membre de l'effectif",
+        ));
     };
     check_club_scope(&manager.0, team.club_id)?;
     match state
@@ -382,9 +395,10 @@ pub async fn remove_team_member(
             message: Some("Membre retiré de l'effectif".to_string()),
             success: true,
         })),
-        Ok(false) => Ok(db_error_response(DatabaseError::NotFound(
-            "Membre introuvable dans cette équipe".to_string(),
-        ))),
-        Err(e) => Ok(db_error_response(e)),
+        Ok(false) => Ok(db_error_response(
+            DatabaseError::NotFound("Membre introuvable dans cette équipe".to_string()),
+            "retrait d'un membre de l'effectif",
+        )),
+        Err(e) => Ok(db_error_response(e, "retrait d'un membre de l'effectif")),
     }
 }

@@ -13,7 +13,7 @@ use crate::components::admin::news_panel::NewsPanel;
 use crate::components::admin::players_panel::PlayersPanel;
 use crate::components::admin::teams_panel::TeamsPanel;
 use crate::components::admin::users_panel::UsersPanel;
-use crate::components::layout::Layout;
+use crate::components::layout::{AccessDenied, PageShell};
 use crate::hooks::use_auth::use_auth;
 use crate::utils::labels::is_super_admin;
 use dioxus::prelude::*;
@@ -61,30 +61,19 @@ pub fn Admin() -> Element {
 
     if !allowed {
         return rsx! {
-            Layout {
-                main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                    div { class: "max-w-7xl mx-auto",
-                        h1 { class: "page-title", "Administration" }
-                        if user.is_none() {
-                            p { class: "page-sub", "Vous devez être connecté avec un compte super admin." }
-                            Link { to: "/connexion", class: "badge", "Se connecter" }
-                        } else {
-                            p { class: "page-sub", "Cet espace est réservé au super admin (CRUD de tous les objets métier)." }
-                        }
-                    }
-                }
+            AccessDenied {
+                title: "Administration".to_string(),
+                anonymous: user.is_none(),
+                anonymous_message: "Vous devez être connecté avec un compte super admin.".to_string(),
+                restricted_message: "Cet espace est réservé au super admin (CRUD de tous les objets métier).".to_string(),
             }
         };
     }
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-7xl mx-auto",
-                    h1 { class: "page-title", "Administration" }
-                    p { class: "page-sub",
-                        "Espace super admin : ajout, modification, lecture et suppression de tous les objets métier de l'application."
-                    }
+        PageShell {
+            title: "Administration".to_string(),
+            subtitle: "Espace super admin : ajout, modification, lecture et suppression de tous les objets métier de l'application.".to_string(),
 
                     nav { class: "flex flex-wrap gap-2 mb-6",
                         for (t, label) in AdminTab::ALL {
@@ -97,19 +86,17 @@ pub fn Admin() -> Element {
                         }
                     }
 
-                    match tab() {
-                        AdminTab::Users => rsx! { UsersPanel { self_id } },
-                        AdminTab::Clubs => rsx! { ClubsPanel {} },
-                        AdminTab::Federations => rsx! { FederationsPanel {} },
-                        AdminTab::Divisions => rsx! { DivisionsPanel {} },
-                        AdminTab::Players => rsx! { PlayersPanel {} },
-                        AdminTab::Teams => rsx! { TeamsPanel {} },
-                        AdminTab::Competitions => rsx! { CompetitionsPanel { organizer_id } },
-                        AdminTab::Championships => rsx! { ChampionsPanel { organizer_id } },
-                        AdminTab::Matchs => rsx! { MatchsPanel {} },
-                        AdminTab::News => rsx! { NewsPanel {} },
-                    }
-                }
+            match tab() {
+                AdminTab::Users => rsx! { UsersPanel { self_id } },
+                AdminTab::Clubs => rsx! { ClubsPanel {} },
+                AdminTab::Federations => rsx! { FederationsPanel {} },
+                AdminTab::Divisions => rsx! { DivisionsPanel {} },
+                AdminTab::Players => rsx! { PlayersPanel {} },
+                AdminTab::Teams => rsx! { TeamsPanel {} },
+                AdminTab::Competitions => rsx! { CompetitionsPanel { organizer_id } },
+                AdminTab::Championships => rsx! { ChampionsPanel { organizer_id } },
+                AdminTab::Matchs => rsx! { MatchsPanel {} },
+                AdminTab::News => rsx! { NewsPanel {} },
             }
         }
     }

@@ -2,7 +2,7 @@
 //! terminer (vainqueur) et vérifier le résultat.
 
 use crate::components::common::{team_name, Button, ButtonSize, ButtonVariant};
-use crate::components::layout::Layout;
+use crate::components::layout::{read_list, ErrorState, Loading, PageShell};
 use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
@@ -10,6 +10,10 @@ use crate::utils::labels::{is_match_official, match_status_label};
 use dioxus::prelude::*;
 use palet_shared::{MatchStatus, Team};
 use uuid::Uuid;
+
+mod actions;
+
+use self::actions::{parse_manche_scores, player_display_name, score_line, MatchAction};
 
 #[component]
 pub fn ArbitrageMatch(id: String) -> Element {
@@ -51,14 +55,8 @@ pub fn ArbitrageMatch(id: String) -> Element {
             async move { api.get_clubs().await }
         }
     });
-    let teams_list: Vec<Team> = match &*teams.read() {
-        Some(Ok(t)) => t.clone(),
-        _ => Vec::new(),
-    };
-    let clubs_list = match &*clubs.read() {
-        Some(Ok(c)) => c.clone(),
-        _ => Vec::new(),
-    };
+    let teams_list: Vec<Team> = read_list(&teams.read());
+    let clubs_list = read_list(&clubs.read());
     // disponibilités du match (rechargées avec le match via `version`)
     let dispos = use_resource({
         let api = api.clone();
@@ -95,14 +93,8 @@ pub fn ArbitrageMatch(id: String) -> Element {
             }
         }
     });
-    let players_list: Vec<palet_shared::Player> = match &*all_players.read() {
-        Some(Ok(p)) => p.clone(),
-        _ => Vec::new(),
-    };
-    let club_players_list: Vec<palet_shared::Player> = match &*club_players.read() {
-        Some(Ok(p)) => p.clone(),
-        _ => Vec::new(),
-    };
+    let players_list: Vec<palet_shared::Player> = read_list(&all_players.read());
+    let club_players_list: Vec<palet_shared::Player> = read_list(&club_players.read());
 
     // formulaire manche + fin de match
     let mut s1 = use_signal(String::new);
@@ -120,29 +112,15 @@ pub fn ArbitrageMatch(id: String) -> Element {
         busy.set(true);
         feedback.set(None);
         spawn(async move {
-            let result: Result<String, String> = match action {
-                MatchAction::Start(u) => api
-                    .start_match(u)
-                    .await
-                    .map(|_| "Match démarré".to_string()),
-                MatchAction::Manche(u, t1, t2, cur) => api
-                    .add_manche(u, t1, t2, cur)
-                    .await
-                    .map(|_| format!("Manche enregistrée : {t1} - {t2}")),
-                MatchAction::Complete(u, w) => api
-                    .complete_match(u, &w)
-                    .await
-                    .map(|_| "Match terminé".to_string()),
-                MatchAction::Verify(u) => api
-                    .verify_match(u)
-                    .await
-                    .map(|_| "Résultat vérifié".to_string()),
-                MatchAction::Unverify(u) => api
-                    .unverify_match(u)
-                    .await
-                    .map(|_| "Vérification annulée".to_string()),
+            let msg = action.success_message();
+            let result: Result<palet_shared::Match, String> = match action {
+                MatchAction::Start(u) => api.start_match(u).await,
+                MatchAction::Manche(u, t1, t2, cur) => api.add_manche(u, t1, t2, cur).await,
+                MatchAction::Complete(u, w) => api.complete_match(u, &w).await,
+                MatchAction::Verify(u) => api.verify_match(u).await,
+                MatchAction::Unverify(u) => api.unverify_match(u).await,
             };
-            match result {
+            match result.map(|_| msg) {
                 Ok(msg) => feedback.set(Some((true, msg))),
                 Err(e) => feedback.set(Some((false, e))),
             }
@@ -159,33 +137,23 @@ pub fn ArbitrageMatch(id: String) -> Element {
 
     if !allowed {
         return rsx! {
-            Layout {
-                main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                    div { class: "max-w-7xl mx-auto",
-                        h1 { class: "page-title", "Arbitrage" }
-                        p { class: "page-sub", "Cet espace est réservé aux arbitres et administrateurs." }
-                        Link { to: "/arbitrage", class: "badge", "Retour à la liste" }
-                    }
-                }
+            PageShell { title: "Arbitrage".to_string(),
+                p { class: "page-sub", "Cet espace est réservé aux arbitres et administrateurs." }
+                Link { to: "/arbitrage", class: "badge", "Retour à la liste" }
             }
         };
     }
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-3xl mx-auto",
-                    Link { to: "/arbitrage", class: "page-sub", "← Tous les matchs" }
-                    match &*match_res.read() {
+        PageShell { container_class: "max-w-3xl mx-auto".to_string(),
+            Link { to: "/arbitrage", class: "page-sub", "← Tous les matchs" }
+            match &*match_res.read() {
                         Some(Ok(m)) => {
                             let name1 = team_name(&teams_list, &clubs_list, &m.team1_id);
                             let name2 = team_name(&teams_list, &clubs_list, &m.team2_id);
                             let manches = m.manches.clone().unwrap_or_default();
                             let current_manche = manches.len() as i32;
-                            let score_line = match (&m.team1_score, &m.team2_score) {
-                                (Some(a), Some(b)) => format!("{a} - {b}"),
-                                _ => "—".to_string(),
-                            };
+                            let score = score_line(m.team1_score, m.team2_score);
                             rsx! {
                                 h1 { class: "page-title", "{name1} — {name2}" }
                                 p { class: "page-sub",
@@ -209,7 +177,7 @@ pub fn ArbitrageMatch(id: String) -> Element {
                                 }
                                 section { class: "page-card",
                                     h3 { "Score" }
-                                    p { "{score_line}" }
+                                    p { "{score}" }
                                     if !manches.is_empty() {
                                         div { class: "table-wrap",
                                             table { class: "table",
@@ -231,9 +199,6 @@ pub fn ArbitrageMatch(id: String) -> Element {
                                     h3 { "Disponibilités" }
                                     match &*dispos.read() {
                                         Some(Ok(d)) => {
-                                            let pname = |pid: &Uuid| -> String {
-                                                players_list.iter().find(|p| &p.id == pid).map(|p| p.full_name.clone()).unwrap_or_else(|| pid.to_string().chars().take(8).collect())
-                                            };
                                             rsx! {
                                                 p { class: "page-sub",
                                                     span { class: "badge", "✅ {d.disponibles}" }
@@ -251,7 +216,7 @@ pub fn ArbitrageMatch(id: String) -> Element {
                                                                         let pid = dd.player_id;
                                                                         rsx! {
                                                                             tr { key: "{pid}",
-                                                                                td { "{pname(&pid)}" }
+                                                                                td { "{player_display_name(&players_list, &pid)}" }
                                                                                 td { span { class: "badge", "{dd.status:?}" } }
                                                                                 td { "{dd.commentaire.clone().unwrap_or_default()}" }
                                                                             }
@@ -264,8 +229,8 @@ pub fn ArbitrageMatch(id: String) -> Element {
                                                 }
                                             }
                                         }
-                                        Some(Err(e)) => rsx! { p { class: "page-error", "Erreur dispo : {e}" } },
-                                        None => rsx! { p { class: "page-empty", "Chargement…" } },
+                                        Some(Err(e)) => rsx! { ErrorState { error: e.clone(), prefix: "Erreur dispo".to_string() } },
+                                        None => rsx! { Loading {} },
                                     }
                                     if user.is_some() && !club_players_list.is_empty() {
                                         div { class: "page-form",
@@ -371,10 +336,9 @@ pub fn ArbitrageMatch(id: String) -> Element {
                                                 size: ButtonSize::M,
                                                 disabled: busy() || s1.read().is_empty() || s2.read().is_empty(),
                                                 onclick: move |_| {
-                                                    let (Ok(t1), Ok(t2)) = (
-                                                        s1.read().parse::<i32>(),
-                                                        s2.read().parse::<i32>(),
-                                                    ) else { return };
+                                                    let Some((t1, t2)) = parse_manche_scores(&s1.read(), &s2.read()) else {
+                                                        return;
+                                                    };
                                                     if let Some(u) = match_id {
                                                         ra_manche(MatchAction::Manche(u, t1, t2, current_manche));
                                                     }
@@ -449,20 +413,9 @@ pub fn ArbitrageMatch(id: String) -> Element {
                                 }
                             }
                         },
-                        Some(Err(e)) => rsx! { p { class: "page-error", "Match introuvable : {e}" } },
-                        None => rsx! { p { class: "page-empty", "Chargement…" } },
-                    }
-                }
+                    Some(Err(e)) => rsx! { ErrorState { error: e.clone(), prefix: "Match introuvable".to_string() } },
+                    None => rsx! { Loading {} },
             }
         }
     }
-}
-
-/// Action arbitre déclenchée depuis l'UI.
-enum MatchAction {
-    Start(Uuid),
-    Manche(Uuid, i32, i32, i32),
-    Complete(Uuid, String),
-    Verify(Uuid),
-    Unverify(Uuid),
 }

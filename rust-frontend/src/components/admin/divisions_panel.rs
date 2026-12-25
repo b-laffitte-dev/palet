@@ -1,8 +1,10 @@
 //! Panel super admin : CRUD des divisions (`/admin/divisions`).
 
-use crate::components::admin::{confirm_delete, Field};
+use crate::components::admin::{spawn_action, Feedback, Field, RowActions};
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
+use crate::components::layout::read_list;
 use crate::services::api::ApiService;
+use crate::utils::forms::confirm_delete;
 use dioxus::prelude::*;
 use palet_shared::{CreateDivisionRequest, Division, UpdateDivisionRequest};
 use uuid::Uuid;
@@ -28,10 +30,7 @@ pub fn DivisionsPanel() -> Element {
     let busy = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
-    let items: Vec<Division> = match &*resource.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
+    let items: Vec<Division> = read_list(&resource.read());
 
     let submit = {
         let api = api.clone();
@@ -46,51 +45,42 @@ pub fn DivisionsPanel() -> Element {
                 return;
             }
             let api = api.clone();
-            let mut version = version;
-            let mut busy = busy;
-            let mut feedback = feedback;
-            let mut editing = editing;
-            let mut name = name;
-            let mut league = league;
-            let mut season = season;
             let editing_id = editing();
             let req = (name(), league(), season());
-            spawn(async move {
-                busy.set(true);
-                feedback.set(None);
-                let result = if let Some(id) = editing_id {
-                    api.admin_update_division(
-                        id,
-                        &UpdateDivisionRequest {
-                            name: Some(req.0),
-                            league: Some(req.1),
-                            season: Some(req.2),
-                        },
-                    )
-                    .await
-                    .map(|d| format!("{} mise à jour", d.name))
-                } else {
-                    api.admin_create_division(&CreateDivisionRequest {
-                        name: req.0,
-                        league: req.1,
-                        season: req.2,
-                    })
-                    .await
-                    .map(|d| format!("{} créée ({} / {})", d.name, d.league, d.season))
-                };
-                match result {
-                    Ok(msg) => {
-                        feedback.set(Some((true, msg)));
-                        editing.set(None);
-                        name.set(String::new());
-                        league.set(String::new());
-                        season.set(String::new());
+            spawn_action(
+                busy,
+                feedback,
+                version,
+                async move {
+                    feedback.set(None);
+                    if let Some(id) = editing_id {
+                        api.admin_update_division(
+                            id,
+                            &UpdateDivisionRequest {
+                                name: Some(req.0),
+                                league: Some(req.1),
+                                season: Some(req.2),
+                            },
+                        )
+                        .await
+                        .map(|d| format!("{} mise à jour", d.name))
+                    } else {
+                        api.admin_create_division(&CreateDivisionRequest {
+                            name: req.0,
+                            league: req.1,
+                            season: req.2,
+                        })
+                        .await
+                        .map(|d| format!("{} créée ({} / {})", d.name, d.league, d.season))
                     }
-                    Err(e) => feedback.set(Some((false, e))),
-                }
-                version.set(version() + 1);
-                busy.set(false);
-            });
+                },
+                move || {
+                    editing.set(None);
+                    name.set(String::new());
+                    league.set(String::new());
+                    season.set(String::new());
+                },
+            );
         }
     };
 
@@ -129,9 +119,7 @@ pub fn DivisionsPanel() -> Element {
                 }
             }
 
-            if let Some((ok, msg)) = &*feedback.read() {
-                p { class: if *ok { "page-sub" } else { "page-error" }, "{msg}" }
-            }
+            Feedback { feedback: feedback() }
 
             if items.is_empty() {
                 p { class: "page-empty", "Aucune division." }
@@ -146,51 +134,40 @@ pub fn DivisionsPanel() -> Element {
                                     td { "{d.league}" }
                                     td { "{d.season}" }
                                     td { "{d.position}" }
-                                    td { class: "whitespace-nowrap",
-                                        Button {
-                                            variant: ButtonVariant::Ghost,
-                                            size: ButtonSize::S,
-                                            onclick: {
-                                                let d = d.clone();
-                                                move |_| {
-                                                    editing.set(Some(d.id));
-                                                    name.set(d.name.clone());
-                                                    league.set(d.league.clone());
-                                                    season.set(d.season.clone());
+                                    RowActions {
+                                        on_edit: {
+                                            let d = d.clone();
+                                            move |_| {
+                                                editing.set(Some(d.id));
+                                                name.set(d.name.clone());
+                                                league.set(d.league.clone());
+                                                season.set(d.season.clone());
+                                            }
+                                        },
+                                        on_delete: {
+                                            let api = api.clone();
+                                            let d = d.clone();
+                                            move |_| {
+                                                if !confirm_delete("la division", &d.name) {
+                                                    return;
                                                 }
-                                            },
-                                            "Modifier"
-                                        }
-                                        Button {
-                                            variant: ButtonVariant::Danger,
-                                            size: ButtonSize::S,
-                                            disabled: busy(),
-                                            onclick: {
                                                 let api = api.clone();
-                                                let d = d.clone();
-                                                move |_| {
-                                                    if !confirm_delete("la division", &d.name) {
-                                                        return;
-                                                    }
-                                                    let api = api.clone();
-                                                    let mut version = version;
-                                                    let mut busy = busy;
-                                                    let mut feedback = feedback;
-                                                    let id = d.id;
-                                                    let label = format!("{} {} {}", d.name, d.league, d.season);
-                                                    spawn(async move {
-                                                        busy.set(true);
-                                                        match api.admin_delete_division(id).await {
-                                                            Ok(_) => feedback.set(Some((true, format!("« {label} » supprimée")))),
-                                                            Err(e) => feedback.set(Some((false, e))),
-                                                        }
-                                                        version.set(version() + 1);
-                                                        busy.set(false);
-                                                    });
-                                                }
-                                            },
-                                            "Supprimer"
-                                        }
+                                                let id = d.id;
+                                                let label = format!("{} {} {}", d.name, d.league, d.season);
+                                                spawn_action(
+                                                    busy,
+                                                    feedback,
+                                                    version,
+                                                    async move {
+                                                        api.admin_delete_division(id)
+                                                            .await
+                                                            .map(|_| format!("« {label} » supprimée"))
+                                                    },
+                                                    || {},
+                                                );
+                                            }
+                                        },
+                                        busy: busy(),
                                     }
                                 }
                             }

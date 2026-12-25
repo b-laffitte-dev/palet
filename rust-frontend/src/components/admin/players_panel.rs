@@ -1,8 +1,10 @@
 //! Panel super admin : CRUD des joueurs (`/admin/joueurs`).
 
-use crate::components::admin::{confirm_delete, empty_to_none, parse_uuid_opt, Field};
+use crate::components::admin::{spawn_action, Feedback, Field, RowActions};
 use crate::components::common::{Button, ButtonSize, ButtonVariant, ComboOption, Combobox};
+use crate::components::layout::read_list;
 use crate::services::api::ApiService;
+use crate::utils::forms::{confirm_delete, empty_to_none, parse_uuid_opt};
 use dioxus::prelude::*;
 use palet_shared::{Club, CreatePlayerRequest, DominantHand, Player};
 use time::OffsetDateTime;
@@ -55,14 +57,8 @@ pub fn PlayersPanel() -> Element {
     let busy = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
-    let items: Vec<Player> = match &*players_res.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
-    let clubs: Vec<Club> = match &*clubs_res.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
+    let items: Vec<Player> = read_list(&players_res.read());
+    let clubs: Vec<Club> = read_list(&clubs_res.read());
     let club_name = |id: Uuid| -> String {
         clubs
             .iter()
@@ -105,10 +101,6 @@ pub fn PlayersPanel() -> Element {
             }
             let hand: DominantHand = dominant_hand().parse().unwrap_or(DominantHand::Right);
             let api = api.clone();
-            let mut version = version;
-            let mut busy = busy;
-            let mut feedback = feedback;
-            let mut editing = editing;
             let editing_id = editing();
             let req = (
                 first_name(),
@@ -121,56 +113,54 @@ pub fn PlayersPanel() -> Element {
                 club,
                 license_number(),
             );
-            spawn(async move {
-                busy.set(true);
-                feedback.set(None);
-                let build = |req: &(
-                    String,
-                    String,
-                    String,
-                    OffsetDateTime,
-                    String,
-                    DominantHand,
-                    String,
-                    Uuid,
-                    String,
-                )| CreatePlayerRequest {
-                    first_name: req.0.clone(),
-                    last_name: req.1.clone(),
-                    email: req.2.clone(),
-                    birth_date: req.3,
-                    nationality: req.4.clone(),
-                    dominant_hand: req.5.clone(),
-                    category: req.6.clone(),
-                    club_id: req.7,
-                    license_number: empty_to_none(&req.8),
-                    license_date: None,
-                };
-                let result = if let Some(id) = editing_id {
-                    api.admin_update_player(id, &build(&req))
-                        .await
-                        .map(|p| format!("{} {} mis à jour", p.first_name, p.last_name))
-                } else {
-                    api.admin_create_player(&build(&req))
-                        .await
-                        .map(|p| format!("{} {} créé", p.first_name, p.last_name))
-                };
-                match result {
-                    Ok(msg) => {
-                        feedback.set(Some((true, msg)));
-                        editing.set(None);
-                        first_name.set(String::new());
-                        last_name.set(String::new());
-                        email.set(String::new());
-                        birth_date.set(String::new());
-                        club_id.set(String::new());
-                        license_number.set(String::new());
+            spawn_action(
+                busy,
+                feedback,
+                version,
+                async move {
+                    feedback.set(None);
+                    let build = |req: &(
+                        String,
+                        String,
+                        String,
+                        OffsetDateTime,
+                        String,
+                        DominantHand,
+                        String,
+                        Uuid,
+                        String,
+                    )| CreatePlayerRequest {
+                        first_name: req.0.clone(),
+                        last_name: req.1.clone(),
+                        email: req.2.clone(),
+                        birth_date: req.3,
+                        nationality: req.4.clone(),
+                        dominant_hand: req.5.clone(),
+                        category: req.6.clone(),
+                        club_id: req.7,
+                        license_number: empty_to_none(&req.8),
+                        license_date: None,
+                    };
+                    if let Some(id) = editing_id {
+                        api.admin_update_player(id, &build(&req))
+                            .await
+                            .map(|p| format!("{} {} mis à jour", p.first_name, p.last_name))
+                    } else {
+                        api.admin_create_player(&build(&req))
+                            .await
+                            .map(|p| format!("{} {} créé", p.first_name, p.last_name))
                     }
-                    Err(e) => feedback.set(Some((false, e))),
-                }
-                version.set(version() + 1);
-                busy.set(false);
-            });
+                },
+                move || {
+                    editing.set(None);
+                    first_name.set(String::new());
+                    last_name.set(String::new());
+                    email.set(String::new());
+                    birth_date.set(String::new());
+                    club_id.set(String::new());
+                    license_number.set(String::new());
+                },
+            );
         }
     };
 
@@ -242,9 +232,7 @@ pub fn PlayersPanel() -> Element {
                 }
             }
 
-            if let Some((ok, msg)) = &*feedback.read() {
-                p { class: if *ok { "page-sub" } else { "page-error" }, "{msg}" }
-            }
+            Feedback { feedback: feedback() }
 
             if items.is_empty() {
                 p { class: "page-empty", "Aucun joueur." }
@@ -260,57 +248,46 @@ pub fn PlayersPanel() -> Element {
                                     td { "{club_name(p.club_id)}" }
                                     td { "{p.license_number}" }
                                     td { "{p.status.as_str()}" }
-                                    td { class: "whitespace-nowrap",
-                                        Button {
-                                            variant: ButtonVariant::Ghost,
-                                            size: ButtonSize::S,
-                                            onclick: {
-                                                let p = p.clone();
-                                                move |_| {
-                                                    editing.set(Some(p.id));
-                                                    first_name.set(p.first_name.clone());
-                                                    last_name.set(p.last_name.clone());
-                                                    email.set(p.email.clone());
-                                                    birth_date.set(p.birth_date.format(&time::macros::format_description!("[year]-[month]-[day]")).unwrap_or_default());
-                                                    nationality.set(p.nationality.clone());
-                                                    dominant_hand.set(p.dominant_hand.as_str().to_string());
-                                                    category.set(p.category.clone());
-                                                    club_id.set(p.club_id.to_string());
-                                                    license_number.set(p.license_number.clone());
+                                    RowActions {
+                                        on_edit: {
+                                            let p = p.clone();
+                                            move |_| {
+                                                editing.set(Some(p.id));
+                                                first_name.set(p.first_name.clone());
+                                                last_name.set(p.last_name.clone());
+                                                email.set(p.email.clone());
+                                                birth_date.set(p.birth_date.format(&time::macros::format_description!("[year]-[month]-[day]")).unwrap_or_default());
+                                                nationality.set(p.nationality.clone());
+                                                dominant_hand.set(p.dominant_hand.as_str().to_string());
+                                                category.set(p.category.clone());
+                                                club_id.set(p.club_id.to_string());
+                                                license_number.set(p.license_number.clone());
+                                            }
+                                        },
+                                        on_delete: {
+                                            let api = api.clone();
+                                            let p = p.clone();
+                                            move |_| {
+                                                if !confirm_delete("le joueur", &p.full_name) {
+                                                    return;
                                                 }
-                                            },
-                                            "Modifier"
-                                        }
-                                        Button {
-                                            variant: ButtonVariant::Danger,
-                                            size: ButtonSize::S,
-                                            disabled: busy(),
-                                            onclick: {
                                                 let api = api.clone();
-                                                let p = p.clone();
-                                                move |_| {
-                                                    if !confirm_delete("le joueur", &p.full_name) {
-                                                        return;
-                                                    }
-                                                    let api = api.clone();
-                                                    let mut version = version;
-                                                    let mut busy = busy;
-                                                    let mut feedback = feedback;
-                                                    let id = p.id;
-                                                    let label = p.full_name.clone();
-                                                    spawn(async move {
-                                                        busy.set(true);
-                                                        match api.admin_delete_player(id).await {
-                                                            Ok(_) => feedback.set(Some((true, format!("« {label} » supprimé")))),
-                                                            Err(e) => feedback.set(Some((false, e))),
-                                                        }
-                                                        version.set(version() + 1);
-                                                        busy.set(false);
-                                                    });
-                                                }
-                                            },
-                                            "Supprimer"
-                                        }
+                                                let id = p.id;
+                                                let label = p.full_name.clone();
+                                                spawn_action(
+                                                    busy,
+                                                    feedback,
+                                                    version,
+                                                    async move {
+                                                        api.admin_delete_player(id)
+                                                            .await
+                                                            .map(|_| format!("« {label} » supprimé"))
+                                                    },
+                                                    || {},
+                                                );
+                                            }
+                                        },
+                                        busy: busy(),
                                     }
                                 }
                             }

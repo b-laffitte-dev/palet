@@ -1,8 +1,10 @@
 //! Panel super admin : CRUD des championnats (`/admin/championnats`).
 
-use crate::components::admin::{confirm_delete, empty_to_none, Field};
+use crate::components::admin::{spawn_action, Feedback, Field, RowActions};
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
+use crate::components::layout::read_list;
 use crate::services::api::ApiService;
+use crate::utils::forms::{confirm_delete, empty_to_none};
 use crate::utils::labels::competition_status_label;
 use dioxus::prelude::*;
 use palet_shared::{
@@ -37,10 +39,7 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
     let busy = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
-    let items: Vec<Championship> = match &*resource.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
+    let items: Vec<Championship> = read_list(&resource.read());
 
     let submit = {
         let api = api.clone();
@@ -74,17 +73,6 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
             let status_parsed: CompetitionStatus =
                 status().parse().unwrap_or(CompetitionStatus::Pending);
             let api = api.clone();
-            let mut version = version;
-            let mut busy = busy;
-            let mut feedback = feedback;
-            let mut editing = editing;
-            let mut name = name;
-            let mut code = code;
-            let season = season;
-            let league = league;
-            let mut divisions = divisions;
-            let mut total_journees = total_journees;
-            let mut status = status;
             let editing_id = editing();
             let req = (
                 name(),
@@ -95,65 +83,63 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
                 journees,
                 status_parsed,
             );
-            spawn(async move {
-                busy.set(true);
-                feedback.set(None);
-                let rules = ClassificationRules {
-                    primary: ClassificationPrimary::Points,
-                    secondary: ClassificationSecondary::Diff,
-                    tertiary: ClassificationTertiary::PointsFor,
-                };
-                let result = if let Some(id) = editing_id {
-                    api.admin_update_championship(
-                        id,
-                        &UpdateChampionshipRequest {
-                            name: Some(req.0),
+            spawn_action(
+                busy,
+                feedback,
+                version,
+                async move {
+                    feedback.set(None);
+                    let rules = ClassificationRules {
+                        primary: ClassificationPrimary::Points,
+                        secondary: ClassificationSecondary::Diff,
+                        tertiary: ClassificationTertiary::PointsFor,
+                    };
+                    if let Some(id) = editing_id {
+                        api.admin_update_championship(
+                            id,
+                            &UpdateChampionshipRequest {
+                                name: Some(req.0),
+                                code: empty_to_none(&req.1),
+                                season: Some(req.2),
+                                description: None,
+                                league: Some(req.3),
+                                divisions: Some(req.4),
+                                total_journees: Some(req.5),
+                                journee_duration: None,
+                                classification_rules: None,
+                                status: Some(req.6),
+                                current_journee: None,
+                                current_phase: None,
+                            },
+                        )
+                        .await
+                        .map(|c| format!("« {} » mis à jour", c.name))
+                    } else {
+                        api.admin_create_championship(&CreateChampionshipRequest {
+                            name: req.0,
                             code: empty_to_none(&req.1),
-                            season: Some(req.2),
+                            season: req.2,
                             description: None,
-                            league: Some(req.3),
-                            divisions: Some(req.4),
-                            total_journees: Some(req.5),
+                            league: req.3,
+                            divisions: req.4,
+                            total_journees: req.5,
                             journee_duration: None,
-                            classification_rules: None,
-                            status: Some(req.6),
-                            current_journee: None,
-                            current_phase: None,
-                        },
-                    )
-                    .await
-                    .map(|c| format!("« {} » mis à jour", c.name))
-                } else {
-                    api.admin_create_championship(&CreateChampionshipRequest {
-                        name: req.0,
-                        code: empty_to_none(&req.1),
-                        season: req.2,
-                        description: None,
-                        league: req.3,
-                        divisions: req.4,
-                        total_journees: req.5,
-                        journee_duration: None,
-                        classification_rules: rules,
-                        organizer_id,
-                    })
-                    .await
-                    .map(|c| format!("« {} » créé", c.name))
-                };
-                match result {
-                    Ok(msg) => {
-                        feedback.set(Some((true, msg)));
-                        editing.set(None);
-                        name.set(String::new());
-                        code.set(String::new());
-                        divisions.set("D1".to_string());
-                        total_journees.set("10".to_string());
-                        status.set("pending".to_string());
+                            classification_rules: rules,
+                            organizer_id,
+                        })
+                        .await
+                        .map(|c| format!("« {} » créé", c.name))
                     }
-                    Err(e) => feedback.set(Some((false, e))),
-                }
-                version.set(version() + 1);
-                busy.set(false);
-            });
+                },
+                move || {
+                    editing.set(None);
+                    name.set(String::new());
+                    code.set(String::new());
+                    divisions.set("D1".to_string());
+                    total_journees.set("10".to_string());
+                    status.set("pending".to_string());
+                },
+            );
         }
     };
 
@@ -213,9 +199,7 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
                 }
             }
 
-            if let Some((ok, msg)) = &*feedback.read() {
-                p { class: if *ok { "page-sub" } else { "page-error" }, "{msg}" }
-            }
+            Feedback { feedback: feedback() }
 
             if items.is_empty() {
                 p { class: "page-empty", "Aucun championnat." }
@@ -232,55 +216,44 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
                                     td { "{c.divisions.join(\", \")}" }
                                     td { "{c.total_journees}" }
                                     td { "{competition_status_label(&c.status)}" }
-                                    td { class: "whitespace-nowrap",
-                                        Button {
-                                            variant: ButtonVariant::Ghost,
-                                            size: ButtonSize::S,
-                                            onclick: {
-                                                let c = c.clone();
-                                                move |_| {
-                                                    editing.set(Some(c.id));
-                                                    name.set(c.name.clone());
-                                                    code.set(c.code.clone().unwrap_or_default());
-                                                    season.set(c.season.clone());
-                                                    league.set(c.league.clone());
-                                                    divisions.set(c.divisions.join(", "));
-                                                    total_journees.set(c.total_journees.to_string());
-                                                    status.set(c.status.as_str().to_string());
+                                    RowActions {
+                                        on_edit: {
+                                            let c = c.clone();
+                                            move |_| {
+                                                editing.set(Some(c.id));
+                                                name.set(c.name.clone());
+                                                code.set(c.code.clone().unwrap_or_default());
+                                                season.set(c.season.clone());
+                                                league.set(c.league.clone());
+                                                divisions.set(c.divisions.join(", "));
+                                                total_journees.set(c.total_journees.to_string());
+                                                status.set(c.status.as_str().to_string());
+                                            }
+                                        },
+                                        on_delete: {
+                                            let api = api.clone();
+                                            let c = c.clone();
+                                            move |_| {
+                                                if !confirm_delete("le championnat", &c.name) {
+                                                    return;
                                                 }
-                                            },
-                                            "Modifier"
-                                        }
-                                        Button {
-                                            variant: ButtonVariant::Danger,
-                                            size: ButtonSize::S,
-                                            disabled: busy(),
-                                            onclick: {
                                                 let api = api.clone();
-                                                let c = c.clone();
-                                                move |_| {
-                                                    if !confirm_delete("le championnat", &c.name) {
-                                                        return;
-                                                    }
-                                                    let api = api.clone();
-                                                    let mut version = version;
-                                                    let mut busy = busy;
-                                                    let mut feedback = feedback;
-                                                    let id = c.id;
-                                                    let label = c.name.clone();
-                                                    spawn(async move {
-                                                        busy.set(true);
-                                                        match api.admin_delete_championship(id).await {
-                                                            Ok(_) => feedback.set(Some((true, format!("« {label} » supprimé")))),
-                                                            Err(e) => feedback.set(Some((false, e))),
-                                                        }
-                                                        version.set(version() + 1);
-                                                        busy.set(false);
-                                                    });
-                                                }
-                                            },
-                                            "Supprimer"
-                                        }
+                                                let id = c.id;
+                                                let label = c.name.clone();
+                                                spawn_action(
+                                                    busy,
+                                                    feedback,
+                                                    version,
+                                                    async move {
+                                                        api.admin_delete_championship(id)
+                                                            .await
+                                                            .map(|_| format!("« {label} » supprimé"))
+                                                    },
+                                                    || {},
+                                                );
+                                            }
+                                        },
+                                        busy: busy(),
                                     }
                                 }
                             }

@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::common::Identifiable;
 use crate::news::slugify;
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
@@ -15,12 +14,6 @@ pub struct Federation {
     pub description: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
-}
-
-impl Identifiable for Federation {
-    fn id(&self) -> &Uuid {
-        &self.id
-    }
 }
 
 /// Création d'une fédération (super admin). Le slug est normalisé via

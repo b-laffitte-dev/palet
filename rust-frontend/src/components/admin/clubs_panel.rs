@@ -4,9 +4,12 @@
 //! (table jonction `club_divisions`). Le formulaire utilise une liste de
 //! cases à cocher pour sélectionner les divisions.
 
-use crate::components::admin::{confirm_delete, empty_to_none, parse_uuid_opt, Field};
+use crate::components::admin::{spawn_action, Feedback, Field, RowActions};
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
+use crate::components::layout::read_list;
 use crate::services::api::ApiService;
+use crate::utils::forms::{confirm_delete, empty_to_none, parse_uuid_opt};
+use crate::utils::labels::divisions_label;
 use dioxus::prelude::*;
 use palet_shared::{Club, CreateClubRequest, Division, Federation, UpdateClubRequest};
 use std::collections::HashSet;
@@ -52,18 +55,9 @@ pub fn ClubsPanel() -> Element {
     let busy = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
-    let items: Vec<Club> = match &*clubs_res.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
-    let federations: Vec<Federation> = match &*feds_res.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
-    let divisions: Vec<Division> = match &*divisions_res.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
+    let items: Vec<Club> = read_list(&clubs_res.read());
+    let federations: Vec<Federation> = read_list(&feds_res.read());
+    let divisions: Vec<Division> = read_list(&divisions_res.read());
 
     let mut toggle_division = move |div_id: Uuid| {
         let mut current = selected_divisions();
@@ -88,18 +82,6 @@ pub fn ClubsPanel() -> Element {
                 return;
             }
             let api = api.clone();
-            let mut version = version;
-            let mut busy = busy;
-            let mut feedback = feedback;
-            let mut editing = editing;
-            let mut name = name;
-            let mut code = code;
-            let mut city = city;
-            let mut postal_code = postal_code;
-            let mut league = league;
-            let mut selected_divisions = selected_divisions;
-            let mut federation_id = federation_id;
-            let mut contact_email = contact_email;
             let editing_id = editing();
             let division_ids: Vec<Uuid> = selected_divisions().iter().copied().collect();
             let req = (
@@ -112,63 +94,61 @@ pub fn ClubsPanel() -> Element {
                 contact_email(),
                 fed_id,
             );
-            spawn(async move {
-                busy.set(true);
-                feedback.set(None);
-                let result = if let Some(id) = editing_id {
-                    api.admin_update_club(
-                        id,
-                        &UpdateClubRequest {
-                            name: Some(req.0),
+            spawn_action(
+                busy,
+                feedback,
+                version,
+                async move {
+                    feedback.set(None);
+                    if let Some(id) = editing_id {
+                        api.admin_update_club(
+                            id,
+                            &UpdateClubRequest {
+                                name: Some(req.0),
+                                nickname: None,
+                                code: Some(req.1),
+                                city: Some(req.2),
+                                postal_code: empty_to_none(&req.3),
+                                league: Some(req.4),
+                                division_ids: Some(req.5),
+                                federation_id: Some(Some(req.7)),
+                                contact_email: empty_to_none(&req.6),
+                                contact_phone: None,
+                                website: None,
+                            },
+                        )
+                        .await
+                        .map(|c| format!("« {} » mis à jour", c.name))
+                    } else {
+                        api.admin_create_club(&CreateClubRequest {
+                            name: req.0,
                             nickname: None,
-                            code: Some(req.1),
-                            city: Some(req.2),
+                            code: req.1,
+                            city: req.2,
                             postal_code: empty_to_none(&req.3),
-                            league: Some(req.4),
-                            division_ids: Some(req.5),
-                            federation_id: Some(Some(req.7)),
+                            league: req.4,
+                            division_ids: req.5,
+                            federation_id: req.7,
                             contact_email: empty_to_none(&req.6),
                             contact_phone: None,
                             website: None,
-                        },
-                    )
-                    .await
-                    .map(|c| format!("« {} » mis à jour", c.name))
-                } else {
-                    api.admin_create_club(&CreateClubRequest {
-                        name: req.0,
-                        nickname: None,
-                        code: req.1,
-                        city: req.2,
-                        postal_code: empty_to_none(&req.3),
-                        league: req.4,
-                        division_ids: req.5,
-                        federation_id: req.7,
-                        contact_email: empty_to_none(&req.6),
-                        contact_phone: None,
-                        website: None,
-                    })
-                    .await
-                    .map(|c| format!("« {} » créé", c.name))
-                };
-                match result {
-                    Ok(msg) => {
-                        feedback.set(Some((true, msg)));
-                        editing.set(None);
-                        name.set(String::new());
-                        code.set(String::new());
-                        city.set(String::new());
-                        postal_code.set(String::new());
-                        league.set(String::new());
-                        selected_divisions.set(HashSet::new());
-                        federation_id.set(String::new());
-                        contact_email.set(String::new());
+                        })
+                        .await
+                        .map(|c| format!("« {} » créé", c.name))
                     }
-                    Err(e) => feedback.set(Some((false, e))),
-                }
-                version.set(version() + 1);
-                busy.set(false);
-            });
+                },
+                move || {
+                    editing.set(None);
+                    name.set(String::new());
+                    code.set(String::new());
+                    city.set(String::new());
+                    postal_code.set(String::new());
+                    league.set(String::new());
+                    selected_divisions.set(HashSet::new());
+                    federation_id.set(String::new());
+                    contact_email.set(String::new());
+                },
+            );
         }
     };
 
@@ -188,11 +168,7 @@ pub fn ClubsPanel() -> Element {
         if club.divisions.is_empty() {
             "—".to_string()
         } else {
-            club.divisions
-                .iter()
-                .map(|d| d.name.clone())
-                .collect::<Vec<_>>()
-                .join(", ")
+            divisions_label(&club.divisions)
         }
     };
 
@@ -266,9 +242,7 @@ pub fn ClubsPanel() -> Element {
                 }
             }
 
-            if let Some((ok, msg)) = &*feedback.read() {
-                p { class: if *ok { "page-sub" } else { "page-error" }, "{msg}" }
-            }
+            Feedback { feedback: feedback() }
 
             if items.is_empty() {
                 p { class: "page-empty", "Aucun club." }
@@ -285,58 +259,47 @@ pub fn ClubsPanel() -> Element {
                                     td { "{c.league}" }
                                     td { "{format_divisions(&c)}" }
                                     td { "{c.status.as_str()}" }
-                                    td { class: "whitespace-nowrap",
-                                        Button {
-                                            variant: ButtonVariant::Ghost,
-                                            size: ButtonSize::S,
-                                            onclick: {
-                                                let c = c.clone();
-                                                move |_| {
-                                                    editing.set(Some(c.id));
-                                                    name.set(c.name.clone());
-                                                    code.set(c.code.clone());
-                                                    city.set(c.city.clone());
-                                                    postal_code.set(c.postal_code.clone().unwrap_or_default());
-                                                    league.set(c.league.clone());
-                                                    selected_divisions.set(
-                                                        c.divisions.iter().map(|d| d.id).collect()
-                                                    );
-                                                    contact_email.set(c.contact_email.clone().unwrap_or_default());
-                                                    federation_id.set(c.federation_id.map(|f| f.to_string()).unwrap_or_default());
+                                    RowActions {
+                                        on_edit: {
+                                            let c = c.clone();
+                                            move |_| {
+                                                editing.set(Some(c.id));
+                                                name.set(c.name.clone());
+                                                code.set(c.code.clone());
+                                                city.set(c.city.clone());
+                                                postal_code.set(c.postal_code.clone().unwrap_or_default());
+                                                league.set(c.league.clone());
+                                                selected_divisions.set(
+                                                    c.divisions.iter().map(|d| d.id).collect()
+                                                );
+                                                contact_email.set(c.contact_email.clone().unwrap_or_default());
+                                                federation_id.set(c.federation_id.map(|f| f.to_string()).unwrap_or_default());
+                                            }
+                                        },
+                                        on_delete: {
+                                            let api = api.clone();
+                                            let c = c.clone();
+                                            move |_| {
+                                                if !confirm_delete("le club", &c.name) {
+                                                    return;
                                                 }
-                                            },
-                                            "Modifier"
-                                        }
-                                        Button {
-                                            variant: ButtonVariant::Danger,
-                                            size: ButtonSize::S,
-                                            disabled: busy(),
-                                            onclick: {
                                                 let api = api.clone();
-                                                let c = c.clone();
-                                                move |_| {
-                                                    if !confirm_delete("le club", &c.name) {
-                                                        return;
-                                                    }
-                                                    let api = api.clone();
-                                                    let mut version = version;
-                                                    let mut busy = busy;
-                                                    let mut feedback = feedback;
-                                                    let id = c.id;
-                                                    let label = c.name.clone();
-                                                    spawn(async move {
-                                                        busy.set(true);
-                                                        match api.admin_delete_club(id).await {
-                                                            Ok(_) => feedback.set(Some((true, format!("« {label} » supprimé")))),
-                                                            Err(e) => feedback.set(Some((false, e))),
-                                                        }
-                                                        version.set(version() + 1);
-                                                        busy.set(false);
-                                                    });
-                                                }
-                                            },
-                                            "Supprimer"
-                                        }
+                                                let id = c.id;
+                                                let label = c.name.clone();
+                                                spawn_action(
+                                                    busy,
+                                                    feedback,
+                                                    version,
+                                                    async move {
+                                                        api.admin_delete_club(id)
+                                                            .await
+                                                            .map(|_| format!("« {label} » supprimé"))
+                                                    },
+                                                    || {},
+                                                );
+                                            }
+                                        },
+                                        busy: busy(),
                                     }
                                 }
                             }

@@ -1,8 +1,9 @@
 //! Fiche club — GET /clubs/{id} + équipes (GET /equipes?club_id=) + joueurs (GET /joueurs?club_id=)
 
-use crate::components::layout::Layout;
+use crate::components::layout::{EmptyState, ErrorState, Loading, PageShell};
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
+use crate::utils::labels::divisions_label;
 use dioxus::prelude::*;
 use uuid::Uuid;
 
@@ -62,24 +63,22 @@ pub fn ClubDetail(id: String) -> Element {
     });
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-7xl mx-auto",
-                    match &*club.read() {
+        PageShell {
+            match &*club.read() {
                         Some(Ok(c)) => {
                             let address = c.address.clone().unwrap_or_else(|| "—".to_string());
                             let email = c.contact_email.clone().unwrap_or_else(|| "—".to_string());
                             let phone = c.contact_phone.clone().unwrap_or_else(|| "—".to_string());
                             let website = c.website.clone().unwrap_or_else(|| "—".to_string());
-                            let divisions_label = if c.divisions.is_empty() {
+                            let divisions_text = if c.divisions.is_empty() {
                                 "Aucune".to_string()
                             } else {
-                                c.divisions.iter().map(|d| d.name.clone()).collect::<Vec<_>>().join(", ")
+                                divisions_label(&c.divisions)
                             };
                             rsx! {
                             h1 { class: "page-title", "{c.name}" }
                             p { class: "page-sub", "{c.code} — {c.city} {c.postal_code.clone().unwrap_or_default()} · {c.league}" }
-                            p { class: "page-sub", "Divisions : {divisions_label}" }
+                            p { class: "page-sub", "Divisions : {divisions_text}" }
                             div { class: "page-detail",
                                 section { class: "page-card",
                                     h3 { "Statistiques" }
@@ -122,9 +121,9 @@ pub fn ClubDetail(id: String) -> Element {
                                                 }
                                             }
                                         },
-                                        Some(Ok(_)) => rsx! { p { class: "page-empty", "Aucune équipe." } },
-                                        Some(Err(e)) => rsx! { p { class: "page-error", "Erreur équipes : {e}" } },
-                                        None => rsx! { p { class: "page-empty", "Chargement…" } },
+                                        Some(Ok(_)) => rsx! { EmptyState { message: "Aucune équipe.".to_string() } },
+                                        Some(Err(e)) => rsx! { ErrorState { error: e.clone(), prefix: "Erreur équipes".to_string() } },
+                                        None => rsx! { Loading {} },
                                     }
                                 }
                                 section {
@@ -141,18 +140,16 @@ pub fn ClubDetail(id: String) -> Element {
                                                 }
                                             }
                                         },
-                                        Some(Ok(_)) => rsx! { p { class: "page-empty", "Aucun joueur." } },
-                                        Some(Err(e)) => rsx! { p { class: "page-error", "Erreur joueurs : {e}" } },
-                                        None => rsx! { p { class: "page-empty", "Chargement…" } },
+                                        Some(Ok(_)) => rsx! { EmptyState { message: "Aucun joueur.".to_string() } },
+                                        Some(Err(e)) => rsx! { ErrorState { error: e.clone(), prefix: "Erreur joueurs".to_string() } },
+                                        None => rsx! { Loading {} },
                                     }
                                 }
                             }
                         }
                         },
-                        Some(Err(e)) => rsx! { p { class: "page-error", "Club introuvable : {e}" } },
-                        None => rsx! { p { class: "page-empty", "Chargement…" } },
-                    }
-                }
+                    Some(Err(e)) => rsx! { ErrorState { error: e.clone(), prefix: "Club introuvable".to_string() } },
+                    None => rsx! { Loading {} },
             }
         }
     }

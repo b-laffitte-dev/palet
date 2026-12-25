@@ -2,6 +2,7 @@
 //! inscriptions d'équipes et génération du calendrier.
 
 use crate::db::DatabaseError;
+use crate::handlers::error::db_error_response;
 use crate::middleware::auth::{
     check_club_scope, extract_access_claims, is_admin, AdminUser, ClubManagerUser,
 };
@@ -26,29 +27,6 @@ pub struct CompetitionQuery {
     // Issue #54 : pagination
     pub page: Option<i64>,
     pub limit: Option<i64>,
-}
-
-fn db_error_response(e: DatabaseError) -> HttpResponse {
-    match e {
-        DatabaseError::ValidationError(msg) => HttpResponse::BadRequest().json(ApiResponse::<()> {
-            data: (),
-            message: Some(msg),
-            success: false,
-        }),
-        DatabaseError::NotFound(msg) => HttpResponse::NotFound().json(ApiResponse::<()> {
-            data: (),
-            message: Some(msg),
-            success: false,
-        }),
-        other => {
-            log::error!("competition db error: {other:?}");
-            HttpResponse::InternalServerError().json(ApiResponse::<()> {
-                data: (),
-                message: Some("Erreur interne".to_string()),
-                success: false,
-            })
-        }
-    }
 }
 
 /// Liste des compétitions (public)
@@ -96,7 +74,7 @@ pub async fn get_competitions(
                 success: true,
             })
         }
-        Err(e) => db_error_response(e),
+        Err(e) => db_error_response(e, "lecture des compétitions"),
     }
 }
 
@@ -119,10 +97,11 @@ pub async fn get_competition(state: web::Data<AppState>, id: web::Path<Uuid>) ->
             message: Some("Compétition récupérée".to_string()),
             success: true,
         }),
-        Ok(None) => db_error_response(DatabaseError::NotFound(
-            "Compétition introuvable".to_string(),
-        )),
-        Err(e) => db_error_response(e),
+        Ok(None) => db_error_response(
+            DatabaseError::NotFound("Compétition introuvable".to_string()),
+            "lecture de la compétition",
+        ),
+        Err(e) => db_error_response(e, "lecture de la compétition"),
     }
 }
 
@@ -156,7 +135,7 @@ pub async fn create_competition(
             message: Some("Compétition créée".to_string()),
             success: true,
         }),
-        Err(e) => db_error_response(e),
+        Err(e) => db_error_response(e, "création de la compétition"),
     }
 }
 
@@ -192,10 +171,11 @@ pub async fn update_competition(
             message: Some("Compétition mise à jour".to_string()),
             success: true,
         }),
-        Ok(None) => db_error_response(DatabaseError::NotFound(
-            "Compétition introuvable".to_string(),
-        )),
-        Err(e) => db_error_response(e),
+        Ok(None) => db_error_response(
+            DatabaseError::NotFound("Compétition introuvable".to_string()),
+            "mise à jour de la compétition",
+        ),
+        Err(e) => db_error_response(e, "mise à jour de la compétition"),
     }
 }
 
@@ -224,10 +204,11 @@ pub async fn delete_competition(
             message: Some("Compétition supprimée".to_string()),
             success: true,
         }),
-        Ok(false) => db_error_response(DatabaseError::NotFound(
-            "Compétition introuvable".to_string(),
-        )),
-        Err(e) => db_error_response(e),
+        Ok(false) => db_error_response(
+            DatabaseError::NotFound("Compétition introuvable".to_string()),
+            "suppression de la compétition",
+        ),
+        Err(e) => db_error_response(e, "suppression de la compétition"),
     }
 }
 
@@ -262,9 +243,10 @@ pub async fn register_team(
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?
     else {
-        return Ok(db_error_response(DatabaseError::NotFound(
-            "Équipe introuvable".to_string(),
-        )));
+        return Ok(db_error_response(
+            DatabaseError::NotFound("Équipe introuvable".to_string()),
+            "inscription de l'équipe à la compétition",
+        ));
     };
     check_club_scope(&manager.0, team.club_id)?;
     let user_id = Uuid::parse_str(&manager.0.sub)
@@ -280,7 +262,10 @@ pub async fn register_team(
             message: Some("Équipe inscrite, en attente de confirmation".to_string()),
             success: true,
         })),
-        Err(e) => Ok(db_error_response(e)),
+        Err(e) => Ok(db_error_response(
+            e,
+            "inscription de l'équipe à la compétition",
+        )),
     }
 }
 
@@ -311,9 +296,10 @@ pub async fn get_inscriptions(
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?
     else {
-        return Ok(db_error_response(DatabaseError::NotFound(
-            "Compétition introuvable".to_string(),
-        )));
+        return Ok(db_error_response(
+            DatabaseError::NotFound("Compétition introuvable".to_string()),
+            "lecture des inscriptions",
+        ));
     };
     if !event.is_public {
         let claims = extract_access_claims(&req).await?;
@@ -329,7 +315,7 @@ pub async fn get_inscriptions(
             message: Some("Inscriptions récupérées".to_string()),
             success: true,
         })),
-        Err(e) => Ok(db_error_response(e)),
+        Err(e) => Ok(db_error_response(e, "lecture des inscriptions")),
     }
 }
 
@@ -380,10 +366,11 @@ pub async fn confirm_inscription(
                 success: true,
             }))
         }
-        Ok(None) => Ok(db_error_response(DatabaseError::NotFound(
-            "Inscription introuvable".to_string(),
-        ))),
-        Err(e) => Ok(db_error_response(e)),
+        Ok(None) => Ok(db_error_response(
+            DatabaseError::NotFound("Inscription introuvable".to_string()),
+            "confirmation de l'inscription",
+        )),
+        Err(e) => Ok(db_error_response(e, "confirmation de l'inscription")),
     }
 }
 

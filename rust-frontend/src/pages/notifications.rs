@@ -1,7 +1,7 @@
 //! Page notifications — GET /notifications + marquer lu / tout lu
 
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
-use crate::components::layout::Layout;
+use crate::components::layout::{EmptyState, ErrorState, Loading, PageShell};
 use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
@@ -24,25 +24,19 @@ pub fn Notifications() -> Element {
 
     if !auth.read().is_authenticated() {
         return rsx! {
-            Layout {
-                main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                    div { class: "max-w-7xl mx-auto",
-                        h1 { class: "page-title", "Notifications" }
-                        p { class: "page-sub", "Connectez-vous pour voir vos notifications." }
-                        Link { to: "/connexion", class: "badge", "Se connecter" }
-                    }
-                }
+            PageShell { title: "Notifications".to_string(),
+                p { class: "page-sub", "Connectez-vous pour voir vos notifications." }
+                Link { to: "/connexion", class: "badge", "Se connecter" }
             }
         };
     }
 
     let api_all = api.clone();
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-3xl mx-auto",
-                    h1 { class: "page-title", "Notifications" }
-                    div { class: "page-filters",
+        PageShell {
+            title: "Notifications".to_string(),
+            container_class: "max-w-3xl mx-auto".to_string(),
+            div { class: "page-filters",
                         Button {
                             variant: ButtonVariant::Secondary,
                             size: ButtonSize::S,
@@ -99,11 +93,9 @@ pub fn Notifications() -> Element {
                                 }
                             }
                         },
-                        Some(Ok(_)) => rsx! { p { class: "page-empty", "Aucune notification." } },
-                        Some(Err(e)) => rsx! { p { class: "page-error", "Erreur : {e}" } },
-                        None => rsx! { p { class: "page-empty", "Chargement…" } },
-                    }
-                }
+                    Some(Ok(_)) => rsx! { EmptyState { message: "Aucune notification.".to_string() } },
+                    Some(Err(e)) => rsx! { ErrorState { error: e.clone() } },
+                    None => rsx! { Loading {} },
             }
         }
     }

@@ -1,7 +1,7 @@
 //! Page "Mon compte" — profil courant (GET /auth/me) + déconnexion
 
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
-use crate::components::layout::Layout;
+use crate::components::layout::{ErrorState, Loading, PageShell};
 use crate::hooks::use_auth::{logout, use_auth};
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
@@ -20,26 +20,18 @@ pub fn MonCompte() -> Element {
 
     if !auth.read().is_authenticated() {
         return rsx! {
-            Layout {
-                main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                    div { class: "max-w-7xl mx-auto",
-                        h1 { class: "page-title", "Mon compte" }
-                        p { class: "page-sub", "Vous devez être connecté pour voir cette page." }
-                        Link { to: "/connexion",
-                            Button { variant: ButtonVariant::Primary, size: ButtonSize::M, "Se connecter" }
-                        }
-                    }
+            PageShell { title: "Mon compte".to_string(),
+                p { class: "page-sub", "Vous devez être connecté pour voir cette page." }
+                Link { to: "/connexion",
+                    Button { variant: ButtonVariant::Primary, size: ButtonSize::M, "Se connecter" }
                 }
             }
         };
     }
 
     rsx! {
-        Layout {
-            main { class: "flex-1 px-4 py-6 lg:px-8 lg:py-8",
-                div { class: "max-w-7xl mx-auto",
-                    h1 { class: "page-title", "Mon compte" }
-                    match &*me.read() {
+        PageShell { title: "Mon compte".to_string(),
+            match &*me.read() {
                         Some(Ok(user)) => {
                             let license = user.license_number.clone().unwrap_or_else(|| "—".to_string());
                             let member_since = format_date_fr(&user.created_at);
@@ -70,10 +62,8 @@ pub fn MonCompte() -> Element {
                             }
                         }
                         },
-                        Some(Err(e)) => rsx! { p { class: "page-error", "Erreur : {e}" } },
-                        None => rsx! { p { class: "page-empty", "Chargement…" } },
-                    }
-                }
+                    Some(Err(e)) => rsx! { ErrorState { error: e.clone() } },
+                    None => rsx! { Loading {} },
             }
         }
     }

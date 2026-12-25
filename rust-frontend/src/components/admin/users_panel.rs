@@ -3,9 +3,11 @@
 //! jamais son propre compte (les contrôles sont désactivés côté UI et
 //! refusés côté API avec un 403).
 
-use crate::components::admin::{confirm_delete, empty_to_none, is_self_id, parse_uuid_opt, Field};
+use crate::components::admin::{is_self_id, spawn_action, Feedback, Field, RowActions};
 use crate::components::common::{Button, ButtonSize, ButtonVariant, ComboOption, Combobox};
+use crate::components::layout::read_list;
 use crate::services::api::ApiService;
+use crate::utils::forms::{confirm_delete, empty_to_none, parse_uuid_opt};
 use crate::utils::labels::{role_label, user_status_label};
 use dioxus::prelude::*;
 use palet_shared::{
@@ -47,20 +49,14 @@ pub fn UsersPanel(self_id: Option<Uuid>) -> Element {
     let busy = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
-    let items: Vec<UserProfile> = match &*resource.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
-    let club_options: Vec<ComboOption> = match &*clubs_res.read() {
-        Some(Ok(clubs)) => clubs
-            .iter()
-            .map(|c: &Club| ComboOption {
-                value: c.id.to_string(),
-                label: format!("{} ({} — {})", c.name, c.code, c.city),
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
+    let items: Vec<UserProfile> = read_list(&resource.read());
+    let club_options: Vec<ComboOption> = read_list(&clubs_res.read())
+        .iter()
+        .map(|c: &Club| ComboOption {
+            value: c.id.to_string(),
+            label: format!("{} ({} — {})", c.name, c.code, c.city),
+        })
+        .collect();
 
     let submit = {
         let api = api.clone();
@@ -96,18 +92,6 @@ pub fn UsersPanel(self_id: Option<Uuid>) -> Element {
             // club_id : vide = aucun (création) / effacé (édition), uuid = posé.
             let club_opt = parse_uuid_opt(&club_id());
             let api = api.clone();
-            let mut version = version;
-            let mut busy = busy;
-            let mut feedback = feedback;
-            let mut editing = editing;
-            let mut email = email;
-            let mut password = password;
-            let mut first_name = first_name;
-            let mut last_name = last_name;
-            let mut role = role;
-            let mut status = status;
-            let mut club_id = club_id;
-            let mut license_number = license_number;
             let req = (
                 email(),
                 password(),
@@ -118,65 +102,63 @@ pub fn UsersPanel(self_id: Option<Uuid>) -> Element {
                 club_opt,
                 license_number(),
             );
-            spawn(async move {
-                busy.set(true);
-                feedback.set(None);
-                let result = if let Some(id) = editing_id {
-                    api.admin_update_user(
-                        id,
-                        &AdminUpdateUserRequest {
-                            email: Some(req.0),
-                            password: if req.1.is_empty() { None } else { Some(req.1) },
-                            first_name: Some(req.2),
-                            last_name: Some(req.3),
-                            role: Some(req.4),
-                            // Édition : champ vide = effacer le rattachement
-                            // (`Some(None)`), rempli = poser le club. Le backend
-                            // force de toute façon club_id à NULL si le rôle
-                            // effectif n'est pas club.
-                            club_id: Some(req.6),
-                            license_number: if req.7.trim().is_empty() {
-                                None
-                            } else {
-                                Some(Some(req.7))
+            spawn_action(
+                busy,
+                feedback,
+                version,
+                async move {
+                    feedback.set(None);
+                    if let Some(id) = editing_id {
+                        api.admin_update_user(
+                            id,
+                            &AdminUpdateUserRequest {
+                                email: Some(req.0),
+                                password: if req.1.is_empty() { None } else { Some(req.1) },
+                                first_name: Some(req.2),
+                                last_name: Some(req.3),
+                                role: Some(req.4),
+                                // Édition : champ vide = effacer le rattachement
+                                // (`Some(None)`), rempli = poser le club. Le backend
+                                // force de toute façon club_id à NULL si le rôle
+                                // effectif n'est pas club.
+                                club_id: Some(req.6),
+                                license_number: if req.7.trim().is_empty() {
+                                    None
+                                } else {
+                                    Some(Some(req.7))
+                                },
+                                status: Some(req.5),
                             },
+                        )
+                        .await
+                        .map(|u| format!("{} mis à jour", u.email))
+                    } else {
+                        api.admin_create_user(&AdminCreateUserRequest {
+                            email: req.0,
+                            password: req.1,
+                            first_name: req.2,
+                            last_name: req.3,
+                            role: req.4,
+                            club_id: req.6,
+                            license_number: empty_to_none(&req.7),
                             status: Some(req.5),
-                        },
-                    )
-                    .await
-                    .map(|u| format!("{} mis à jour", u.email))
-                } else {
-                    api.admin_create_user(&AdminCreateUserRequest {
-                        email: req.0,
-                        password: req.1,
-                        first_name: req.2,
-                        last_name: req.3,
-                        role: req.4,
-                        club_id: req.6,
-                        license_number: empty_to_none(&req.7),
-                        status: Some(req.5),
-                    })
-                    .await
-                    .map(|u| format!("{} créé ({})", u.email, role_label(&u.role)))
-                };
-                match result {
-                    Ok(msg) => {
-                        feedback.set(Some((true, msg)));
-                        editing.set(None);
-                        email.set(String::new());
-                        password.set(String::new());
-                        first_name.set(String::new());
-                        last_name.set(String::new());
-                        role.set("fan".to_string());
-                        status.set("active".to_string());
-                        club_id.set(String::new());
-                        license_number.set(String::new());
+                        })
+                        .await
+                        .map(|u| format!("{} créé ({})", u.email, role_label(&u.role)))
                     }
-                    Err(e) => feedback.set(Some((false, e))),
-                }
-                version.set(version() + 1);
-                busy.set(false);
-            });
+                },
+                move || {
+                    editing.set(None);
+                    email.set(String::new());
+                    password.set(String::new());
+                    first_name.set(String::new());
+                    last_name.set(String::new());
+                    role.set("fan".to_string());
+                    status.set("active".to_string());
+                    club_id.set(String::new());
+                    license_number.set(String::new());
+                },
+            );
         }
     };
 
@@ -255,9 +237,7 @@ pub fn UsersPanel(self_id: Option<Uuid>) -> Element {
                 }
             }
 
-            if let Some((ok, msg)) = &*feedback.read() {
-                p { class: if *ok { "page-sub" } else { "page-error" }, "{msg}" }
-            }
+            Feedback { feedback: feedback() }
 
             if items.is_empty() {
                 p { class: "page-empty", "Aucun utilisateur." }
@@ -278,57 +258,52 @@ pub fn UsersPanel(self_id: Option<Uuid>) -> Element {
                                     td { "{role_label(&u.role)}" }
                                     td { "{user_status_label(&u.status)}" }
                                     td { "{u.license_number.as_deref().unwrap_or(\"—\")}" }
-                                    td { class: "whitespace-nowrap",
-                                        Button {
-                                            variant: ButtonVariant::Ghost,
-                                            size: ButtonSize::S,
-                                            disabled: is_self_id(self_id, u.id),
-                                            onclick: {
-                                                let u = u.clone();
-                                                move |_| {
-                                                    editing.set(Some(u.id));
-                                                    email.set(u.email.clone());
-                                                    password.set(String::new());
-                                                    first_name.set(u.first_name.clone());
-                                                    last_name.set(u.last_name.clone());
-                                                    role.set(u.role.as_str().to_string());
-                                                    status.set(u.status.as_str().to_string());
-                                                    club_id.set(u.club_id.map(|c| c.to_string()).unwrap_or_default());
-                                                    license_number.set(u.license_number.clone().unwrap_or_default());
+                                    RowActions {
+                                        on_edit: {
+                                            let u = u.clone();
+                                            move |_| {
+                                                editing.set(Some(u.id));
+                                                email.set(u.email.clone());
+                                                password.set(String::new());
+                                                first_name.set(u.first_name.clone());
+                                                last_name.set(u.last_name.clone());
+                                                role.set(u.role.as_str().to_string());
+                                                status.set(u.status.as_str().to_string());
+                                                club_id.set(u.club_id.map(|c| c.to_string()).unwrap_or_default());
+                                                license_number.set(u.license_number.clone().unwrap_or_default());
+                                            }
+                                        },
+                                        on_delete: {
+                                            let api = api.clone();
+                                            let u = u.clone();
+                                            move |_| {
+                                                if !confirm_delete("le compte", &u.email) {
+                                                    return;
                                                 }
-                                            },
-                                            if is_self_id(self_id, u.id) { "Protégé" } else { "Modifier" }
-                                        }
-                                        Button {
-                                            variant: ButtonVariant::Danger,
-                                            size: ButtonSize::S,
-                                            disabled: busy() || is_self_id(self_id, u.id),
-                                            onclick: {
                                                 let api = api.clone();
-                                                let u = u.clone();
-                                                move |_| {
-                                                    if !confirm_delete("le compte", &u.email) {
-                                                        return;
-                                                    }
-                                                    let api = api.clone();
-                                                    let mut version = version;
-                                                    let mut busy = busy;
-                                                    let mut feedback = feedback;
-                                                    let id = u.id;
-                                                    let label = u.email.clone();
-                                                    spawn(async move {
-                                                        busy.set(true);
-                                                        match api.admin_delete_user(id).await {
-                                                            Ok(_) => feedback.set(Some((true, format!("« {label} » supprimé")))),
-                                                            Err(e) => feedback.set(Some((false, e))),
-                                                        }
-                                                        version.set(version() + 1);
-                                                        busy.set(false);
-                                                    });
-                                                }
-                                            },
-                                            "Supprimer"
-                                        }
+                                                let id = u.id;
+                                                let label = u.email.clone();
+                                                spawn_action(
+                                                    busy,
+                                                    feedback,
+                                                    version,
+                                                    async move {
+                                                        api.admin_delete_user(id)
+                                                            .await
+                                                            .map(|_| format!("« {label} » supprimé"))
+                                                    },
+                                                    || {},
+                                                );
+                                            }
+                                        },
+                                        busy: busy(),
+                                        edit_disabled: is_self_id(self_id, u.id),
+                                        delete_disabled: is_self_id(self_id, u.id),
+                                        edit_label: if is_self_id(self_id, u.id) {
+                                            "Protégé".to_string()
+                                        } else {
+                                            "Modifier".to_string()
+                                        },
                                     }
                                 }
                             }

@@ -1,8 +1,8 @@
-//! Validation utilities for Palet Vendéen Frontend
+//! Validation utilities for Palet Vendéen Mobile
 
-/// Validate an email address
+/// Validate an email address with the strict rule shared by the API and web frontend.
 pub fn validate_email(email: &str) -> bool {
-    email.contains('@') && email.contains('.')
+    palet_shared::is_valid_email(email)
 }
 
 /// Validate a phone number (French format)
@@ -22,3 +22,6 @@ pub fn validate_license(license: &str) -> bool {
 pub fn validate_postal_code(code: &str) -> bool {
     code.len() == 5 && code.chars().all(|c| c.is_ascii_digit())
 }
+
+#[cfg(test)]
+mod tests;

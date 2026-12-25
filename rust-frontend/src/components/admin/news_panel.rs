@@ -1,8 +1,10 @@
 //! Panel super admin : CRUD des actualités (`/admin/actualites`).
 
-use crate::components::admin::{confirm_delete, empty_to_none, Field};
+use crate::components::admin::{spawn_action, Feedback, Field, RowActions};
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
+use crate::components::layout::read_list;
 use crate::services::api::ApiService;
+use crate::utils::forms::{confirm_delete, empty_to_none};
 use crate::utils::labels::news_category_label;
 use dioxus::prelude::*;
 use palet_shared::{CreateNewsRequest, NewsArticle, UpdateNewsRequest};
@@ -32,10 +34,7 @@ pub fn NewsPanel() -> Element {
     let busy = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
-    let items: Vec<NewsArticle> = match &*resource.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
+    let items: Vec<NewsArticle> = read_list(&resource.read());
 
     let submit = {
         let api = api.clone();
@@ -46,16 +45,6 @@ pub fn NewsPanel() -> Element {
                 return;
             }
             let api = api.clone();
-            let mut version = version;
-            let mut busy = busy;
-            let mut feedback = feedback;
-            let mut editing = editing;
-            let mut title = title;
-            let mut excerpt = excerpt;
-            let mut content = content;
-            let category = category;
-            let mut image = image;
-            let mut published = published;
             let editing_id = editing();
             let req = (
                 title(),
@@ -65,50 +54,48 @@ pub fn NewsPanel() -> Element {
                 image(),
                 published(),
             );
-            spawn(async move {
-                busy.set(true);
-                feedback.set(None);
-                let result = if let Some(id) = editing_id {
-                    api.admin_update_news(
-                        id,
-                        &UpdateNewsRequest {
-                            title: Some(req.0),
+            spawn_action(
+                busy,
+                feedback,
+                version,
+                async move {
+                    feedback.set(None);
+                    if let Some(id) = editing_id {
+                        api.admin_update_news(
+                            id,
+                            &UpdateNewsRequest {
+                                title: Some(req.0),
+                                excerpt: empty_to_none(&req.1),
+                                content: Some(req.2),
+                                image: empty_to_none(&req.4),
+                                category: Some(req.3),
+                                published: Some(req.5),
+                            },
+                        )
+                        .await
+                        .map(|a| format!("« {} » mis à jour", a.title))
+                    } else {
+                        api.admin_create_news(&CreateNewsRequest {
+                            title: req.0,
                             excerpt: empty_to_none(&req.1),
-                            content: Some(req.2),
+                            content: req.2,
                             image: empty_to_none(&req.4),
-                            category: Some(req.3),
-                            published: Some(req.5),
-                        },
-                    )
-                    .await
-                    .map(|a| format!("« {} » mis à jour", a.title))
-                } else {
-                    api.admin_create_news(&CreateNewsRequest {
-                        title: req.0,
-                        excerpt: empty_to_none(&req.1),
-                        content: req.2,
-                        image: empty_to_none(&req.4),
-                        category: req.3,
-                        published: req.5,
-                    })
-                    .await
-                    .map(|a| format!("« {} » créé", a.title))
-                };
-                match result {
-                    Ok(msg) => {
-                        feedback.set(Some((true, msg)));
-                        editing.set(None);
-                        title.set(String::new());
-                        excerpt.set(String::new());
-                        content.set(String::new());
-                        image.set(String::new());
-                        published.set(false);
+                            category: req.3,
+                            published: req.5,
+                        })
+                        .await
+                        .map(|a| format!("« {} » créé", a.title))
                     }
-                    Err(e) => feedback.set(Some((false, e))),
-                }
-                version.set(version() + 1);
-                busy.set(false);
-            });
+                },
+                move || {
+                    editing.set(None);
+                    title.set(String::new());
+                    excerpt.set(String::new());
+                    content.set(String::new());
+                    image.set(String::new());
+                    published.set(false);
+                },
+            );
         }
     };
 
@@ -169,9 +156,7 @@ pub fn NewsPanel() -> Element {
                 }
             }
 
-            if let Some((ok, msg)) = &*feedback.read() {
-                p { class: if *ok { "page-sub" } else { "page-error" }, "{msg}" }
-            }
+            Feedback { feedback: feedback() }
 
             if items.is_empty() {
                 p { class: "page-empty", "Aucun article." }
@@ -186,54 +171,43 @@ pub fn NewsPanel() -> Element {
                                     td { "{a.slug}" }
                                     td { "{news_category_label(&a.category)}" }
                                     td { if a.published { "oui" } else { "brouillon" } }
-                                    td { class: "whitespace-nowrap",
-                                        Button {
-                                            variant: ButtonVariant::Ghost,
-                                            size: ButtonSize::S,
-                                            onclick: {
-                                                let a = a.clone();
-                                                move |_| {
-                                                    editing.set(Some(a.id));
-                                                    title.set(a.title.clone());
-                                                    excerpt.set(a.excerpt.clone().unwrap_or_default());
-                                                    content.set(a.content.clone());
-                                                    category.set(a.category.clone());
-                                                    image.set(a.image.clone().unwrap_or_default());
-                                                    published.set(a.published);
+                                    RowActions {
+                                        on_edit: {
+                                            let a = a.clone();
+                                            move |_| {
+                                                editing.set(Some(a.id));
+                                                title.set(a.title.clone());
+                                                excerpt.set(a.excerpt.clone().unwrap_or_default());
+                                                content.set(a.content.clone());
+                                                category.set(a.category.clone());
+                                                image.set(a.image.clone().unwrap_or_default());
+                                                published.set(a.published);
+                                            }
+                                        },
+                                        on_delete: {
+                                            let api = api.clone();
+                                            let a = a.clone();
+                                            move |_| {
+                                                if !confirm_delete("l'article", &a.title) {
+                                                    return;
                                                 }
-                                            },
-                                            "Modifier"
-                                        }
-                                        Button {
-                                            variant: ButtonVariant::Danger,
-                                            size: ButtonSize::S,
-                                            disabled: busy(),
-                                            onclick: {
                                                 let api = api.clone();
-                                                let a = a.clone();
-                                                move |_| {
-                                                    if !confirm_delete("l'article", &a.title) {
-                                                        return;
-                                                    }
-                                                    let api = api.clone();
-                                                    let mut version = version;
-                                                    let mut busy = busy;
-                                                    let mut feedback = feedback;
-                                                    let id = a.id;
-                                                    let label = a.title.clone();
-                                                    spawn(async move {
-                                                        busy.set(true);
-                                                        match api.admin_delete_news(id).await {
-                                                            Ok(_) => feedback.set(Some((true, format!("« {label} » supprimé")))),
-                                                            Err(e) => feedback.set(Some((false, e))),
-                                                        }
-                                                        version.set(version() + 1);
-                                                        busy.set(false);
-                                                    });
-                                                }
-                                            },
-                                            "Supprimer"
-                                        }
+                                                let id = a.id;
+                                                let label = a.title.clone();
+                                                spawn_action(
+                                                    busy,
+                                                    feedback,
+                                                    version,
+                                                    async move {
+                                                        api.admin_delete_news(id)
+                                                            .await
+                                                            .map(|_| format!("« {label} » supprimé"))
+                                                    },
+                                                    || {},
+                                                );
+                                            }
+                                        },
+                                        busy: busy(),
                                     }
                                 }
                             }

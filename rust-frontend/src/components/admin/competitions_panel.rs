@@ -1,9 +1,11 @@
 //! Panel super admin : CRUD des compétitions — tournois, coupes, opens
 //! (`/admin/competitions`).
 
-use crate::components::admin::{confirm_delete, empty_to_none, Field};
+use crate::components::admin::{spawn_action, Feedback, Field, RowActions};
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
+use crate::components::layout::read_list;
 use crate::services::api::ApiService;
+use crate::utils::forms::{confirm_delete, empty_to_none};
 use crate::utils::labels::{
     competition_category_label, competition_format_label, competition_material_label,
     competition_status_label, competition_type_label,
@@ -43,10 +45,7 @@ pub fn CompetitionsPanel(organizer_id: Uuid) -> Element {
     let busy = use_signal(|| false);
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
-    let items: Vec<CompetitionEvent> = match &*resource.read() {
-        Some(Ok(v)) => v.clone(),
-        _ => Vec::new(),
-    };
+    let items: Vec<CompetitionEvent> = read_list(&resource.read());
 
     let submit = {
         let api = api.clone();
@@ -58,20 +57,6 @@ pub fn CompetitionsPanel(organizer_id: Uuid) -> Element {
             }
             let max: Option<i32> = max_teams().trim().parse().ok();
             let api = api.clone();
-            let mut version = version;
-            let mut busy = busy;
-            let mut feedback = feedback;
-            let mut editing = editing;
-            let mut name = name;
-            let mut code = code;
-            let competition_type = competition_type;
-            let category = category;
-            let material = material;
-            let season = season;
-            let format = format;
-            let mut location = location;
-            let mut max_teams = max_teams;
-            let mut is_public = is_public;
             let editing_id = editing();
             let req = (
                 name(),
@@ -87,68 +72,66 @@ pub fn CompetitionsPanel(organizer_id: Uuid) -> Element {
                 max,
                 is_public(),
             );
-            spawn(async move {
-                busy.set(true);
-                feedback.set(None);
-                let result = if let Some(id) = editing_id {
-                    api.admin_update_competition(
-                        id,
-                        &UpdateCompetitionRequest {
-                            name: Some(req.0),
+            spawn_action(
+                busy,
+                feedback,
+                version,
+                async move {
+                    feedback.set(None);
+                    if let Some(id) = editing_id {
+                        api.admin_update_competition(
+                            id,
+                            &UpdateCompetitionRequest {
+                                name: Some(req.0),
+                                code: empty_to_none(&req.1),
+                                status: None,
+                                description: None,
+                                location: empty_to_none(&req.7),
+                                format: Some(req.6),
+                                registration_start: None,
+                                registration_end: None,
+                                start_date: None,
+                                end_date: None,
+                                max_teams: req.8,
+                                fee: None,
+                                is_public: Some(req.9),
+                            },
+                        )
+                        .await
+                        .map(|c| format!("« {} » mise à jour", c.name))
+                    } else {
+                        api.admin_create_competition(&CreateCompetitionRequest {
+                            name: req.0,
                             code: empty_to_none(&req.1),
-                            status: None,
+                            competition_type: req.2,
+                            category: req.3,
+                            material: req.4,
+                            season: req.5,
                             description: None,
                             location: empty_to_none(&req.7),
-                            format: Some(req.6),
+                            format: req.6,
                             registration_start: None,
                             registration_end: None,
                             start_date: None,
                             end_date: None,
                             max_teams: req.8,
                             fee: None,
-                            is_public: Some(req.9),
-                        },
-                    )
-                    .await
-                    .map(|c| format!("« {} » mise à jour", c.name))
-                } else {
-                    api.admin_create_competition(&CreateCompetitionRequest {
-                        name: req.0,
-                        code: empty_to_none(&req.1),
-                        competition_type: req.2,
-                        category: req.3,
-                        material: req.4,
-                        season: req.5,
-                        description: None,
-                        location: empty_to_none(&req.7),
-                        format: req.6,
-                        registration_start: None,
-                        registration_end: None,
-                        start_date: None,
-                        end_date: None,
-                        max_teams: req.8,
-                        fee: None,
-                        is_public: req.9,
-                        organizer_id,
-                    })
-                    .await
-                    .map(|c| format!("« {} » créée", c.name))
-                };
-                match result {
-                    Ok(msg) => {
-                        feedback.set(Some((true, msg)));
-                        editing.set(None);
-                        name.set(String::new());
-                        code.set(String::new());
-                        location.set(String::new());
-                        max_teams.set(String::new());
-                        is_public.set(true);
+                            is_public: req.9,
+                            organizer_id,
+                        })
+                        .await
+                        .map(|c| format!("« {} » créée", c.name))
                     }
-                    Err(e) => feedback.set(Some((false, e))),
-                }
-                version.set(version() + 1);
-                busy.set(false);
-            });
+                },
+                move || {
+                    editing.set(None);
+                    name.set(String::new());
+                    code.set(String::new());
+                    location.set(String::new());
+                    max_teams.set(String::new());
+                    is_public.set(true);
+                },
+            );
         }
     };
 
@@ -243,9 +226,7 @@ pub fn CompetitionsPanel(organizer_id: Uuid) -> Element {
                 }
             }
 
-            if let Some((ok, msg)) = &*feedback.read() {
-                p { class: if *ok { "page-sub" } else { "page-error" }, "{msg}" }
-            }
+            Feedback { feedback: feedback() }
 
             if items.is_empty() {
                 p { class: "page-empty", "Aucune compétition." }
@@ -262,58 +243,47 @@ pub fn CompetitionsPanel(organizer_id: Uuid) -> Element {
                                     td { "{c.season}" }
                                     td { "{competition_status_label(&c.status)}" }
                                     td { "{c.location.as_deref().unwrap_or(\"—\")}" }
-                                    td { class: "whitespace-nowrap",
-                                        Button {
-                                            variant: ButtonVariant::Ghost,
-                                            size: ButtonSize::S,
-                                            onclick: {
-                                                let c = c.clone();
-                                                move |_| {
-                                                    editing.set(Some(c.id));
-                                                    name.set(c.name.clone());
-                                                    code.set(c.code.clone().unwrap_or_default());
-                                                    competition_type.set(c.competition_type.as_str().to_string());
-                                                    category.set(c.category.as_str().to_string());
-                                                    material.set(c.material.as_str().to_string());
-                                                    season.set(c.season.clone());
-                                                    format.set(c.format.as_str().to_string());
-                                                    location.set(c.location.clone().unwrap_or_default());
-                                                    max_teams.set(c.max_teams.map(|m| m.to_string()).unwrap_or_default());
-                                                    is_public.set(c.is_public);
+                                    RowActions {
+                                        on_edit: {
+                                            let c = c.clone();
+                                            move |_| {
+                                                editing.set(Some(c.id));
+                                                name.set(c.name.clone());
+                                                code.set(c.code.clone().unwrap_or_default());
+                                                competition_type.set(c.competition_type.as_str().to_string());
+                                                category.set(c.category.as_str().to_string());
+                                                material.set(c.material.as_str().to_string());
+                                                season.set(c.season.clone());
+                                                format.set(c.format.as_str().to_string());
+                                                location.set(c.location.clone().unwrap_or_default());
+                                                max_teams.set(c.max_teams.map(|m| m.to_string()).unwrap_or_default());
+                                                is_public.set(c.is_public);
+                                            }
+                                        },
+                                        on_delete: {
+                                            let api = api.clone();
+                                            let c = c.clone();
+                                            move |_| {
+                                                if !confirm_delete("la compétition", &c.name) {
+                                                    return;
                                                 }
-                                            },
-                                            "Modifier"
-                                        }
-                                        Button {
-                                            variant: ButtonVariant::Danger,
-                                            size: ButtonSize::S,
-                                            disabled: busy(),
-                                            onclick: {
                                                 let api = api.clone();
-                                                let c = c.clone();
-                                                move |_| {
-                                                    if !confirm_delete("la compétition", &c.name) {
-                                                        return;
-                                                    }
-                                                    let api = api.clone();
-                                                    let mut version = version;
-                                                    let mut busy = busy;
-                                                    let mut feedback = feedback;
-                                                    let id = c.id;
-                                                    let label = c.name.clone();
-                                                    spawn(async move {
-                                                        busy.set(true);
-                                                        match api.admin_delete_competition(id).await {
-                                                            Ok(_) => feedback.set(Some((true, format!("« {label} » supprimée")))),
-                                                            Err(e) => feedback.set(Some((false, e))),
-                                                        }
-                                                        version.set(version() + 1);
-                                                        busy.set(false);
-                                                    });
-                                                }
-                                            },
-                                            "Supprimer"
-                                        }
+                                                let id = c.id;
+                                                let label = c.name.clone();
+                                                spawn_action(
+                                                    busy,
+                                                    feedback,
+                                                    version,
+                                                    async move {
+                                                        api.admin_delete_competition(id)
+                                                            .await
+                                                            .map(|_| format!("« {label} » supprimée"))
+                                                    },
+                                                    || {},
+                                                );
+                                            }
+                                        },
+                                        busy: busy(),
                                     }
                                 }
                             }
