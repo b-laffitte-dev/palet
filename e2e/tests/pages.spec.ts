@@ -31,26 +31,34 @@ function isDevServerNoise(text: string, url?: string): boolean {
   );
 }
 
-function watch(page: Page, issues: Issues) {
+function watch(page: Page, issues: Issues, allow: RegExp[] = []) {
+  // Motifs d'erreurs "attendues" (ex. 404 sur une sous-ressource pas encore
+  // créée) : testés contre le texte et l'URL, pour la console et le HTTP.
+  const allowed = (text: string, url?: string) =>
+    allow.some((re) => re.test(text) || re.test(url ?? ''));
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
       const url = msg.location()?.url ?? '';
       // 401 = endpoint protégé sans session : géré par l'app (redirection/texte),
       // le navigateur logue la ressource mais ce n'est pas une erreur applicative.
       if (msg.text().includes('401')) return;
+      if (allowed(msg.text(), url)) return;
       if (!isDevServerNoise(msg.text(), url)) issues.consoleErrors.push(`${msg.text()} [${url}]`);
     }
   });
   page.on('pageerror', (err) => issues.pageErrors.push(String(err)));
   page.on('requestfailed', (req) => {
     if (isDevServerNoise('', req.url())) return;
+    if (allowed('', req.url())) return;
     issues.failedRequests.push(
       `${req.method()} ${req.url()} :: ${req.failure()?.errorText ?? 'failed'}`,
     );
   });
   page.on('response', (res) => {
     if (res.status() >= 400 && !isDevServerNoise('', res.url())) {
-      issues.httpErrors.push(`${res.status()} ${res.url()}`);
+      const entry = `${res.status()} ${res.url()}`;
+      if (allowed(entry, res.url())) return;
+      issues.httpErrors.push(entry);
     }
   });
 }
@@ -104,14 +112,14 @@ function seedSession(page: Page, session: Session) {
   );
 }
 
-async function visit(page: Page, path: string, session: Session | null): Promise<Issues> {
+async function visit(page: Page, path: string, session: Session | null, allow: RegExp[] = []): Promise<Issues> {
   const issues: Issues = {
     consoleErrors: [],
     pageErrors: [],
     failedRequests: [],
     httpErrors: [],
   };
-  watch(page, issues);
+  watch(page, issues, allow);
   if (session) seedSession(page, session);
   await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
   // attendre que l'app WASM ait rendu quelque chose dans #main
@@ -152,8 +160,8 @@ test.beforeAll(async ({ request }) => {
   console.log('IDs seed utilisés :', JSON.stringify(ids));
 });
 
-async function expectPageSansErreur(page: Page, route: string, sess: Session | null = session) {
-  const issues = await visit(page, route, sess);
+async function expectPageSansErreur(page: Page, route: string, sess: Session | null = session, allow: RegExp[] = []) {
+  const issues = await visit(page, route, sess, allow);
 
   const bodyHtml = await page.locator('#main').innerHTML();
   expect(
@@ -248,7 +256,11 @@ test('page /cette-route-nexiste-pas sans erreur', async ({ page }) => {
 // Feuille de match : page publique de consultation (/matchs/{id}/feuille).
 test('page feuille de match sans erreur', async ({ page }) => {
   if (!ids.match) return;
-  await expectPageSansErreur(page, `/matchs/${ids.match}/feuille`);
+  // GET /matchs/{id}/feuille répond 404 tant qu'aucune feuille n'est saisie :
+  // comportement prévu (la page affiche alors un état vide via .ok() côté
+  // frontend), on l'exclut des erreurs console/HTTP comme le 401.
+  const feuilleAbsente = /\/matchs\/[0-9a-f-]{36}\/feuille/;
+  await expectPageSansErreur(page, `/matchs/${ids.match}/feuille`, session, [feuilleAbsente]);
 });
 
 // Le blog (/actualites) : article à la une + grille de cartes + filtres.

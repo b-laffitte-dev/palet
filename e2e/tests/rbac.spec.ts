@@ -968,3 +968,171 @@ test.describe('issue #35 : validation du cycle de vie des matchs', () => {
     expect(res.status(), await res.text()).toBe(400);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Feuille de match (CDSMR 79) — GET public, PUT/DELETE réservés aux officiels
+// (garde OfficialUser : fédération + super admin).
+// ---------------------------------------------------------------------------
+
+test.describe('RBAC feuille de match (API /matchs/{id}/feuille)', () => {
+  /// Crée un match jetable (équipes du seed) et retourne sa fiche API.
+  async function createDisposableMatch(request: APIRequestContext, h: Record<string, string>) {
+    const { competitionId, teamIds } = await seedCompetitionAndTeams(request);
+    expect(competitionId).toBeTruthy();
+    expect(teamIds.length).toBeGreaterThanOrEqual(2);
+    const res = await request.post(`${API}/matchs`, {
+      headers: h,
+      data: matchPayload(competitionId, teamIds[0], teamIds[1]),
+    });
+    expect(res.status(), await res.text()).toBe(201);
+    return (await res.json()).data;
+  }
+
+  function sheetPayload(match: any) {
+    return {
+      championnat: 'E2E RBAC',
+      division: 'D1',
+      date: match.date,
+      journee: match.journee ?? 1,
+      club_a_id: match.team1_id,
+      club_b_id: match.team2_id,
+      joueurs_a: [],
+      joueurs_b: [],
+      score_a: 13,
+      score_b: 7,
+    };
+  }
+
+  test('GET /matchs/{id}/feuille est public : jamais 401 sans token', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' };
+    const match = await createDisposableMatch(request, h);
+
+    // Sans token : 404 (pas de feuille) ou 200, mais jamais 401/403.
+    const res = await request.get(`${API}/matchs/${match.id}/feuille`);
+    expect([200, 404]).toContain(res.status());
+
+    await request.delete(`${API}/admin/matchs/${match.id}`, { headers: h });
+  });
+
+  test('PUT /matchs/{id}/feuille : 401 sans token, 403 joueur/club, 200 fédération et super admin', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' };
+    const match = await createDisposableMatch(request, h);
+    const payload = sheetPayload(match);
+
+    // 401 sans token (auth prioritaire sur la validation du body).
+    const noAuth = await request.put(`${API}/matchs/${match.id}/feuille`, {
+      headers: { 'Content-Type': 'application/json' },
+      data: payload,
+    });
+    expect(noAuth.status()).toBe(401);
+
+    // 403 avec un compte joueur (rôle insuffisant).
+    const joueur = await sessionFor(request, 'joueur');
+    const asJoueur = await request.put(`${API}/matchs/${match.id}/feuille`, {
+      headers: { Authorization: `Bearer ${joueur.access}`, 'Content-Type': 'application/json' },
+      data: payload,
+    });
+    expect(asJoueur.status(), await asJoueur.text()).toBe(403);
+
+    // 403 avec un compte club (responsable de club n'est pas officiel).
+    const club = await sessionFor(request, 'club');
+    const asClub = await request.put(`${API}/matchs/${match.id}/feuille`, {
+      headers: { Authorization: `Bearer ${club.access}`, 'Content-Type': 'application/json' },
+      data: payload,
+    });
+    expect(asClub.status(), await asClub.text()).toBe(403);
+
+    // 200 avec un compte fédération (officiel).
+    const federation = await sessionFor(request, 'federation');
+    const asFed = await request.put(`${API}/matchs/${match.id}/feuille`, {
+      headers: { Authorization: `Bearer ${federation.access}`, 'Content-Type': 'application/json' },
+      data: payload,
+    });
+    expect(asFed.status(), await asFed.text()).toBe(200);
+    const fedSheet = (await asFed.json()).data;
+    expect(fedSheet.championnat).toBe('E2E RBAC');
+
+    // 200 avec super admin (upsert par-dessus la feuille de la fédération :
+    // même id, car unicité sur match_id).
+    const asAdmin = await request.put(`${API}/matchs/${match.id}/feuille`, {
+      headers: h,
+      data: { ...payload, remarques: 'Maj super admin' },
+    });
+    expect(asAdmin.status(), await asAdmin.text()).toBe(200);
+    const updated = (await asAdmin.json()).data;
+    expect(updated.remarques).toBe('Maj super admin');
+    expect(updated.id).toBe(fedSheet.id);
+
+    // Nettoyage : la feuille part en CASCADE avec le match.
+    await request.delete(`${API}/admin/matchs/${match.id}`, { headers: h });
+  });
+
+  test('DELETE /matchs/{id}/feuille : 401 sans token, 403 joueur, 200 fédération', async ({ request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' };
+    const match = await createDisposableMatch(request, h);
+
+    // Crée une feuille (super admin) pour pouvoir la supprimer.
+    const put = await request.put(`${API}/matchs/${match.id}/feuille`, {
+      headers: h,
+      data: sheetPayload(match),
+    });
+    expect(put.status(), await put.text()).toBe(200);
+
+    // 401 sans token.
+    const noAuth = await request.delete(`${API}/matchs/${match.id}/feuille`);
+    expect(noAuth.status()).toBe(401);
+
+    // 403 avec un compte joueur.
+    const joueur = await sessionFor(request, 'joueur');
+    const asJoueur = await request.delete(`${API}/matchs/${match.id}/feuille`, {
+      headers: { Authorization: `Bearer ${joueur.access}` },
+    });
+    expect(asJoueur.status(), await asJoueur.text()).toBe(403);
+
+    // 200 avec un compte fédération.
+    const federation = await sessionFor(request, 'federation');
+    const asFed = await request.delete(`${API}/matchs/${match.id}/feuille`, {
+      headers: { Authorization: `Bearer ${federation.access}` },
+    });
+    expect(asFed.status(), await asFed.text()).toBe(200);
+
+    // La feuille est bien partie : GET -> 404.
+    const get = await request.get(`${API}/matchs/${match.id}/feuille`);
+    expect(get.status()).toBe(404);
+
+    await request.delete(`${API}/admin/matchs/${match.id}`, { headers: h });
+  });
+
+  test('UI /matchs/{id}/feuille : bouton d\'édition visible en fédération, masqué en joueur', async ({ page, request }) => {
+    const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
+    const h = { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' };
+    const match = await createDisposableMatch(request, h);
+    const route = `/matchs/${match.id}/feuille`;
+
+    // Officiel (fédération) : la page propose de remplir la feuille.
+    const federation = await sessionFor(request, 'federation');
+    seedSession(page, federation);
+    await page.goto(route, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForSelector('#main *', { timeout: 20_000 });
+    await expect(
+      page.getByRole('button', { name: /feuille de match/i }),
+      'fédération : bouton de rédaction visible',
+    ).toBeVisible({ timeout: 15_000 });
+
+    // Joueur : consultation seule, pas de bouton d'édition.
+    const joueur = await sessionFor(request, 'joueur');
+    seedSession(page, joueur);
+    await page.goto(route, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForSelector('#main *', { timeout: 20_000 });
+    await expect(page.locator('#main')).toContainText('Feuille de Match');
+    await expect(
+      page.getByRole('button', { name: /feuille de match/i }),
+      'joueur : pas de bouton de rédaction',
+    ).toHaveCount(0);
+
+    await request.delete(`${API}/admin/matchs/${match.id}`, { headers: h });
+  });
+});

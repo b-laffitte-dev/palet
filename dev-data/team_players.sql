@@ -1,7 +1,4 @@
 -- Seed Vague 1 : effectifs (3 joueurs par équipe)
-INSERT INTO public.team_players (team_id, player_id, role, position, joined_at) VALUES ('cea0773f-6fa2-4093-bb80-accc50d4ddb6', '09e5f513-d50d-4d19-98fe-2db98d8aefdc', 'captain', 'tireur', '2026-11-08 10:00:00+00');
-INSERT INTO public.team_players (team_id, player_id, role, position, joined_at) VALUES ('cea0773f-6fa2-4093-bb80-accc50d4ddb6', 'd1080c5f-42db-44b3-98ea-55b5bec5e0f1', 'member', 'milieu', '2026-11-08 10:00:00+00');
-INSERT INTO public.team_players (team_id, player_id, role, position, joined_at) VALUES ('cea0773f-6fa2-4093-bb80-accc50d4ddb6', '164e5165-8180-43b6-9181-e579777c907e', 'member', 'pointeur', '2026-11-08 10:00:00+00');
 INSERT INTO public.team_players (team_id, player_id, role, position, joined_at) VALUES ('38c14d11-aa95-4f48-aff9-c2a2422669e1', '96ca292a-f237-481d-ba1b-7b9cf0960e4b', 'captain', 'tireur', '2026-11-08 10:00:00+00');
 INSERT INTO public.team_players (team_id, player_id, role, position, joined_at) VALUES ('38c14d11-aa95-4f48-aff9-c2a2422669e1', '7e5b1b86-d520-4d4a-8af9-254f73b98a5c', 'member', 'milieu', '2026-11-08 10:00:00+00');
 INSERT INTO public.team_players (team_id, player_id, role, position, joined_at) VALUES ('38c14d11-aa95-4f48-aff9-c2a2422669e1', '141c9b1c-f4b2-49d6-8dbb-a76cb5e121ba', 'member', 'pointeur', '2026-11-08 10:00:00+00');

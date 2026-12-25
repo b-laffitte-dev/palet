@@ -5,8 +5,12 @@
 -- (P-1 à P-6 par club), scores, signatures des responsables et remarques.
 --
 -- Une feuille est rattachée à un match (matches.id) et référence les deux
--- clubs (clubs.id). Les joueurs sont stockés en JSONB dans la feuille pour
--- préserver la saisie libre (nom/prénom, licence) même hors effectif.
+-- équipes engagées. Comme matches.team1_id/team2_id (migration 0015), les
+-- colonnes club_a_id/club_b_id référencent teams(id) : le handler garantit
+-- qu'elles valent team1_id ou team2_id du match. En Vague 1 (une équipe par
+-- club, id = club_id) cet identifiant est aussi celui du club.
+-- Les joueurs sont stockés en JSONB dans la feuille pour préserver la saisie
+-- libre (nom/prénom, licence) même hors effectif.
 
 CREATE TABLE public.match_sheets (
     id uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -22,7 +26,7 @@ CREATE TABLE public.match_sheets (
     temps_match text,
     lieu text,
 
-    -- Clubs (références vers clubs.id)
+    -- Équipes engagées (références vers teams.id, comme matches.team1_id)
     club_a_id uuid NOT NULL,
     club_b_id uuid NOT NULL,
     nom_responsable_a text,
@@ -52,9 +56,9 @@ CREATE TABLE public.match_sheets (
     CONSTRAINT match_sheets_match_id_fkey FOREIGN KEY (match_id)
         REFERENCES public.matches(id) ON DELETE CASCADE,
     CONSTRAINT match_sheets_club_a_id_fkey FOREIGN KEY (club_a_id)
-        REFERENCES public.clubs(id) ON DELETE CASCADE,
+        REFERENCES public.teams(id) ON DELETE CASCADE,
     CONSTRAINT match_sheets_club_b_id_fkey FOREIGN KEY (club_b_id)
-        REFERENCES public.clubs(id) ON DELETE CASCADE,
+        REFERENCES public.teams(id) ON DELETE CASCADE,
     CONSTRAINT match_sheets_match_id_unique UNIQUE (match_id)
 );
 

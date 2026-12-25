@@ -50,7 +50,10 @@ test('inspect toutes les pages', async ({ page, request }) => {
   if (ids.club) routes.push(`/clubs/${ids.club}`);
   if (ids.joueur) routes.push(`/joueurs/${ids.joueur}`);
   if (ids.actualite) routes.push(`/actualites/${ids.actualite}`);
-  if (ids.match) routes.push(`/arbitrage/${ids.match}`);
+  if (ids.match) {
+    routes.push(`/arbitrage/${ids.match}`);
+    routes.push(`/matchs/${ids.match}/feuille`);
+  }
 
   // Session super admin injectée dans le localStorage : le garde de route RBAC
   // laisserait sinon les routes restreintes (/mon-club, /arbitrage, /admin)
