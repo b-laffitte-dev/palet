@@ -9,7 +9,6 @@
 //! - production (nginx): `/api/` is proxied to the backend, so a relative
 //!   `/api` base URL is used.
 //!
-//! `with_base_url` still allows overriding this explicitly.
 
 use palet_shared::{
     ApiResponse, AppNotification, AuthResponse, AuthToken, AvailabilitySummary, Championship,
@@ -61,11 +60,6 @@ impl ApiService {
         Self {
             base_url: Self::detect_base_url(),
         }
-    }
-
-    /// Create a new API service with custom base URL
-    pub fn with_base_url(base_url: String) -> Self {
-        Self { base_url }
     }
 
     /// Dev server (`dx serve`, port 8081) has no reverse proxy: hit the
@@ -306,19 +300,6 @@ impl ApiService {
     /// GET /auth/me (token requis)
     pub async fn me(&self) -> Result<UserProfile, String> {
         let response: ApiResponse<UserProfile> = self.get_json("/auth/me").await?;
-        Ok(response.data)
-    }
-
-    /// POST /auth/refresh — rotation du refresh token
-    pub async fn refresh(&self, refresh_token: &str) -> Result<AuthResponse, String> {
-        let response: ApiResponse<AuthResponse> = self
-            .post_json(
-                "/auth/refresh",
-                &RefreshTokenRequest {
-                    refresh_token: refresh_token.to_string(),
-                },
-            )
-            .await?;
         Ok(response.data)
     }
 
@@ -724,16 +705,6 @@ impl ApiService {
         Ok(response.data)
     }
 
-    /// GET /admin/{resource}/{id} — détail (`ApiResponse<T>`).
-    async fn admin_get<T: DeserializeOwned>(
-        &self,
-        resource: &str,
-        id: uuid::Uuid,
-    ) -> Result<T, String> {
-        let response: ApiResponse<T> = self.get_json(&format!("/admin/{resource}/{id}")).await?;
-        Ok(response.data)
-    }
-
     /// PUT /admin/{resource}/{id} — mise à jour (`ApiResponse<T>`).
     async fn admin_update<T: DeserializeOwned>(
         &self,
@@ -789,11 +760,6 @@ impl ApiService {
         self.admin_create("clubs", request).await
     }
 
-    /// Détail d'un club — GET /admin/clubs/{id}
-    pub async fn admin_get_club(&self, id: uuid::Uuid) -> Result<Club, String> {
-        self.admin_get("clubs", id).await
-    }
-
     /// Mise à jour d'un club — PUT /admin/clubs/{id}
     pub async fn admin_update_club(
         &self,
@@ -819,14 +785,6 @@ impl ApiService {
         request: &palet_shared::CreateFederationRequest,
     ) -> Result<palet_shared::Federation, String> {
         self.admin_create("federations", request).await
-    }
-
-    /// Détail d'une fédération — GET /admin/federations/{id}
-    pub async fn admin_get_federation(
-        &self,
-        id: uuid::Uuid,
-    ) -> Result<palet_shared::Federation, String> {
-        self.admin_get("federations", id).await
     }
 
     /// Mise à jour d'une fédération — PUT /admin/federations/{id}
@@ -856,11 +814,6 @@ impl ApiService {
         self.admin_create("divisions", request).await
     }
 
-    /// Détail d'une division — GET /admin/divisions/{id}
-    pub async fn admin_get_division(&self, id: uuid::Uuid) -> Result<Division, String> {
-        self.admin_get("divisions", id).await
-    }
-
     /// Mise à jour d'une division — PUT /admin/divisions/{id}
     pub async fn admin_update_division(
         &self,
@@ -886,11 +839,6 @@ impl ApiService {
         request: &palet_shared::CreatePlayerRequest,
     ) -> Result<Player, String> {
         self.admin_create("joueurs", request).await
-    }
-
-    /// Détail d'un joueur — GET /admin/joueurs/{id}
-    pub async fn admin_get_player(&self, id: uuid::Uuid) -> Result<Player, String> {
-        self.admin_get("joueurs", id).await
     }
 
     /// Mise à jour complète d'un joueur — PUT /admin/joueurs/{id}
@@ -920,11 +868,6 @@ impl ApiService {
         self.admin_create("equipes", request).await
     }
 
-    /// Détail d'une équipe — GET /admin/equipes/{id}
-    pub async fn admin_get_team(&self, id: uuid::Uuid) -> Result<Team, String> {
-        self.admin_get("equipes", id).await
-    }
-
     /// Mise à jour d'une équipe — PUT /admin/equipes/{id}
     pub async fn admin_update_team(
         &self,
@@ -950,11 +893,6 @@ impl ApiService {
         request: &palet_shared::CreateCompetitionRequest,
     ) -> Result<CompetitionEvent, String> {
         self.admin_create("competitions", request).await
-    }
-
-    /// Détail d'une compétition — GET /admin/competitions/{id}
-    pub async fn admin_get_competition(&self, id: uuid::Uuid) -> Result<CompetitionEvent, String> {
-        self.admin_get("competitions", id).await
     }
 
     /// Mise à jour d'une compétition — PUT /admin/competitions/{id}
@@ -984,11 +922,6 @@ impl ApiService {
         self.admin_create("championnats", request).await
     }
 
-    /// Détail d'un championnat — GET /admin/championnats/{id}
-    pub async fn admin_get_championship(&self, id: uuid::Uuid) -> Result<Championship, String> {
-        self.admin_get("championnats", id).await
-    }
-
     /// Mise à jour d'un championnat — PUT /admin/championnats/{id}
     pub async fn admin_update_championship(
         &self,
@@ -1016,11 +949,6 @@ impl ApiService {
         self.admin_create("matchs", request).await
     }
 
-    /// Détail d'un match — GET /admin/matchs/{id}
-    pub async fn admin_get_match(&self, id: uuid::Uuid) -> Result<Match, String> {
-        self.admin_get("matchs", id).await
-    }
-
     /// Mise à jour d'un match — PUT /admin/matchs/{id}
     pub async fn admin_update_match(
         &self,
@@ -1046,11 +974,6 @@ impl ApiService {
         request: &palet_shared::CreateNewsRequest,
     ) -> Result<NewsArticle, String> {
         self.admin_create("actualites", request).await
-    }
-
-    /// Détail d'un article — GET /admin/actualites/{id}
-    pub async fn admin_get_news(&self, id: uuid::Uuid) -> Result<NewsArticle, String> {
-        self.admin_get("actualites", id).await
     }
 
     /// Mise à jour d'un article — PUT /admin/actualites/{id}

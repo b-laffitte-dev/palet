@@ -21,7 +21,6 @@ mod player;
 mod serde_helpers;
 mod team;
 mod time_utils;
-mod tournament;
 mod user;
 mod validation;
 
@@ -38,6 +37,5 @@ pub use player::*;
 pub use serde_helpers::{de_option_option, double_option, serde_option_rfc3339};
 pub use team::*;
 pub use time_utils::*;
-pub use tournament::*;
 pub use user::*;
 pub use validation::is_valid_email;

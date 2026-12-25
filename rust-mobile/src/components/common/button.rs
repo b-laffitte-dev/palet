@@ -7,9 +7,6 @@ use dioxus::prelude::*;
 pub enum ButtonVariant {
     #[default]
     Primary,
-    Secondary,
-    Tertiary,
-    Danger,
     Ghost,
 }
 
@@ -20,7 +17,6 @@ pub enum ButtonSize {
     M,
     S,
     L,
-    Xl,
 }
 
 /// Button component properties
@@ -48,9 +44,6 @@ pub struct ButtonProps {
 pub fn Button(props: ButtonProps) -> Element {
     let variant_classes = match props.variant {
         ButtonVariant::Primary => "bg-brand-green-600 hover:bg-brand-green-500 text-white",
-        ButtonVariant::Secondary => "bg-brand-green-800/50 hover:bg-brand-green-700/50 text-white border border-brand-green-700",
-        ButtonVariant::Tertiary => "bg-transparent hover:bg-brand-green-800/20 text-brand-green-200 border border-brand-green-700",
-        ButtonVariant::Danger => "bg-red-600 hover:bg-red-500 text-white",
         ButtonVariant::Ghost => "bg-transparent hover:bg-brand-green-800/10 text-brand-green-200",
     };
 
@@ -58,7 +51,6 @@ pub fn Button(props: ButtonProps) -> Element {
         ButtonSize::S => "px-3 py-1.5 text-sm",
         ButtonSize::M => "px-4 py-2 text-body-s",
         ButtonSize::L => "px-6 py-3 text-body-m",
-        ButtonSize::Xl => "px-8 py-4 text-body-l",
     };
 
     let base_classes = "inline-flex items-center justify-center font-medium rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-brand-green-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed";

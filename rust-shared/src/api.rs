@@ -18,14 +18,6 @@ pub struct ApiResponse<T> {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
-pub struct ApiError {
-    pub message: String,
-    pub code: String,
-    pub status_code: u16,
-    pub details: Option<serde_json::Value>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct Pagination {
     pub current: i64,
     pub total: i64,

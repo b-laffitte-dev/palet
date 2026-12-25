@@ -4,7 +4,6 @@ use async_trait::async_trait;
 use palet_shared::AppNotification;
 use sqlx::{PgPool, Row};
 use std::sync::Arc;
-use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::db::DatabaseError;
@@ -157,19 +156,5 @@ impl NotificationRepository for PostgresNotificationRepository {
                 .execute(&*self.pool)
                 .await?;
         Ok(result.rows_affected() as i64)
-    }
-}
-
-/// Helper de test : construit une notification en mémoire.
-pub fn notification_fixture(user_id: Uuid, read: bool) -> AppNotification {
-    AppNotification {
-        id: Uuid::new_v4(),
-        user_id,
-        kind: "test".to_string(),
-        title: "Titre".to_string(),
-        message: "Message".to_string(),
-        link: None,
-        read,
-        created_at: OffsetDateTime::now_utc(),
     }
 }

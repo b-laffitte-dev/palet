@@ -3,7 +3,6 @@
 //! Main entry point for the mobile application (iOS and Android)
 
 use dioxus::prelude::*;
-use dioxus_router::*;
 use log::info;
 
 mod components;
@@ -65,17 +64,8 @@ fn App() -> Element {
 #[no_mangle]
 pub fn dioxus_main() {
     // Initialize logging
-    use dioxus_desktop::launch;
-
     info!("Starting Palet Vendéen Mobile with Dioxus...");
 
     // Launch the app
     launch(App);
-}
-
-/// Standard main function for binary builds
-#[cfg(not(target_os = "android"))]
-#[cfg(not(target_os = "ios"))]
-fn main() {
-    dioxus_main();
 }

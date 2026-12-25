@@ -126,9 +126,6 @@ impl UserRepository for MockUserRepository {
     async fn revoke_all_user_tokens(&self, _u: Uuid) -> Result<(), DatabaseError> {
         Ok(())
     }
-    async fn delete_expired_tokens(&self, _n: OffsetDateTime) -> Result<u64, DatabaseError> {
-        Ok(0)
-    }
 }
 
 fn claims_for(role: UserRole, club_id: Option<Uuid>) -> Claims {
@@ -271,66 +268,6 @@ impl PlayerRepository for MockPlayerRepository {
         players.retain(|p| p.id != id);
         Ok(players.len() != before)
     }
-    async fn get_players_by_club(&self, club_id: Uuid) -> Result<Vec<Player>, DatabaseError> {
-        Ok(self
-            .players
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|p| p.club_id == club_id)
-            .cloned()
-            .collect())
-    }
-    async fn get_players_by_category(
-        &self,
-        category: String,
-    ) -> Result<Vec<Player>, DatabaseError> {
-        Ok(self
-            .players
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|p| p.category == category)
-            .cloned()
-            .collect())
-    }
-    async fn get_players_by_status(
-        &self,
-        status: PlayerStatus,
-    ) -> Result<Vec<Player>, DatabaseError> {
-        Ok(self
-            .players
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|p| p.status == status)
-            .cloned()
-            .collect())
-    }
-    async fn get_players_by_license_status(
-        &self,
-        status: LicenseStatus,
-    ) -> Result<Vec<Player>, DatabaseError> {
-        Ok(self
-            .players
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|p| p.license_status == status)
-            .cloned()
-            .collect())
-    }
-    async fn search_players(&self, query: String) -> Result<Vec<Player>, DatabaseError> {
-        let needle = query.to_lowercase();
-        Ok(self
-            .players
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|p| p.full_name.to_lowercase().contains(&needle))
-            .cloned()
-            .collect())
-    }
 }
 
 fn sample_team(id: Uuid, club_id: Uuid, name: &str) -> Team {
@@ -431,47 +368,6 @@ impl TeamRepository for MockTeamRepository {
             .unwrap()
             .iter()
             .filter(|t| t.club_id == club_id)
-            .cloned()
-            .collect())
-    }
-    async fn get_teams_by_division(&self, division_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
-        Ok(self
-            .teams
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|t| t.division_id == Some(division_id))
-            .cloned()
-            .collect())
-    }
-    async fn get_teams_by_status(&self, status: TeamStatus) -> Result<Vec<Team>, DatabaseError> {
-        Ok(self
-            .teams
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|t| t.status == status)
-            .cloned()
-            .collect())
-    }
-    async fn get_teams_by_captain(&self, captain_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
-        Ok(self
-            .teams
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|t| t.captain_id == Some(captain_id))
-            .cloned()
-            .collect())
-    }
-    async fn search_teams(&self, query: String) -> Result<Vec<Team>, DatabaseError> {
-        let needle = query.to_lowercase();
-        Ok(self
-            .teams
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|t| t.name.to_lowercase().contains(&needle))
             .cloned()
             .collect())
     }
@@ -705,15 +601,6 @@ impl CompetitionRepository for MockCompetitionRepository {
         r.confirmed_by = Some(confirmed_by);
         Ok(Some(r.clone()))
     }
-    async fn count_registrations(&self, competition_id: Uuid) -> Result<i32, DatabaseError> {
-        Ok(self
-            .registrations
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|r| r.competition_id == competition_id)
-            .count() as i32)
-    }
 }
 
 struct MockMatchRepository {
@@ -813,41 +700,13 @@ impl MatchRepository for MockMatchRepository {
     async fn add_manche(&self, _id: Uuid, _m: MancheScore) -> Result<Match, DatabaseError> {
         Err(DatabaseError::NotFound("mock".to_string()))
     }
-    async fn update_manche(
-        &self,
-        _id: Uuid,
-        _n: i32,
-        _t1: i32,
-        _t2: i32,
-    ) -> Result<Match, DatabaseError> {
-        Err(DatabaseError::NotFound("mock".to_string()))
-    }
     async fn verify_match(&self, _id: Uuid, _v: Uuid) -> Result<Match, DatabaseError> {
         Err(DatabaseError::NotFound("mock".to_string()))
     }
     async fn unverify_match(&self, _id: Uuid) -> Result<Match, DatabaseError> {
         Err(DatabaseError::NotFound("mock".to_string()))
     }
-    async fn get_matches_by_date_range(
-        &self,
-        _s: time::OffsetDateTime,
-        _e: time::OffsetDateTime,
-    ) -> Result<Vec<Match>, DatabaseError> {
-        Ok(Vec::new())
-    }
     async fn get_matches_by_team(&self, _t: Uuid) -> Result<Vec<Match>, DatabaseError> {
-        Ok(Vec::new())
-    }
-    async fn get_matches_by_journee(&self, _j: i32, _c: Uuid) -> Result<Vec<Match>, DatabaseError> {
-        Ok(Vec::new())
-    }
-    async fn get_championship_matches(&self, _c: Uuid) -> Result<Vec<Match>, DatabaseError> {
-        Ok(Vec::new())
-    }
-    async fn get_completed_matches_by_championship(
-        &self,
-        _c: Uuid,
-    ) -> Result<Vec<Match>, DatabaseError> {
         Ok(Vec::new())
     }
 }
@@ -889,15 +748,6 @@ impl NewsRepository for MockNewsRepository {
             .unwrap()
             .iter()
             .find(|a| a.id == id)
-            .cloned())
-    }
-    async fn get_article_by_slug(&self, slug: &str) -> Result<Option<NewsArticle>, DatabaseError> {
-        Ok(self
-            .articles
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|a| a.slug == slug)
             .cloned())
     }
     async fn get_published_articles(

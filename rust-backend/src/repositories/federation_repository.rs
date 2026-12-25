@@ -24,8 +24,6 @@ pub trait FederationRepository: Send + Sync {
         request: CreateFederationRequest,
     ) -> Result<Federation, DatabaseError>;
     async fn get_federation(&self, id: Uuid) -> Result<Option<Federation>, DatabaseError>;
-    async fn get_federation_by_slug(&self, slug: &str)
-        -> Result<Option<Federation>, DatabaseError>;
     async fn get_federations(&self) -> Result<Vec<Federation>, DatabaseError>;
     async fn update_federation(
         &self,
@@ -86,17 +84,6 @@ impl FederationRepository for PostgresFederationRepository {
     async fn get_federation(&self, id: Uuid) -> Result<Option<Federation>, DatabaseError> {
         let row = sqlx::query("SELECT * FROM federations WHERE id = $1")
             .bind(id)
-            .fetch_optional(&*self.pool)
-            .await?;
-        Ok(row.map(Self::row_to_federation))
-    }
-
-    async fn get_federation_by_slug(
-        &self,
-        slug: &str,
-    ) -> Result<Option<Federation>, DatabaseError> {
-        let row = sqlx::query("SELECT * FROM federations WHERE slug = $1")
-            .bind(slug)
             .fetch_optional(&*self.pool)
             .await?;
         Ok(row.map(Self::row_to_federation))

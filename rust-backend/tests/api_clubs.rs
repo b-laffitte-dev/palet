@@ -59,21 +59,6 @@ impl ClubRepository for MockClubRepository {
     async fn delete_club(&self, _id: Uuid) -> Result<bool, DatabaseError> {
         unimplemented!("hors périmètre de ces tests")
     }
-    async fn get_clubs_by_league(&self, _l: String) -> Result<Vec<Club>, DatabaseError> {
-        unimplemented!("hors périmètre de ces tests")
-    }
-    async fn get_clubs_by_division(&self, _d: Uuid) -> Result<Vec<Club>, DatabaseError> {
-        unimplemented!("hors périmètre de ces tests")
-    }
-    async fn get_clubs_by_status(&self, _s: ClubStatus) -> Result<Vec<Club>, DatabaseError> {
-        unimplemented!("hors périmètre de ces tests")
-    }
-    async fn get_clubs_by_federation(&self, _f: Uuid) -> Result<Vec<Club>, DatabaseError> {
-        unimplemented!("hors périmètre de ces tests")
-    }
-    async fn search_clubs(&self, _q: String) -> Result<Vec<Club>, DatabaseError> {
-        unimplemented!("hors périmètre de ces tests")
-    }
     async fn get_club_by_code(&self, _code: &str) -> Result<Option<Club>, DatabaseError> {
         unimplemented!()
     }
@@ -182,9 +167,6 @@ impl UserRepository for MockUserRepository {
     }
     async fn revoke_all_user_tokens(&self, _user_id: Uuid) -> Result<(), DatabaseError> {
         Ok(())
-    }
-    async fn delete_expired_tokens(&self, _now: OffsetDateTime) -> Result<u64, DatabaseError> {
-        Ok(0)
     }
 }
 

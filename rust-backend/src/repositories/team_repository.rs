@@ -42,12 +42,8 @@ pub trait TeamRepository {
 
     // Query Operations
     async fn get_teams_by_club(&self, club_id: Uuid) -> Result<Vec<Team>, DatabaseError>;
-    async fn get_teams_by_division(&self, division_id: Uuid) -> Result<Vec<Team>, DatabaseError>;
-    async fn get_teams_by_status(&self, status: TeamStatus) -> Result<Vec<Team>, DatabaseError>;
-    async fn get_teams_by_captain(&self, captain_id: Uuid) -> Result<Vec<Team>, DatabaseError>;
 
     // Search Operations
-    async fn search_teams(&self, query: String) -> Result<Vec<Team>, DatabaseError>;
 
     // Effectif (table team_players)
     async fn add_player_to_team(
@@ -269,63 +265,6 @@ impl TeamRepository for PostgresTeamRepository {
         let query = "SELECT * FROM teams WHERE club_id = $1 ORDER BY name";
         let rows = sqlx::query(query)
             .bind(club_id)
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut teams = Vec::new();
-        for row in rows {
-            teams.push(Self::row_to_team(row).await?);
-        }
-        Ok(teams)
-    }
-
-    async fn get_teams_by_division(&self, division_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
-        let query = "SELECT * FROM teams WHERE division_id = $1 ORDER BY name";
-        let rows = sqlx::query(query)
-            .bind(division_id)
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut teams = Vec::new();
-        for row in rows {
-            teams.push(Self::row_to_team(row).await?);
-        }
-        Ok(teams)
-    }
-
-    async fn get_teams_by_status(&self, status: TeamStatus) -> Result<Vec<Team>, DatabaseError> {
-        let query = "SELECT * FROM teams WHERE status = $1::text ORDER BY name";
-        let rows = sqlx::query(query)
-            .bind(enum_to_db_string(&status))
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut teams = Vec::new();
-        for row in rows {
-            teams.push(Self::row_to_team(row).await?);
-        }
-        Ok(teams)
-    }
-
-    async fn get_teams_by_captain(&self, captain_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
-        let query = "SELECT * FROM teams WHERE captain_id = $1 ORDER BY name";
-        let rows = sqlx::query(query)
-            .bind(captain_id)
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut teams = Vec::new();
-        for row in rows {
-            teams.push(Self::row_to_team(row).await?);
-        }
-        Ok(teams)
-    }
-
-    async fn search_teams(&self, query: String) -> Result<Vec<Team>, DatabaseError> {
-        let search_pattern = format!("%{}%", query);
-        let sql_query = "SELECT * FROM teams WHERE name ILIKE $1 ORDER BY name";
-        let rows = sqlx::query(sql_query)
-            .bind(search_pattern)
             .fetch_all(&*self.pool)
             .await?;
 

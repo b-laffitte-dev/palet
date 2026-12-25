@@ -2,7 +2,7 @@
 //!
 //! This module provides database connection management and error handling.
 
-use sqlx::{postgres::PgPoolOptions, PgPool};
+use sqlx::PgPool;
 use std::sync::Arc;
 
 // Re-export repositories
@@ -172,14 +172,6 @@ impl Database {
             .map_err(|e| DatabaseError::MigrationError(e.to_string()))?;
         Ok(())
     }
-
-    /// Get database version
-    pub async fn get_version(&self) -> Result<String, DatabaseError> {
-        let version = sqlx::query_scalar::<_, String>("SELECT version()")
-            .fetch_one(&*self.pool)
-            .await?;
-        Ok(version)
-    }
 }
 
 // ============================================
@@ -286,24 +278,6 @@ pub async fn seed_dev_data(pool: &PgPool, seed_dir: &str) -> Result<(), Database
         log::info!("seed appliqué: {name}");
     }
     Ok(())
-}
-
-/// Initialize database connection pool from URL
-pub async fn create_pool(database_url: &str) -> Result<PgPool, DatabaseError> {
-    PgPoolOptions::new()
-        .max_connections(10)
-        .acquire_timeout(std::time::Duration::from_secs(30))
-        .connect(database_url)
-        .await
-        .map_err(|e| DatabaseError::ConnectionError(e.to_string()))
-}
-
-/// Initialize database with all repositories
-pub async fn initialize_database(database_url: &str) -> Result<Database, DatabaseError> {
-    let pool = create_pool(database_url).await?;
-    let database = Database::new(pool);
-    database.initialize().await?;
-    Ok(database)
 }
 
 #[cfg(test)]

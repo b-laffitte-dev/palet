@@ -9,5 +9,4 @@ pub mod sticky_header;
 pub use footer::Footer;
 pub use header::Header;
 pub use layout::Layout;
-pub use mobile_nav::MobileNav;
 pub use sticky_header::StickyHeader;

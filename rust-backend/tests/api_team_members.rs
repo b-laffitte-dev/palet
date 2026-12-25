@@ -127,9 +127,6 @@ impl UserRepository for MockUserRepository {
     async fn revoke_all_user_tokens(&self, _u: Uuid) -> Result<(), DatabaseError> {
         Ok(())
     }
-    async fn delete_expired_tokens(&self, _n: OffsetDateTime) -> Result<u64, DatabaseError> {
-        Ok(0)
-    }
 }
 
 /// Mock qui reproduit le contrat réel du repository (issue #40) :
@@ -194,18 +191,6 @@ impl TeamRepository for MockTeamRepository {
         unimplemented!()
     }
     async fn get_teams_by_club(&self, _club_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_teams_by_division(&self, _division_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_teams_by_status(&self, _s: TeamStatus) -> Result<Vec<Team>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_teams_by_captain(&self, _c: Uuid) -> Result<Vec<Team>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn search_teams(&self, _q: String) -> Result<Vec<Team>, DatabaseError> {
         unimplemented!()
     }
     async fn add_player_to_team(

@@ -256,32 +256,6 @@ impl MatchRepository for MockMatchRepository {
         Ok(m.clone())
     }
 
-    async fn update_manche(
-        &self,
-        id: Uuid,
-        manche_number: i32,
-        team1_score: i32,
-        team2_score: i32,
-    ) -> Result<Match, DatabaseError> {
-        let mut ms = self.matches.lock().unwrap();
-        let m = ms
-            .iter_mut()
-            .find(|m| m.id == id)
-            .ok_or_else(|| DatabaseError::NotFound("Match introuvable".to_string()))?;
-        let mut manches = m.manches.clone().unwrap_or_default();
-        let Some(x) = manches.iter_mut().find(|x| x.number == manche_number) else {
-            return Err(DatabaseError::NotFound("Manche introuvable".to_string()));
-        };
-        x.team1 = team1_score;
-        x.team2 = team2_score;
-        let t1: i32 = manches.iter().map(|x| x.team1).sum();
-        let t2: i32 = manches.iter().map(|x| x.team2).sum();
-        m.manches = Some(manches);
-        m.team1_score = Some(t1);
-        m.team2_score = Some(t2);
-        Ok(m.clone())
-    }
-
     async fn verify_match(&self, id: Uuid, verifier_id: Uuid) -> Result<Match, DatabaseError> {
         let mut ms = self.matches.lock().unwrap();
         let m = ms
@@ -312,21 +286,6 @@ impl MatchRepository for MockMatchRepository {
         Ok(m.clone())
     }
 
-    async fn get_matches_by_date_range(
-        &self,
-        start: time::OffsetDateTime,
-        end: time::OffsetDateTime,
-    ) -> Result<Vec<Match>, DatabaseError> {
-        Ok(self
-            .matches
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|m| m.date >= start && m.date <= end)
-            .cloned()
-            .collect())
-    }
-
     async fn get_matches_by_team(&self, team_id: Uuid) -> Result<Vec<Match>, DatabaseError> {
         Ok(self
             .matches
@@ -334,42 +293,6 @@ impl MatchRepository for MockMatchRepository {
             .unwrap()
             .iter()
             .filter(|m| m.team1_id == team_id || m.team2_id == team_id)
-            .cloned()
-            .collect())
-    }
-
-    async fn get_matches_by_journee(
-        &self,
-        journee: i32,
-        competition_id: Uuid,
-    ) -> Result<Vec<Match>, DatabaseError> {
-        Ok(self
-            .matches
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|m| m.journee == Some(journee) && m.competition_id == competition_id)
-            .cloned()
-            .collect())
-    }
-
-    async fn get_championship_matches(
-        &self,
-        championship_id: Uuid,
-    ) -> Result<Vec<Match>, DatabaseError> {
-        self.get_matches_by_competition(championship_id).await
-    }
-
-    async fn get_completed_matches_by_championship(
-        &self,
-        championship_id: Uuid,
-    ) -> Result<Vec<Match>, DatabaseError> {
-        Ok(self
-            .matches
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|m| m.competition_id == championship_id && m.status == MatchStatus::Completed)
             .cloned()
             .collect())
     }
@@ -477,9 +400,6 @@ impl UserRepository for MockUserRepository {
     }
     async fn revoke_all_user_tokens(&self, _u: Uuid) -> Result<(), DatabaseError> {
         Ok(())
-    }
-    async fn delete_expired_tokens(&self, _n: OffsetDateTime) -> Result<u64, DatabaseError> {
-        Ok(0)
     }
 }
 

@@ -367,26 +367,10 @@ impl MatchRepository for MockMatchRepository {
     ) -> Result<Match, DatabaseError> {
         unimplemented!()
     }
-    async fn update_manche(
-        &self,
-        _id: Uuid,
-        _n: i32,
-        _t1: i32,
-        _t2: i32,
-    ) -> Result<Match, DatabaseError> {
-        unimplemented!()
-    }
     async fn verify_match(&self, _id: Uuid, _v: Uuid) -> Result<Match, DatabaseError> {
         unimplemented!()
     }
     async fn unverify_match(&self, _id: Uuid) -> Result<Match, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_matches_by_date_range(
-        &self,
-        _s: time::OffsetDateTime,
-        _e: time::OffsetDateTime,
-    ) -> Result<Vec<Match>, DatabaseError> {
         unimplemented!()
     }
     async fn get_matches_by_team(&self, team_id: Uuid) -> Result<Vec<Match>, DatabaseError> {
@@ -398,18 +382,6 @@ impl MatchRepository for MockMatchRepository {
             .filter(|m| m.team1_id == team_id || m.team2_id == team_id)
             .cloned()
             .collect())
-    }
-    async fn get_matches_by_journee(&self, _j: i32, _c: Uuid) -> Result<Vec<Match>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_championship_matches(&self, _c: Uuid) -> Result<Vec<Match>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_completed_matches_by_championship(
-        &self,
-        _c: Uuid,
-    ) -> Result<Vec<Match>, DatabaseError> {
-        unimplemented!()
     }
 }
 
@@ -442,27 +414,6 @@ impl PlayerRepository for MockPlayerRepository {
         unimplemented!()
     }
     async fn delete_player(&self, _id: Uuid) -> Result<bool, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_players_by_club(&self, _c: Uuid) -> Result<Vec<Player>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_players_by_category(&self, _c: String) -> Result<Vec<Player>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_players_by_status(
-        &self,
-        _s: palet_shared::PlayerStatus,
-    ) -> Result<Vec<Player>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_players_by_license_status(
-        &self,
-        _s: palet_shared::LicenseStatus,
-    ) -> Result<Vec<Player>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn search_players(&self, _q: String) -> Result<Vec<Player>, DatabaseError> {
         unimplemented!()
     }
     async fn find_by_license(&self, license: &str) -> Result<Option<Player>, DatabaseError> {
@@ -561,12 +512,6 @@ impl UserRepository for MockUserRepository {
     async fn revoke_all_user_tokens(&self, _id: Uuid) -> Result<(), DatabaseError> {
         unimplemented!()
     }
-    async fn delete_expired_tokens(
-        &self,
-        _now: time::OffsetDateTime,
-    ) -> Result<u64, DatabaseError> {
-        unimplemented!()
-    }
 }
 
 struct MockClubRepository {
@@ -598,21 +543,6 @@ impl ClubRepository for MockClubRepository {
         unimplemented!()
     }
     async fn delete_club(&self, _id: Uuid) -> Result<bool, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_clubs_by_league(&self, _l: String) -> Result<Vec<Club>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_clubs_by_division(&self, _d: Uuid) -> Result<Vec<Club>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_clubs_by_status(&self, _s: ClubStatus) -> Result<Vec<Club>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_clubs_by_federation(&self, _f: Uuid) -> Result<Vec<Club>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn search_clubs(&self, _q: String) -> Result<Vec<Club>, DatabaseError> {
         unimplemented!()
     }
     async fn get_club_by_code(&self, _code: &str) -> Result<Option<Club>, DatabaseError> {
@@ -694,25 +624,6 @@ impl TeamRepository for MockTeamRepository {
             .filter(|t| t.club_id == club_id)
             .cloned()
             .collect())
-    }
-    async fn get_teams_by_division(&self, division_id: Uuid) -> Result<Vec<Team>, DatabaseError> {
-        Ok(self
-            .teams
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|t| t.division_id == Some(division_id))
-            .cloned()
-            .collect())
-    }
-    async fn get_teams_by_status(&self, _s: TeamStatus) -> Result<Vec<Team>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_teams_by_captain(&self, _c: Uuid) -> Result<Vec<Team>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn search_teams(&self, _q: String) -> Result<Vec<Team>, DatabaseError> {
-        unimplemented!()
     }
     async fn add_player_to_team(
         &self,
@@ -801,9 +712,6 @@ impl CompetitionRepository for MockCompetitionRepository {
     ) -> Result<Option<Registration>, DatabaseError> {
         unimplemented!()
     }
-    async fn count_registrations(&self, _c: Uuid) -> Result<i32, DatabaseError> {
-        unimplemented!()
-    }
 }
 
 struct MockNewsRepository;
@@ -818,9 +726,6 @@ impl NewsRepository for MockNewsRepository {
         unimplemented!()
     }
     async fn get_article(&self, _id: Uuid) -> Result<Option<NewsArticle>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_article_by_slug(&self, _s: &str) -> Result<Option<NewsArticle>, DatabaseError> {
         unimplemented!()
     }
     async fn get_published_articles(

@@ -169,9 +169,6 @@ impl UserRepository for MockUserRepository {
         }
         Ok(())
     }
-    async fn delete_expired_tokens(&self, _now: OffsetDateTime) -> Result<u64, DatabaseError> {
-        unimplemented!()
-    }
 }
 
 // ============================================

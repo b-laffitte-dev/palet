@@ -174,10 +174,6 @@ impl UserRepository for MockUserRepository {
     async fn revoke_all_user_tokens(&self, _user_id: Uuid) -> Result<(), DatabaseError> {
         Ok(())
     }
-
-    async fn delete_expired_tokens(&self, _now: OffsetDateTime) -> Result<u64, DatabaseError> {
-        Ok(0)
-    }
 }
 
 fn service() -> AuthService {

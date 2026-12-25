@@ -17,9 +17,6 @@ pub trait MatchSheetRepository {
     /// Récupère la feuille de match d'un match (ou None si absente).
     async fn get_by_match_id(&self, match_id: Uuid) -> Result<Option<MatchSheet>, DatabaseError>;
 
-    /// Récupère une feuille de match par son identifiant.
-    async fn get_by_id(&self, id: Uuid) -> Result<Option<MatchSheet>, DatabaseError>;
-
     /// Crée ou met à jour la feuille de match d'un match (upsert).
     async fn upsert(
         &self,
@@ -96,30 +93,6 @@ impl MatchSheetRepository for PostgresMatchSheetRepository {
             "#,
         )
         .bind(match_id)
-        .fetch_optional(&*self.pool)
-        .await?;
-
-        match row {
-            Some(r) => Ok(Some(Self::row_to_match_sheet(r)?)),
-            None => Ok(None),
-        }
-    }
-
-    async fn get_by_id(&self, id: Uuid) -> Result<Option<MatchSheet>, DatabaseError> {
-        let row = sqlx::query(
-            r#"
-            SELECT id, match_id, championnat, division, date, journee,
-                   heure_debut, heure_fin, temps_match, lieu,
-                   club_a_id, club_b_id, nom_responsable_a, nom_responsable_b,
-                   joueurs_a, joueurs_b,
-                   score_a, score_b, plaque, exempts_a, exempts_b,
-                   remarques, signature_a, signature_b,
-                   created_at, updated_at
-            FROM match_sheets
-            WHERE id = $1
-            "#,
-        )
-        .bind(id)
         .fetch_optional(&*self.pool)
         .await?;
 

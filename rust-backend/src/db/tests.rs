@@ -1,4 +1,5 @@
 use super::*;
+use sqlx::postgres::PgPoolOptions;
 
 /// `check_connection` doit renvoyer `Ok(true)` quand la base répond.
 ///

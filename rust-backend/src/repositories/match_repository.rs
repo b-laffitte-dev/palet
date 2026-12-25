@@ -51,13 +51,6 @@ pub trait MatchRepository {
     // Manche Operations (Palet Vendéen specific)
     async fn add_manche(&self, match_id: Uuid, manche: MancheScore)
         -> Result<Match, DatabaseError>;
-    async fn update_manche(
-        &self,
-        match_id: Uuid,
-        manche_number: i32,
-        team1_score: i32,
-        team2_score: i32,
-    ) -> Result<Match, DatabaseError>;
 
     // Verification Operations
     async fn verify_match(&self, match_id: Uuid, verifier_id: Uuid)
@@ -65,27 +58,9 @@ pub trait MatchRepository {
     async fn unverify_match(&self, match_id: Uuid) -> Result<Match, DatabaseError>;
 
     // Query Operations
-    async fn get_matches_by_date_range(
-        &self,
-        start_date: time::OffsetDateTime,
-        end_date: time::OffsetDateTime,
-    ) -> Result<Vec<Match>, DatabaseError>;
     async fn get_matches_by_team(&self, team_id: Uuid) -> Result<Vec<Match>, DatabaseError>;
-    async fn get_matches_by_journee(
-        &self,
-        journee: i32,
-        competition_id: Uuid,
-    ) -> Result<Vec<Match>, DatabaseError>;
 
     // Championship-specific operations
-    async fn get_championship_matches(
-        &self,
-        championship_id: Uuid,
-    ) -> Result<Vec<Match>, DatabaseError>;
-    async fn get_completed_matches_by_championship(
-        &self,
-        championship_id: Uuid,
-    ) -> Result<Vec<Match>, DatabaseError>;
 }
 
 // ============================================
@@ -507,58 +482,6 @@ impl MatchRepository for PostgresMatchRepository {
         }
     }
 
-    async fn update_manche(
-        &self,
-        match_id: Uuid,
-        manche_number: i32,
-        team1_score: i32,
-        team2_score: i32,
-    ) -> Result<Match, DatabaseError> {
-        // Get current match
-        let mut match_obj = self.get_match(match_id).await?.ok_or_else(|| {
-            DatabaseError::NotFound(format!("Match with id {} not found", match_id))
-        })?;
-
-        // Update the specific manche
-        if let Some(manches) = &mut match_obj.manches {
-            if let Some(manche) = manches.iter_mut().find(|m| m.number == manche_number) {
-                manche.team1 = team1_score;
-                manche.team2 = team2_score;
-            }
-        }
-
-        // Recalculate scores
-        let team1_total: i32 = match_obj
-            .manches
-            .as_ref()
-            .map_or(0, |m| m.iter().map(|m| m.team1).sum());
-        let team2_total: i32 = match_obj
-            .manches
-            .as_ref()
-            .map_or(0, |m| m.iter().map(|m| m.team2).sum());
-
-        // Update in database
-        let query = r#"
-            UPDATE matches SET
-                manches = $2,
-                team1_score = $3,
-                team2_score = $4,
-                updated_at = NOW()
-            WHERE id = $1
-            RETURNING *
-        "#;
-
-        let row = sqlx::query(query)
-            .bind(match_id)
-            .bind(sqlx::types::Json(match_obj.manches))
-            .bind(Some(team1_total))
-            .bind(Some(team2_total))
-            .fetch_one(&*self.pool)
-            .await?;
-
-        Self::row_to_match(row).await.map_err(DatabaseError::from)
-    }
-
     async fn verify_match(
         &self,
         match_id: Uuid,
@@ -612,25 +535,6 @@ impl MatchRepository for PostgresMatchRepository {
         }
     }
 
-    async fn get_matches_by_date_range(
-        &self,
-        start_date: time::OffsetDateTime,
-        end_date: time::OffsetDateTime,
-    ) -> Result<Vec<Match>, DatabaseError> {
-        let query = "SELECT * FROM matches WHERE date BETWEEN $1 AND $2 ORDER BY date";
-        let rows = sqlx::query(query)
-            .bind(start_date)
-            .bind(end_date)
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut matches = Vec::new();
-        for row in rows {
-            matches.push(Self::row_to_match(row).await?);
-        }
-        Ok(matches)
-    }
-
     async fn get_matches_by_team(&self, team_id: Uuid) -> Result<Vec<Match>, DatabaseError> {
         let query = r#"
             SELECT * FROM matches 
@@ -639,54 +543,6 @@ impl MatchRepository for PostgresMatchRepository {
         "#;
         let rows = sqlx::query(query)
             .bind(team_id)
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut matches = Vec::new();
-        for row in rows {
-            matches.push(Self::row_to_match(row).await?);
-        }
-        Ok(matches)
-    }
-
-    async fn get_matches_by_journee(
-        &self,
-        journee: i32,
-        competition_id: Uuid,
-    ) -> Result<Vec<Match>, DatabaseError> {
-        let query =
-            "SELECT * FROM matches WHERE journee = $1 AND competition_id = $2 ORDER BY date";
-        let rows = sqlx::query(query)
-            .bind(journee)
-            .bind(competition_id)
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut matches = Vec::new();
-        for row in rows {
-            matches.push(Self::row_to_match(row).await?);
-        }
-        Ok(matches)
-    }
-
-    async fn get_championship_matches(
-        &self,
-        championship_id: Uuid,
-    ) -> Result<Vec<Match>, DatabaseError> {
-        self.get_matches_by_competition(championship_id).await
-    }
-
-    async fn get_completed_matches_by_championship(
-        &self,
-        championship_id: Uuid,
-    ) -> Result<Vec<Match>, DatabaseError> {
-        let query = r#"
-            SELECT * FROM matches 
-            WHERE competition_id = $1 AND status = 'completed' 
-            ORDER BY date, journee
-        "#;
-        let rows = sqlx::query(query)
-            .bind(championship_id)
             .fetch_all(&*self.pool)
             .await?;
 

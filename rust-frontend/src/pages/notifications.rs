@@ -6,7 +6,6 @@ use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
 use dioxus::prelude::*;
-use uuid::Uuid;
 
 #[component]
 pub fn Notifications() -> Element {
@@ -100,7 +99,3 @@ pub fn Notifications() -> Element {
         }
     }
 }
-
-// utilisé pour forcer le typage du key dans la boucle
-#[allow(dead_code)]
-fn _uuid_marker(_: Uuid) {}

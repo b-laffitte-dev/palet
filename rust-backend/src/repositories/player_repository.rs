@@ -31,20 +31,8 @@ pub trait PlayerRepository {
     async fn delete_player(&self, player_id: Uuid) -> Result<bool, DatabaseError>;
 
     // Query Operations
-    async fn get_players_by_club(&self, club_id: Uuid) -> Result<Vec<Player>, DatabaseError>;
-    async fn get_players_by_category(&self, category: String)
-        -> Result<Vec<Player>, DatabaseError>;
-    async fn get_players_by_status(
-        &self,
-        status: PlayerStatus,
-    ) -> Result<Vec<Player>, DatabaseError>;
-    async fn get_players_by_license_status(
-        &self,
-        status: LicenseStatus,
-    ) -> Result<Vec<Player>, DatabaseError>;
 
     // Search Operations
-    async fn search_players(&self, query: String) -> Result<Vec<Player>, DatabaseError>;
     async fn find_by_license(&self, license: &str) -> Result<Option<Player>, DatabaseError>;
 }
 
@@ -313,91 +301,6 @@ impl PlayerRepository for PostgresPlayerRepository {
             .await?;
 
         Ok(result.rows_affected() > 0)
-    }
-
-    async fn get_players_by_club(&self, club_id: Uuid) -> Result<Vec<Player>, DatabaseError> {
-        let query = "SELECT * FROM players WHERE club_id = $1 ORDER BY last_name, first_name";
-        let rows = sqlx::query(query)
-            .bind(club_id)
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut players = Vec::new();
-        for row in rows {
-            players.push(Self::row_to_player(row).await?);
-        }
-        Ok(players)
-    }
-
-    async fn get_players_by_category(
-        &self,
-        category: String,
-    ) -> Result<Vec<Player>, DatabaseError> {
-        let query = "SELECT * FROM players WHERE category = $1 ORDER BY last_name, first_name";
-        let rows = sqlx::query(query)
-            .bind(category)
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut players = Vec::new();
-        for row in rows {
-            players.push(Self::row_to_player(row).await?);
-        }
-        Ok(players)
-    }
-
-    async fn get_players_by_status(
-        &self,
-        status: PlayerStatus,
-    ) -> Result<Vec<Player>, DatabaseError> {
-        let query = "SELECT * FROM players WHERE status = $1::text ORDER BY last_name, first_name";
-        let rows = sqlx::query(query)
-            .bind(enum_to_db_string(&status))
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut players = Vec::new();
-        for row in rows {
-            players.push(Self::row_to_player(row).await?);
-        }
-        Ok(players)
-    }
-
-    async fn get_players_by_license_status(
-        &self,
-        status: LicenseStatus,
-    ) -> Result<Vec<Player>, DatabaseError> {
-        let query =
-            "SELECT * FROM players WHERE license_status = $1::text ORDER BY last_name, first_name";
-        let rows = sqlx::query(query)
-            .bind(enum_to_db_string(&status))
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut players = Vec::new();
-        for row in rows {
-            players.push(Self::row_to_player(row).await?);
-        }
-        Ok(players)
-    }
-
-    async fn search_players(&self, query: String) -> Result<Vec<Player>, DatabaseError> {
-        let search_pattern = format!("%{}%", query);
-        let sql_query = r#"
-            SELECT * FROM players 
-            WHERE first_name ILIKE $1 OR last_name ILIKE $1 OR full_name ILIKE $1 OR email ILIKE $1
-            ORDER BY last_name, first_name
-        "#;
-        let rows = sqlx::query(sql_query)
-            .bind(search_pattern)
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut players = Vec::new();
-        for row in rows {
-            players.push(Self::row_to_player(row).await?);
-        }
-        Ok(players)
     }
 
     async fn find_by_license(&self, license: &str) -> Result<Option<Player>, DatabaseError> {

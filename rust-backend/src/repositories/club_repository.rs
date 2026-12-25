@@ -36,16 +36,8 @@ pub trait ClubRepository {
     async fn delete_club(&self, club_id: Uuid) -> Result<bool, DatabaseError>;
 
     // Query Operations
-    async fn get_clubs_by_league(&self, league: String) -> Result<Vec<Club>, DatabaseError>;
-    async fn get_clubs_by_division(&self, division_id: Uuid) -> Result<Vec<Club>, DatabaseError>;
-    async fn get_clubs_by_status(&self, status: ClubStatus) -> Result<Vec<Club>, DatabaseError>;
-    async fn get_clubs_by_federation(
-        &self,
-        federation_id: Uuid,
-    ) -> Result<Vec<Club>, DatabaseError>;
 
     // Search Operations
-    async fn search_clubs(&self, query: String) -> Result<Vec<Club>, DatabaseError>;
 
     /// Recherche par code club (unicité, issue #45).
     async fn get_club_by_code(&self, code: &str) -> Result<Option<Club>, DatabaseError>;
@@ -414,63 +406,6 @@ impl ClubRepository for PostgresClubRepository {
             .await?;
 
         Ok(result.rows_affected() > 0)
-    }
-
-    async fn get_clubs_by_league(&self, league: String) -> Result<Vec<Club>, DatabaseError> {
-        let rows = sqlx::query("SELECT * FROM clubs WHERE league = $1 ORDER BY name")
-            .bind(league)
-            .fetch_all(&*self.pool)
-            .await?;
-        self.rows_to_clubs(rows).await
-    }
-
-    async fn get_clubs_by_division(&self, division_id: Uuid) -> Result<Vec<Club>, DatabaseError> {
-        let rows = sqlx::query(
-            r#"
-            SELECT c.* FROM clubs c
-            JOIN club_divisions cd ON cd.club_id = c.id
-            WHERE cd.division_id = $1
-            ORDER BY c.name
-            "#,
-        )
-        .bind(division_id)
-        .fetch_all(&*self.pool)
-        .await?;
-        self.rows_to_clubs(rows).await
-    }
-
-    async fn get_clubs_by_status(&self, status: ClubStatus) -> Result<Vec<Club>, DatabaseError> {
-        let rows = sqlx::query("SELECT * FROM clubs WHERE status = $1 ORDER BY name")
-            .bind(enum_to_db_string(&status))
-            .fetch_all(&*self.pool)
-            .await?;
-        self.rows_to_clubs(rows).await
-    }
-
-    async fn get_clubs_by_federation(
-        &self,
-        federation_id: Uuid,
-    ) -> Result<Vec<Club>, DatabaseError> {
-        let rows = sqlx::query("SELECT * FROM clubs WHERE federation_id = $1 ORDER BY name")
-            .bind(federation_id)
-            .fetch_all(&*self.pool)
-            .await?;
-        self.rows_to_clubs(rows).await
-    }
-
-    async fn search_clubs(&self, query: String) -> Result<Vec<Club>, DatabaseError> {
-        let search_pattern = format!("%{}%", query);
-        let rows = sqlx::query(
-            r#"
-            SELECT * FROM clubs
-            WHERE name ILIKE $1 OR code ILIKE $1 OR city ILIKE $1
-            ORDER BY name
-            "#,
-        )
-        .bind(search_pattern)
-        .fetch_all(&*self.pool)
-        .await?;
-        self.rows_to_clubs(rows).await
     }
 
     async fn get_club_by_code(&self, code: &str) -> Result<Option<Club>, DatabaseError> {

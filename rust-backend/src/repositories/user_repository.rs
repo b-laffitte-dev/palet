@@ -52,7 +52,6 @@ pub trait UserRepository: Send + Sync {
     async fn find_refresh_token(&self, token: &str) -> Result<Option<RefreshToken>, DatabaseError>;
     async fn revoke_refresh_token(&self, token: &str) -> Result<(), DatabaseError>;
     async fn revoke_all_user_tokens(&self, user_id: Uuid) -> Result<(), DatabaseError>;
-    async fn delete_expired_tokens(&self, now: OffsetDateTime) -> Result<u64, DatabaseError>;
 }
 
 #[derive(Clone)]
@@ -309,15 +308,5 @@ impl UserRepository for PostgresUserRepository {
         .execute(&*self.pool)
         .await?;
         Ok(())
-    }
-
-    async fn delete_expired_tokens(&self, now: OffsetDateTime) -> Result<u64, DatabaseError> {
-        let result = sqlx::query(
-            "DELETE FROM refresh_tokens WHERE expires_at < $1 OR revoked_at IS NOT NULL",
-        )
-        .bind(now)
-        .execute(&*self.pool)
-        .await?;
-        Ok(result.rows_affected())
     }
 }

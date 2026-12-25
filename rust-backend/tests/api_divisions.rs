@@ -211,9 +211,6 @@ impl UserRepository for MockUserRepository {
     async fn revoke_all_user_tokens(&self, _u: Uuid) -> Result<(), DatabaseError> {
         Ok(())
     }
-    async fn delete_expired_tokens(&self, _n: OffsetDateTime) -> Result<u64, DatabaseError> {
-        Ok(0)
-    }
 }
 
 fn test_state() -> web::Data<AppState> {

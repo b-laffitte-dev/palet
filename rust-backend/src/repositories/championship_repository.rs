@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use palet_shared::{
     Championship, ChampionshipClassification, ChampionshipTeam, ClassificationPrimary,
     ClassificationSecondary, ClassificationTertiary, CompetitionStatus, CreateChampionshipRequest,
-    TeamClassificationStatus, TeamStats, UpdateChampionshipRequest,
+    UpdateChampionshipRequest,
 };
 use serde_json;
 use sqlx::{PgPool, Row};
@@ -51,14 +51,6 @@ pub trait ChampionshipRepository {
         &self,
         season: String,
     ) -> Result<Vec<Championship>, DatabaseError>;
-    async fn get_championships_by_status(
-        &self,
-        status: CompetitionStatus,
-    ) -> Result<Vec<Championship>, DatabaseError>;
-    async fn get_championships_by_organizer(
-        &self,
-        organizer_id: Uuid,
-    ) -> Result<Vec<Championship>, DatabaseError>;
 
     // Lifecycle Operations
     async fn start_championship(
@@ -66,10 +58,6 @@ pub trait ChampionshipRepository {
         championship_id: Uuid,
     ) -> Result<Championship, DatabaseError>;
     async fn next_journee(&self, championship_id: Uuid) -> Result<Championship, DatabaseError>;
-    async fn complete_championship(
-        &self,
-        championship_id: Uuid,
-    ) -> Result<Championship, DatabaseError>;
 
     // Classification Operations
     async fn get_championship_classification(
@@ -85,29 +73,8 @@ pub trait ChampionshipRepository {
     ) -> Result<ChampionshipClassification, DatabaseError>;
 
     // Team Operations
-    async fn add_team_to_championship(
-        &self,
-        championship_id: Uuid,
-        team_id: Uuid,
-        division: String,
-    ) -> Result<(), DatabaseError>;
-    async fn remove_team_from_championship(
-        &self,
-        championship_id: Uuid,
-        team_id: Uuid,
-    ) -> Result<(), DatabaseError>;
-    async fn get_championship_teams(
-        &self,
-        championship_id: Uuid,
-        division: Option<String>,
-    ) -> Result<Vec<ChampionshipTeam>, DatabaseError>;
 
     // Validation Operations
-    async fn validate_championship_registration(
-        &self,
-        championship_id: Uuid,
-        team_id: Uuid,
-    ) -> Result<bool, DatabaseError>;
 }
 
 // ============================================
@@ -200,36 +167,6 @@ impl PostgresChampionshipRepository {
             journee,
             updated_at,
             teams,
-        })
-    }
-
-    // Helper function to convert database row to ChampionshipTeam
-    async fn row_to_championship_team(
-        row: sqlx::postgres::PgRow,
-    ) -> Result<ChampionshipTeam, sqlx::Error> {
-        let position: i32 = row.get("position");
-        let team_id: Uuid = row.get("team_id");
-
-        // Parse stats JSON
-        let stats_json: serde_json::Value = row.get("stats");
-        let stats: TeamStats =
-            serde_json::from_value(stats_json).map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
-
-        // Parse form JSON
-        let form_json: serde_json::Value = row.get("form");
-        let form: Vec<palet_shared::MatchResult> =
-            serde_json::from_value(form_json).unwrap_or_default();
-
-        let status_str: String = row.get("status");
-        let status: TeamClassificationStatus =
-            enum_from_db_string(&status_str).unwrap_or(TeamClassificationStatus::Safe);
-
-        Ok(ChampionshipTeam {
-            position,
-            team_id,
-            stats,
-            form,
-            status,
         })
     }
 }
@@ -478,40 +415,6 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
         Ok(championships)
     }
 
-    async fn get_championships_by_status(
-        &self,
-        status: CompetitionStatus,
-    ) -> Result<Vec<Championship>, DatabaseError> {
-        let query = "SELECT * FROM championships WHERE status = $1 ORDER BY season DESC, name";
-        let rows = sqlx::query(query)
-            .bind(enum_to_db_string(&status))
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut championships = Vec::new();
-        for row in rows {
-            championships.push(Self::row_to_championship(row).await?);
-        }
-        Ok(championships)
-    }
-
-    async fn get_championships_by_organizer(
-        &self,
-        organizer_id: Uuid,
-    ) -> Result<Vec<Championship>, DatabaseError> {
-        let query = "SELECT * FROM championships WHERE organizer_id = $1 ORDER BY season DESC";
-        let rows = sqlx::query(query)
-            .bind(organizer_id)
-            .fetch_all(&*self.pool)
-            .await?;
-
-        let mut championships = Vec::new();
-        for row in rows {
-            championships.push(Self::row_to_championship(row).await?);
-        }
-        Ok(championships)
-    }
-
     async fn start_championship(
         &self,
         championship_id: Uuid,
@@ -591,36 +494,6 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
         }
     }
 
-    async fn complete_championship(
-        &self,
-        championship_id: Uuid,
-    ) -> Result<Championship, DatabaseError> {
-        let query = r#"
-            UPDATE championships SET
-                status = 'completed',
-                current_phase = 'finished',
-                updated_at = NOW()
-            WHERE id = $1 AND status != 'completed'
-            RETURNING *
-        "#;
-
-        // Issue #36 : fetch_optional pour ne pas fuiter le "no rows returned".
-        let row = sqlx::query(query)
-            .bind(championship_id)
-            .fetch_optional(&*self.pool)
-            .await?;
-
-        match row {
-            Some(row) => Self::row_to_championship(row)
-                .await
-                .map_err(DatabaseError::from),
-            None => Err(DatabaseError::ValidationError(
-                "Seul un championnat non terminé peut être clôturé (ou championnat introuvable)"
-                    .to_string(),
-            )),
-        }
-    }
-
     async fn get_championship_classification(
         &self,
         championship_id: Uuid,
@@ -674,110 +547,5 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
         Self::row_to_classification(row)
             .await
             .map_err(DatabaseError::from)
-    }
-
-    async fn add_team_to_championship(
-        &self,
-        championship_id: Uuid,
-        team_id: Uuid,
-        division: String,
-    ) -> Result<(), DatabaseError> {
-        // Check if team is already registered
-        let query = "SELECT 1 FROM championship_teams WHERE championship_id = $1 AND team_id = $2";
-        let exists = sqlx::query_scalar::<_, i32>(query)
-            .bind(championship_id)
-            .bind(team_id)
-            .fetch_optional(&*self.pool)
-            .await?;
-
-        if exists.is_some() {
-            return Ok(()); // Team already registered
-        }
-
-        // Add team to championship
-        let query = r#"
-            INSERT INTO championship_teams (championship_id, team_id, division, joined_at)
-            VALUES ($1, $2, $3, NOW())
-        "#;
-        sqlx::query(query)
-            .bind(championship_id)
-            .bind(team_id)
-            .bind(division)
-            .execute(&*self.pool)
-            .await?;
-
-        Ok(())
-    }
-
-    async fn remove_team_from_championship(
-        &self,
-        championship_id: Uuid,
-        team_id: Uuid,
-    ) -> Result<(), DatabaseError> {
-        let query = "DELETE FROM championship_teams WHERE championship_id = $1 AND team_id = $2";
-        sqlx::query(query)
-            .bind(championship_id)
-            .bind(team_id)
-            .execute(&*self.pool)
-            .await?;
-
-        Ok(())
-    }
-
-    async fn get_championship_teams(
-        &self,
-        championship_id: Uuid,
-        division: Option<String>,
-    ) -> Result<Vec<ChampionshipTeam>, DatabaseError> {
-        let query = match &division {
-            Some(_) => "SELECT * FROM championship_teams WHERE championship_id = $1 AND division = $2 ORDER BY position",
-            None => "SELECT * FROM championship_teams WHERE championship_id = $1 ORDER BY position",
-        };
-
-        let mut query_builder = sqlx::query(query);
-        query_builder = query_builder.bind(championship_id);
-
-        if let Some(div) = division {
-            query_builder = query_builder.bind(div);
-        }
-
-        let rows = query_builder.fetch_all(&*self.pool).await?;
-
-        let mut teams = Vec::new();
-        for row in rows {
-            teams.push(Self::row_to_championship_team(row).await?);
-        }
-        Ok(teams)
-    }
-
-    async fn validate_championship_registration(
-        &self,
-        championship_id: Uuid,
-        team_id: Uuid,
-    ) -> Result<bool, DatabaseError> {
-        // Check if championship exists and is in registration phase
-        let championship = self
-            .get_championship(championship_id)
-            .await?
-            .ok_or_else(|| {
-                DatabaseError::NotFound(format!(
-                    "Championship with id {} not found",
-                    championship_id
-                ))
-            })?;
-
-        // Check if team is already registered
-        let query = "SELECT 1 FROM championship_teams WHERE championship_id = $1 AND team_id = $2";
-        let exists = sqlx::query_scalar::<_, i32>(query)
-            .bind(championship_id)
-            .bind(team_id)
-            .fetch_optional(&*self.pool)
-            .await?;
-
-        // Check if registration is open
-        let registration_open = championship.status == CompetitionStatus::Registration
-            || championship.status == CompetitionStatus::Pending;
-
-        Ok(exists.is_none() && registration_open)
     }
 }

@@ -4,7 +4,6 @@ use async_trait::async_trait;
 use palet_shared::{AvailabilityStatus, MatchAvailability};
 use sqlx::{PgPool, Row};
 use std::sync::Arc;
-use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::db::DatabaseError;
@@ -111,20 +110,5 @@ impl AvailabilityRepository for PostgresAvailabilityRepository {
         .fetch_all(&*self.pool)
         .await?;
         rows.into_iter().map(Self::row_to_availability).collect()
-    }
-}
-
-/// Helper de test : construit une dispo en mémoire.
-pub fn availability_fixture(
-    match_id: Uuid,
-    player_id: Uuid,
-    status: AvailabilityStatus,
-) -> MatchAvailability {
-    MatchAvailability {
-        match_id,
-        player_id,
-        status,
-        commentaire: None,
-        updated_at: OffsetDateTime::now_utc(),
     }
 }

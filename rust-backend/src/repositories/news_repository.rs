@@ -16,7 +16,6 @@ pub trait NewsRepository: Send + Sync {
         author_id: Uuid,
     ) -> Result<NewsArticle, DatabaseError>;
     async fn get_article(&self, id: Uuid) -> Result<Option<NewsArticle>, DatabaseError>;
-    async fn get_article_by_slug(&self, slug: &str) -> Result<Option<NewsArticle>, DatabaseError>;
     /// Articles publiés uniquement (API publique), filtre catégorie/recherche optionnel.
     async fn get_published_articles(
         &self,
@@ -116,18 +115,6 @@ impl NewsRepository for PostgresNewsRepository {
              WHERE news.id = $1",
         )
         .bind(id)
-        .fetch_optional(&*self.pool)
-        .await?;
-        Ok(row.map(Self::row_to_article))
-    }
-
-    async fn get_article_by_slug(&self, slug: &str) -> Result<Option<NewsArticle>, DatabaseError> {
-        let row = sqlx::query(
-            "SELECT news.*, u.first_name || ' ' || u.last_name AS author_name \
-             FROM news LEFT JOIN public.users u ON u.id = news.author_id \
-             WHERE news.slug = $1",
-        )
-        .bind(slug)
         .fetch_optional(&*self.pool)
         .await?;
         Ok(row.map(Self::row_to_article))

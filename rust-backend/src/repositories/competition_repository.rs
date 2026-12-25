@@ -53,7 +53,6 @@ pub trait CompetitionRepository: Send + Sync {
         team_id: Uuid,
         confirmed_by: Uuid,
     ) -> Result<Option<Registration>, DatabaseError>;
-    async fn count_registrations(&self, competition_id: Uuid) -> Result<i32, DatabaseError>;
 }
 
 const EVENT_SELECT: &str = "c.id, c.name, c.code, c.competition_type, c.category, c.material, c.season, c.description, c.location, c.format, c.registration_start, c.registration_end, c.start_date, c.end_date, c.status, c.max_teams, c.fee, c.is_public, c.organizer_id, c.created_at, c.updated_at, (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id) AS registered_teams";
@@ -350,14 +349,5 @@ impl CompetitionRepository for PostgresCompetitionRepository {
         .fetch_optional(&*self.pool)
         .await?;
         row.map(Self::row_to_registration).transpose()
-    }
-
-    async fn count_registrations(&self, competition_id: Uuid) -> Result<i32, DatabaseError> {
-        let count: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM registrations WHERE competition_id = $1")
-                .bind(competition_id)
-                .fetch_one(&*self.pool)
-                .await?;
-        Ok(count as i32)
     }
 }

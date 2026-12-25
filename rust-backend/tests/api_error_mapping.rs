@@ -147,9 +147,6 @@ impl UserRepository for MockUserRepository {
     async fn revoke_all_user_tokens(&self, _u: Uuid) -> Result<(), DatabaseError> {
         Ok(())
     }
-    async fn delete_expired_tokens(&self, _n: OffsetDateTime) -> Result<u64, DatabaseError> {
-        Ok(0)
-    }
 }
 
 /// Mock competitions : `create_error` / `list_error` sont consommés au
@@ -239,9 +236,6 @@ impl CompetitionRepository for MockCompetitionRepository {
     ) -> Result<Option<Registration>, DatabaseError> {
         unimplemented!()
     }
-    async fn count_registrations(&self, _competition_id: Uuid) -> Result<i32, DatabaseError> {
-        unimplemented!()
-    }
 }
 
 /// Mock news : mêmes points d'injection que le mock competitions.
@@ -281,9 +275,6 @@ impl NewsRepository for MockNewsRepository {
     }
     async fn get_article(&self, _id: Uuid) -> Result<Option<NewsArticle>, DatabaseError> {
         Ok(None)
-    }
-    async fn get_article_by_slug(&self, _slug: &str) -> Result<Option<NewsArticle>, DatabaseError> {
-        unimplemented!()
     }
     async fn get_published_articles(
         &self,
@@ -358,30 +349,6 @@ impl PlayerRepository for MockPlayerRepository {
         unimplemented!()
     }
     async fn delete_player(&self, _player_id: Uuid) -> Result<bool, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_players_by_club(&self, _club_id: Uuid) -> Result<Vec<Player>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_players_by_category(
-        &self,
-        _category: String,
-    ) -> Result<Vec<Player>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_players_by_status(
-        &self,
-        _status: PlayerStatus,
-    ) -> Result<Vec<Player>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn get_players_by_license_status(
-        &self,
-        _status: LicenseStatus,
-    ) -> Result<Vec<Player>, DatabaseError> {
-        unimplemented!()
-    }
-    async fn search_players(&self, _query: String) -> Result<Vec<Player>, DatabaseError> {
         unimplemented!()
     }
     async fn find_by_license(&self, _license: &str) -> Result<Option<Player>, DatabaseError> {
