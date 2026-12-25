@@ -4,7 +4,7 @@
 
 use actix_http::Request;
 use actix_web::dev::{Service, ServiceResponse};
-use actix_web::{web, App, Scope};
+use actix_web::{web, App};
 use async_trait::async_trait;
 use palet_backend::{
     config::AppConfig,
@@ -13,7 +13,6 @@ use palet_backend::{
         Database, DatabaseError, DivisionRepository, FederationRepository, MatchRepository,
         NewsRepository, NotificationRepository, PlayerRepository, TeamRepository, UserRepository,
     },
-    handlers::{admin_handler, superadmin_handler},
     models::user::{NewUser, RefreshToken, UpdateUserAccount, UserAccount},
     services::auth_service::{create_token, Claims, ACCESS_TOKEN_TYPE},
     AppState,
@@ -1705,220 +1704,15 @@ pub fn token_for(user: &UserAccount) -> String {
     create_token(&config.jwt_secret, &claims).expect("token")
 }
 
-/// Scope `/admin` complet, identique à celui de `main.rs`.
-pub fn admin_scope() -> Scope {
-    web::scope("/admin")
-        .route("/users", web::get().to(admin_handler::list_users))
-        .route(
-            "/users",
-            web::post().to(superadmin_handler::admin_create_user),
-        )
-        .route(
-            "/users/{id}",
-            web::get().to(superadmin_handler::admin_get_user),
-        )
-        .route(
-            "/users/{id}",
-            web::put().to(superadmin_handler::admin_update_user),
-        )
-        .route(
-            "/users/{id}",
-            web::delete().to(superadmin_handler::admin_delete_user),
-        )
-        .route(
-            "/users/{id}/role",
-            web::patch().to(admin_handler::update_user_role),
-        )
-        .route(
-            "/users/{id}/status",
-            web::patch().to(admin_handler::update_user_status),
-        )
-        .route(
-            "/clubs",
-            web::get().to(superadmin_handler::admin_list_clubs),
-        )
-        .route(
-            "/clubs",
-            web::post().to(superadmin_handler::admin_create_club),
-        )
-        .route(
-            "/clubs/{id}",
-            web::get().to(superadmin_handler::admin_get_club),
-        )
-        .route(
-            "/clubs/{id}",
-            web::put().to(superadmin_handler::admin_update_club),
-        )
-        .route(
-            "/clubs/{id}",
-            web::delete().to(superadmin_handler::admin_delete_club),
-        )
-        .route(
-            "/federations",
-            web::get().to(superadmin_handler::admin_list_federations),
-        )
-        .route(
-            "/federations",
-            web::post().to(superadmin_handler::admin_create_federation),
-        )
-        .route(
-            "/federations/{id}",
-            web::get().to(superadmin_handler::admin_get_federation),
-        )
-        .route(
-            "/federations/{id}",
-            web::put().to(superadmin_handler::admin_update_federation),
-        )
-        .route(
-            "/federations/{id}",
-            web::delete().to(superadmin_handler::admin_delete_federation),
-        )
-        .route(
-            "/divisions",
-            web::get().to(superadmin_handler::admin_list_divisions),
-        )
-        .route(
-            "/divisions",
-            web::post().to(superadmin_handler::admin_create_division),
-        )
-        .route(
-            "/divisions/{id}",
-            web::get().to(superadmin_handler::admin_get_division),
-        )
-        .route(
-            "/divisions/{id}",
-            web::put().to(superadmin_handler::admin_update_division),
-        )
-        .route(
-            "/divisions/{id}",
-            web::delete().to(superadmin_handler::admin_delete_division),
-        )
-        .route(
-            "/joueurs",
-            web::get().to(superadmin_handler::admin_list_players),
-        )
-        .route(
-            "/joueurs",
-            web::post().to(superadmin_handler::admin_create_player),
-        )
-        .route(
-            "/joueurs/{id}",
-            web::get().to(superadmin_handler::admin_get_player),
-        )
-        .route(
-            "/joueurs/{id}",
-            web::put().to(superadmin_handler::admin_update_player),
-        )
-        .route(
-            "/joueurs/{id}",
-            web::delete().to(superadmin_handler::admin_delete_player),
-        )
-        .route(
-            "/equipes",
-            web::get().to(superadmin_handler::admin_list_teams),
-        )
-        .route(
-            "/equipes",
-            web::post().to(superadmin_handler::admin_create_team),
-        )
-        .route(
-            "/equipes/{id}",
-            web::get().to(superadmin_handler::admin_get_team),
-        )
-        .route(
-            "/equipes/{id}",
-            web::put().to(superadmin_handler::admin_update_team),
-        )
-        .route(
-            "/equipes/{id}",
-            web::delete().to(superadmin_handler::admin_delete_team),
-        )
-        .route(
-            "/competitions",
-            web::get().to(superadmin_handler::admin_list_competitions),
-        )
-        .route(
-            "/competitions",
-            web::post().to(superadmin_handler::admin_create_competition),
-        )
-        .route(
-            "/competitions/{id}",
-            web::get().to(superadmin_handler::admin_get_competition),
-        )
-        .route(
-            "/competitions/{id}",
-            web::put().to(superadmin_handler::admin_update_competition),
-        )
-        .route(
-            "/competitions/{id}",
-            web::delete().to(superadmin_handler::admin_delete_competition),
-        )
-        .route(
-            "/championnats",
-            web::get().to(superadmin_handler::admin_list_championships),
-        )
-        .route(
-            "/championnats",
-            web::post().to(superadmin_handler::admin_create_championship),
-        )
-        .route(
-            "/championnats/{id}",
-            web::get().to(superadmin_handler::admin_get_championship),
-        )
-        .route(
-            "/championnats/{id}",
-            web::put().to(superadmin_handler::admin_update_championship),
-        )
-        .route(
-            "/championnats/{id}",
-            web::delete().to(superadmin_handler::admin_delete_championship),
-        )
-        .route(
-            "/matchs",
-            web::get().to(superadmin_handler::admin_list_matches),
-        )
-        .route(
-            "/matchs",
-            web::post().to(superadmin_handler::admin_create_match),
-        )
-        .route(
-            "/matchs/{id}",
-            web::get().to(superadmin_handler::admin_get_match),
-        )
-        .route(
-            "/matchs/{id}",
-            web::put().to(superadmin_handler::admin_update_match),
-        )
-        .route(
-            "/matchs/{id}",
-            web::delete().to(superadmin_handler::admin_delete_match),
-        )
-        .route(
-            "/actualites",
-            web::get().to(superadmin_handler::admin_list_news),
-        )
-        .route(
-            "/actualites",
-            web::post().to(superadmin_handler::admin_create_news),
-        )
-        .route(
-            "/actualites/{id}",
-            web::get().to(superadmin_handler::admin_get_news),
-        )
-        .route(
-            "/actualites/{id}",
-            web::put().to(superadmin_handler::admin_update_news),
-        )
-        .route(
-            "/actualites/{id}",
-            web::delete().to(superadmin_handler::admin_delete_news),
-        )
-}
-
 /// Monte l'app de test avec le scope `/admin` complet.
 pub async fn admin_app(
     state: web::Data<AppState>,
 ) -> impl Service<Request, Response = ServiceResponse<actix_web::body::BoxBody>, Error = actix_web::Error>
 {
-    actix_web::test::init_service(App::new().app_data(state).service(admin_scope())).await
+    actix_web::test::init_service(
+        App::new()
+            .app_data(state)
+            .service(palet_backend::routes::admin_scope()),
+    )
+    .await
 }
