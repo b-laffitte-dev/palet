@@ -1,5 +1,5 @@
 use super::*;
-use palet_shared::{CompetitionType, MancheScore};
+use palet_shared::MancheScore;
 use time::OffsetDateTime;
 
 #[allow(clippy::too_many_arguments)]
@@ -16,8 +16,8 @@ fn mk_match(
     let now = OffsetDateTime::now_utc();
     Match {
         id,
-        competition_id: Uuid::new_v4(),
-        competition_type: CompetitionType::Championship,
+        championship_id: Some(Uuid::new_v4()),
+        tournament_id: None,
         journee: Some(1),
         phase: None,
         round: None,

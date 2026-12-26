@@ -59,8 +59,8 @@ fn club_roundtrip_json() {
 fn match_roundtrip_json() {
     assert_roundtrip::<Match>(serde_json::json!({
         "id": "9b2c0f62-7c4e-4b1a-9f3a-2f0d1c8a5e11",
-        "competition_id": "11111111-1111-1111-1111-111111111111",
-        "competition_type": "championship",
+        "championship_id": "11111111-1111-1111-1111-111111111111",
+        "tournament_id": null,
         "journee": 12,
         "phase": "Finale",
         "round": null,

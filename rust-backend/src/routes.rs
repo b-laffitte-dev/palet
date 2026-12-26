@@ -58,8 +58,12 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
                 .route("/{id}", web::put().to(match_handler::update_match))
                 .route("/{id}", web::delete().to(match_handler::delete_match))
                 .route(
-                    "/competition/{competition_id}",
-                    web::get().to(match_handler::get_matches_by_competition),
+                    "/championship/{championship_id}",
+                    web::get().to(match_handler::get_matches_by_championship),
+                )
+                .route(
+                    "/tournament/{tournament_id}",
+                    web::get().to(match_handler::get_matches_by_tournament),
                 )
                 .route(
                     "/status/{status}",

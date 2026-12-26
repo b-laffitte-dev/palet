@@ -1,5 +1,4 @@
 use super::*;
-use palet_shared::CompetitionType;
 
 // ------------------------------------------------------------------
 // Règles de score Palet Vendéen (fonctions pures utilisées en production
@@ -160,8 +159,8 @@ fn fixture_match(status: MatchStatus, verified: bool) -> Match {
     let now = time::OffsetDateTime::now_utc();
     Match {
         id: Uuid::new_v4(),
-        competition_id: Uuid::new_v4(),
-        competition_type: CompetitionType::Tournament,
+        championship_id: None,
+        tournament_id: Some(Uuid::new_v4()),
         journee: Some(1),
         phase: None,
         round: None,

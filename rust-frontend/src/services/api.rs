@@ -339,13 +339,24 @@ impl ApiService {
         Ok(response.data)
     }
 
-    /// Get matches of a competition — GET /matchs/competition/{id}
-    pub async fn get_matches_by_competition(
+    /// Get matches of a championship — GET /matchs/championship/{id}
+    pub async fn get_matches_by_championship(
         &self,
-        competition_id: uuid::Uuid,
+        championship_id: uuid::Uuid,
     ) -> Result<Vec<Match>, String> {
         let response: ApiResponse<Vec<Match>> = self
-            .get_json(&format!("/matchs/competition/{competition_id}"))
+            .get_json(&format!("/matchs/championship/{championship_id}"))
+            .await?;
+        Ok(response.data)
+    }
+
+    /// Get matches of a tournament — GET /matchs/tournament/{id}
+    pub async fn get_matches_by_tournament(
+        &self,
+        tournament_id: uuid::Uuid,
+    ) -> Result<Vec<Match>, String> {
+        let response: ApiResponse<Vec<Match>> = self
+            .get_json(&format!("/matchs/tournament/{tournament_id}"))
             .await?;
         Ok(response.data)
     }

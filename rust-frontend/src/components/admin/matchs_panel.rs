@@ -10,14 +10,14 @@ use crate::utils::forms::{
 use crate::utils::labels::match_status_label;
 use dioxus::prelude::*;
 use palet_shared::{
-    CompetitionEvent, CompetitionType, CreateMatchRequest, Match, MatchStatus, MatchWinner, Team,
+    Championship, CompetitionEvent, CreateMatchRequest, Match, MatchStatus, MatchWinner, Team,
     UpdateMatchRequest,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// Panel CRUD des matchs (création avec équipes/compédure, édition des
-/// scores, statut, vainqueur et vérification).
+/// Panel CRUD des matchs (création avec équipes/parent championnat ou tournoi,
+/// édition des scores, statut, vainqueur et vérification).
 #[component]
 pub fn MatchsPanel() -> Element {
     let api = ApiService::new();
@@ -37,6 +37,13 @@ pub fn MatchsPanel() -> Element {
             async move { api.admin_list_competitions().await }
         }
     });
+    let champs_res = use_resource({
+        let api = api.clone();
+        move || {
+            let api = api.clone();
+            async move { api.admin_list_championships().await }
+        }
+    });
     let teams_res = use_resource({
         let api = api.clone();
         move || {
@@ -46,8 +53,9 @@ pub fn MatchsPanel() -> Element {
     });
 
     let mut editing = use_signal(|| Option::<Uuid>::None);
-    let mut competition_id = use_signal(String::new);
-    let mut competition_type = use_signal(|| "tournament".to_string());
+    // Parent : "championship" ou "tournament", puis l'id du parent choisi.
+    let mut parent_type = use_signal(|| "tournament".to_string());
+    let mut parent_id = use_signal(String::new);
     let mut team1_id = use_signal(String::new);
     let mut team2_id = use_signal(String::new);
     let mut date = use_signal(String::new);
@@ -62,6 +70,7 @@ pub fn MatchsPanel() -> Element {
 
     let items: Vec<Match> = read_list(&matchs_res.read());
     let comps: Vec<CompetitionEvent> = read_list(&comps_res.read());
+    let champs: Vec<Championship> = read_list(&champs_res.read());
     let teams: Vec<Team> = read_list(&teams_res.read());
     let statuses: Vec<MatchStatus> = MatchStatus::ALL_STR
         .iter()
@@ -91,8 +100,8 @@ pub fn MatchsPanel() -> Element {
             let mut busy = busy;
             let mut feedback = feedback;
             let mut editing = editing;
-            let mut competition_id = competition_id;
-            let competition_type = competition_type;
+            let parent_type = parent_type;
+            let mut parent_id = parent_id;
             let mut team1_id = team1_id;
             let mut team2_id = team2_id;
             let mut date = date;
@@ -120,14 +129,15 @@ pub fn MatchsPanel() -> Element {
                     .await
                     .map(|m| format!("Match {} mis à jour", m.id))
                 } else {
-                    let (Some(comp), Some(t1), Some(t2)) = (
-                        parse_uuid_opt(&competition_id()),
+                    let (Some(parent), Some(t1), Some(t2)) = (
+                        parse_uuid_opt(&parent_id()),
                         parse_uuid_opt(&team1_id()),
                         parse_uuid_opt(&team2_id()),
                     ) else {
                         feedback.set(Some((
                             false,
-                            "Compétition, équipe 1 et équipe 2 sont requises".to_string(),
+                            "Parent (championnat ou tournoi), équipe 1 et équipe 2 sont requis"
+                                .to_string(),
                         )));
                         busy.set(false);
                         return;
@@ -143,11 +153,14 @@ pub fn MatchsPanel() -> Element {
                         busy.set(false);
                         return;
                     };
+                    let (championship_id, tournament_id) = if parent_type() == "championship" {
+                        (Some(parent), None)
+                    } else {
+                        (None, Some(parent))
+                    };
                     api.admin_create_match(&CreateMatchRequest {
-                        competition_id: comp,
-                        competition_type: competition_type()
-                            .parse()
-                            .unwrap_or(CompetitionType::Tournament),
+                        championship_id,
+                        tournament_id,
                         team1_id: t1,
                         team2_id: t2,
                         date,
@@ -171,7 +184,7 @@ pub fn MatchsPanel() -> Element {
                     Ok(msg) => {
                         feedback.set(Some((true, msg)));
                         editing.set(None);
-                        competition_id.set(String::new());
+                        parent_id.set(String::new());
                         team1_id.set(String::new());
                         team2_id.set(String::new());
                         date.set(String::new());
@@ -197,30 +210,40 @@ pub fn MatchsPanel() -> Element {
         verified.set(false);
     };
 
+    let is_championship_parent = parent_type() == "championship";
+
     rsx! {
         section { class: "page-card",
             h3 { "Matchs ({items.len()})" }
 
             form { class: "grid grid-cols-1 md:grid-cols-4 gap-3 mb-4", onsubmit: submit,
                 if editing().is_none() {
-                    Field { label: "Compétition *",
+                    Field { label: "Type de parent *",
                         select {
                             class: "page-input w-full",
-                            value: "{competition_id}",
-                            onchange: move |e| competition_id.set(e.value()),
-                            option { value: "", "— choisir —" }
-                            for c in comps.clone() {
-                                option { key: "{c.id}", value: "{c.id}", "{c.name}" }
-                            }
+                            value: "{parent_type}",
+                            onchange: move |e| {
+                                parent_type.set(e.value());
+                                parent_id.set(String::new());
+                            },
+                            option { value: "tournament", "Tournoi" }
+                            option { value: "championship", "Championnat" }
                         }
                     }
-                    Field { label: "Type",
+                    Field { label: if is_championship_parent { "Championnat *" } else { "Tournoi *" },
                         select {
                             class: "page-input w-full",
-                            value: "{competition_type}",
-                            onchange: move |e| competition_type.set(e.value()),
-                            for t in CompetitionType::ALL {
-                                option { value: "{t.as_str()}", "{t.as_str()}" }
+                            value: "{parent_id}",
+                            onchange: move |e| parent_id.set(e.value()),
+                            option { value: "", "— choisir —" }
+                            if is_championship_parent {
+                                for c in champs.clone() {
+                                    option { key: "{c.id}", value: "{c.id}", "{c.name} ({c.season})" }
+                                }
+                            } else {
+                                for c in comps.clone() {
+                                    option { key: "{c.id}", value: "{c.id}", "{c.name}" }
+                                }
                             }
                         }
                     }
@@ -308,11 +331,18 @@ pub fn MatchsPanel() -> Element {
             } else {
                 div { class: "table-wrap",
                     table { class: "table",
-                        thead { tr { th { "Match" } th { "Score" } th { "Statut" } th { "Vérifié" } th { "" } } }
+                        thead { tr { th { "Match" } th { "Parent" } th { "Score" } th { "Statut" } th { "Vérifié" } th { "" } } }
                         tbody {
                             for m in items.clone() {
                                 tr { key: "{m.id}",
                                     td { "{team_name(m.team1_id)} vs {team_name(m.team2_id)}" }
+                                    td {
+                                        if m.is_championship_match() {
+                                            span { class: "badge", "Championnat" }
+                                        } else {
+                                            span { class: "badge", "Tournoi" }
+                                        }
+                                    }
                                     td {
                                         "{m.team1_score.map(|s| s.to_string()).unwrap_or_else(|| \"-\".into())} - {m.team2_score.map(|s| s.to_string()).unwrap_or_else(|| \"-\".into())}"
                                     }

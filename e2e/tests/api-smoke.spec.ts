@@ -128,7 +128,8 @@ for (const ep of protectedListEndpoints) {
 const detailEndpoints: Array<[string, () => string | null]> = [
   ['/clubs/{id}', () => ids.club],
   ['/matchs/{id}', () => ids.match],
-  ['/matchs/competition/{id}', () => ids.competition],
+  ['/matchs/championship/{id}', () => ids.championnat],
+  ['/matchs/tournament/{id}', () => ids.competition],
   ['/championnats/{id}', () => ids.championnat],
   ['/championnats/league/{id}', () => ids.league],
   ['/championnats/season/2025-2026', () => '2025-2026'],
@@ -253,7 +254,7 @@ function bodies(): Record<string, any> {
       league_id: ids.league ?? UUID0, division_ids: [], federation_id: ids.federation ?? UUID0,
     },
     match: {
-      competition_id: comp, competition_type: 'tournament',
+      tournament_id: comp,
       team1_id: t1, team2_id: t2, date: NOW,
     },
     dispo: { player_id: ids.joueur ?? UUID0, status: 'disponible' },

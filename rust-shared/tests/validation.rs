@@ -362,3 +362,91 @@ fn slugify_normalise_un_titre() {
     assert_eq!(slugify("Équipe"), "equipe");
     assert_eq!(slugify("---"), "");
 }
+
+// ------------------------------------------------------------------
+// Règle métier (migration 0019) : un match est lié à exactement un parent
+// — soit un championnat (championship_id), soit un tournoi (tournament_id).
+// ------------------------------------------------------------------
+
+fn match_request(championship_id: Option<Uuid>, tournament_id: Option<Uuid>) -> CreateMatchRequest {
+    CreateMatchRequest {
+        championship_id,
+        tournament_id,
+        team1_id: Uuid::new_v4(),
+        team2_id: Uuid::new_v4(),
+        date: OffsetDateTime::now_utc(),
+        location: None,
+        journee: None,
+        phase: None,
+        round: None,
+        best_of: Some(13),
+    }
+}
+
+#[test]
+fn create_match_request_parent_championnat_seul_valide() {
+    let req = match_request(Some(Uuid::new_v4()), None);
+    assert!(req.validate_parent().is_ok());
+}
+
+#[test]
+fn create_match_request_parent_tournoi_seul_valide() {
+    let req = match_request(None, Some(Uuid::new_v4()));
+    assert!(req.validate_parent().is_ok());
+}
+
+#[test]
+fn create_match_request_sans_parent_invalide() {
+    let req = match_request(None, None);
+    let err = req.validate_parent().unwrap_err();
+    assert!(err.contains("championnat") || err.contains("tournoi"));
+}
+
+#[test]
+fn create_match_request_double_parent_invalide() {
+    let req = match_request(Some(Uuid::new_v4()), Some(Uuid::new_v4()));
+    let err = req.validate_parent().unwrap_err();
+    assert!(err.contains("à la fois"));
+}
+
+#[test]
+fn match_helpers_parent_type() {
+    let mut m = Match {
+        id: Uuid::new_v4(),
+        championship_id: Some(Uuid::new_v4()),
+        tournament_id: None,
+        journee: None,
+        phase: None,
+        round: None,
+        team1_id: Uuid::new_v4(),
+        team2_id: Uuid::new_v4(),
+        team1_score: None,
+        team2_score: None,
+        winner: None,
+        manches: None,
+        best_of: Some(13),
+        current_manche: None,
+        current_scores: None,
+        status: MatchStatus::Scheduled,
+        verified: false,
+        verified_by: None,
+        verified_at: None,
+        date: OffsetDateTime::now_utc(),
+        time: None,
+        location: None,
+        duration: None,
+        created_at: OffsetDateTime::now_utc(),
+        updated_at: OffsetDateTime::now_utc(),
+        started_at: None,
+        ended_at: None,
+    };
+    assert!(m.is_championship_match());
+    assert!(!m.is_tournament_match());
+    assert_eq!(m.parent_id(), m.championship_id);
+
+    m.championship_id = None;
+    m.tournament_id = Some(Uuid::new_v4());
+    assert!(!m.is_championship_match());
+    assert!(m.is_tournament_match());
+    assert_eq!(m.parent_id(), m.tournament_id);
+}

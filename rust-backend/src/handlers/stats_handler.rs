@@ -142,7 +142,7 @@ pub async fn competition_stats(state: web::Data<AppState>, id: web::Path<Uuid>) 
     let matches = state
         .db
         .matches
-        .get_matches_by_competition(*id)
+        .get_matches_by_tournament(*id)
         .await
         .unwrap_or_default();
     let stats = compute_competition_stats(*id, &matches);

@@ -27,9 +27,13 @@ pub trait MatchRepository {
     async fn create_match(&self, request: CreateMatchRequest) -> Result<Match, DatabaseError>;
     async fn get_match(&self, match_id: Uuid) -> Result<Option<Match>, DatabaseError>;
     async fn get_matches(&self) -> Result<Vec<Match>, DatabaseError>;
-    async fn get_matches_by_competition(
+    async fn get_matches_by_championship(
         &self,
-        competition_id: Uuid,
+        championship_id: Uuid,
+    ) -> Result<Vec<Match>, DatabaseError>;
+    async fn get_matches_by_tournament(
+        &self,
+        tournament_id: Uuid,
     ) -> Result<Vec<Match>, DatabaseError>;
     async fn get_matches_by_status(&self, status: MatchStatus)
         -> Result<Vec<Match>, DatabaseError>;
@@ -82,11 +86,8 @@ impl PostgresMatchRepository {
     // Helper function to convert database row to Match
     async fn row_to_match(row: sqlx::postgres::PgRow) -> Result<Match, sqlx::Error> {
         let id: Uuid = row.get("id");
-        let competition_id: Uuid = row.get("competition_id");
-        let competition_type_str: String = row.get("competition_type");
-        let competition_type: palet_shared::CompetitionType =
-            enum_from_db_string(&competition_type_str)
-                .unwrap_or(palet_shared::CompetitionType::Championship);
+        let championship_id: Option<Uuid> = row.get("championship_id");
+        let tournament_id: Option<Uuid> = row.get("tournament_id");
         let journee: Option<i32> = row.get("journee");
         let phase: Option<String> = row.get("phase");
         let round: Option<String> = row.get("round");
@@ -125,8 +126,8 @@ impl PostgresMatchRepository {
 
         Ok(Match {
             id,
-            competition_id,
-            competition_type,
+            championship_id,
+            tournament_id,
             journee,
             phase,
             round,
@@ -160,8 +161,8 @@ impl MatchRepository for PostgresMatchRepository {
     async fn create_match(&self, request: CreateMatchRequest) -> Result<Match, DatabaseError> {
         let match_obj = Match {
             id: Uuid::new_v4(),
-            competition_id: request.competition_id,
-            competition_type: request.competition_type,
+            championship_id: request.championship_id,
+            tournament_id: request.tournament_id,
             journee: request.journee,
             phase: request.phase,
             round: request.round,
@@ -195,7 +196,7 @@ impl MatchRepository for PostgresMatchRepository {
         // Insert into database
         let query = r#"
             INSERT INTO matches (
-                id, competition_id, competition_type, journee, phase, round,
+                id, championship_id, tournament_id, journee, phase, round,
                 team1_id, team2_id, team1_score, team2_score, winner,
                 manches, best_of, current_manche, current_scores, status,
                 verified, verified_by, verified_at, date, time, location,
@@ -212,8 +213,8 @@ impl MatchRepository for PostgresMatchRepository {
 
         let row = sqlx::query(query)
             .bind(match_obj.id)
-            .bind(match_obj.competition_id)
-            .bind(enum_to_db_string(&match_obj.competition_type))
+            .bind(match_obj.championship_id)
+            .bind(match_obj.tournament_id)
             .bind(match_obj.journee)
             .bind(match_obj.phase)
             .bind(match_obj.round)
@@ -268,13 +269,30 @@ impl MatchRepository for PostgresMatchRepository {
         Ok(matches)
     }
 
-    async fn get_matches_by_competition(
+    async fn get_matches_by_championship(
         &self,
-        competition_id: Uuid,
+        championship_id: Uuid,
     ) -> Result<Vec<Match>, DatabaseError> {
-        let query = "SELECT * FROM matches WHERE competition_id = $1 ORDER BY date, journee";
+        let query = "SELECT * FROM matches WHERE championship_id = $1 ORDER BY date, journee";
         let rows = sqlx::query(query)
-            .bind(competition_id)
+            .bind(championship_id)
+            .fetch_all(&*self.pool)
+            .await?;
+
+        let mut matches = Vec::new();
+        for row in rows {
+            matches.push(Self::row_to_match(row).await?);
+        }
+        Ok(matches)
+    }
+
+    async fn get_matches_by_tournament(
+        &self,
+        tournament_id: Uuid,
+    ) -> Result<Vec<Match>, DatabaseError> {
+        let query = "SELECT * FROM matches WHERE tournament_id = $1 ORDER BY date, journee";
+        let rows = sqlx::query(query)
+            .bind(tournament_id)
             .fetch_all(&*self.pool)
             .await?;
 

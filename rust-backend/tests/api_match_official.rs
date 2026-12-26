@@ -16,7 +16,7 @@ use palet_backend::{
     AppState,
 };
 use palet_shared::{
-    ApiResponse, CompetitionType, CreateMatchRequest, MancheScore, Match, MatchStatus, MatchWinner,
+    ApiResponse, CreateMatchRequest, MancheScore, Match, MatchStatus, MatchWinner,
     UpdateMatchRequest, UserStatus,
 };
 use sqlx::postgres::PgPoolOptions;
@@ -48,8 +48,8 @@ fn sample_match(status: MatchStatus) -> Match {
     let now = OffsetDateTime::now_utc();
     Match {
         id: Uuid::new_v4(),
-        competition_id: Uuid::new_v4(),
-        competition_type: CompetitionType::Championship,
+        championship_id: Some(Uuid::new_v4()),
+        tournament_id: None,
         journee: Some(1),
         phase: None,
         round: None,
@@ -83,8 +83,8 @@ impl MatchRepository for MockMatchRepository {
         let now = OffsetDateTime::now_utc();
         let m = Match {
             id: Uuid::new_v4(),
-            competition_id: request.competition_id,
-            competition_type: request.competition_type,
+            championship_id: request.championship_id,
+            tournament_id: request.tournament_id,
             journee: request.journee,
             phase: request.phase,
             round: request.round,
@@ -128,16 +128,30 @@ impl MatchRepository for MockMatchRepository {
         Ok(self.matches.lock().unwrap().clone())
     }
 
-    async fn get_matches_by_competition(
+    async fn get_matches_by_championship(
         &self,
-        competition_id: Uuid,
+        championship_id: Uuid,
     ) -> Result<Vec<Match>, DatabaseError> {
         Ok(self
             .matches
             .lock()
             .unwrap()
             .iter()
-            .filter(|m| m.competition_id == competition_id)
+            .filter(|m| m.championship_id == Some(championship_id))
+            .cloned()
+            .collect())
+    }
+
+    async fn get_matches_by_tournament(
+        &self,
+        tournament_id: Uuid,
+    ) -> Result<Vec<Match>, DatabaseError> {
+        Ok(self
+            .matches
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|m| m.tournament_id == Some(tournament_id))
             .cloned()
             .collect())
     }

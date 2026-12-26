@@ -1593,18 +1593,31 @@ pub async fn admin_create_match(
     request: web::Json<CreateMatchRequest>,
 ) -> HttpResponse {
     let request = request.into_inner();
+    // Règle métier : exactement un parent (championnat OU tournoi).
+    if let Err(msg) = request.validate_parent() {
+        return bad_request(msg);
+    }
     if let Err(e) = validate_create_match(request.team1_id, request.team2_id, request.best_of) {
         return rules_error(e);
     }
-    match state
-        .db
-        .competitions
-        .get_competition(request.competition_id)
-        .await
-    {
-        Ok(Some(_)) => {}
-        Ok(None) => return not_found("Compétition introuvable"),
-        Err(e) => return db_error_response(e, "lecture compétition"),
+    if let Some(championship_id) = request.championship_id {
+        match state
+            .db
+            .championships
+            .get_championship(championship_id)
+            .await
+        {
+            Ok(Some(_)) => {}
+            Ok(None) => return not_found("Championnat introuvable"),
+            Err(e) => return db_error_response(e, "lecture championnat"),
+        }
+    }
+    if let Some(tournament_id) = request.tournament_id {
+        match state.db.competitions.get_competition(tournament_id).await {
+            Ok(Some(_)) => {}
+            Ok(None) => return not_found("Tournoi introuvable"),
+            Err(e) => return db_error_response(e, "lecture tournoi"),
+        }
     }
     for team_id in [request.team1_id, request.team2_id] {
         match state.db.teams.get_team(team_id).await {

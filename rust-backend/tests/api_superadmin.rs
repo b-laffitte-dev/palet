@@ -1315,8 +1315,7 @@ async fn crud_matchs_complet_avec_regles_metier() {
 
     let match_body = |t1: Uuid, t2: Uuid, comp: Uuid| {
         json!({
-            "competition_id": comp,
-            "competition_type": "cup",
+            "tournament_id": comp,
             "team1_id": t1,
             "team2_id": t2,
             "date": "2026-12-01T10:00:00Z",

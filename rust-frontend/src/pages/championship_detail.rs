@@ -48,7 +48,7 @@ pub fn ChampionnatDetail(id: String) -> Element {
             let api = api.clone();
             async move {
                 match champ_id {
-                    Some(u) => api.get_matches_by_competition(u).await,
+                    Some(u) => api.get_matches_by_championship(u).await,
                     None => Ok(Vec::new()),
                 }
             }

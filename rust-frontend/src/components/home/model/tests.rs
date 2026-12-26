@@ -72,8 +72,8 @@ fn club(id: Uuid, name: &str, city: &str) -> Club {
 fn live_match(team1: Uuid, team2: Uuid) -> Match {
     Match {
         id: Uuid::new_v4(),
-        competition_id: Uuid::new_v4(),
-        competition_type: CompetitionType::Championship,
+        championship_id: Some(Uuid::new_v4()),
+        tournament_id: None,
         journee: Some(12),
         phase: Some("Finale".to_string()),
         round: None,

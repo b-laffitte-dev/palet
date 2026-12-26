@@ -1,5 +1,5 @@
 use super::*;
-use palet_shared::{CompetitionType, MatchStatus};
+use palet_shared::MatchStatus;
 
 fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc()
@@ -9,8 +9,8 @@ fn test_match() -> Match {
     let t = now();
     Match {
         id: Uuid::new_v4(),
-        competition_id: Uuid::new_v4(),
-        competition_type: CompetitionType::Tournament,
+        championship_id: None,
+        tournament_id: Some(Uuid::new_v4()),
         journee: Some(3),
         phase: None,
         round: None,

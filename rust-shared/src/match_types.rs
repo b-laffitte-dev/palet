@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::competition::CompetitionType;
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MatchStatus {
@@ -64,8 +62,13 @@ impl std::str::FromStr for MatchStatus {
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct Match {
     pub id: Uuid,
-    pub competition_id: Uuid,
-    pub competition_type: CompetitionType,
+    /// Parent championnat (NULL si le match appartient à un tournoi).
+    /// Règle métier : exactement un des deux parents est renseigné.
+    pub championship_id: Option<Uuid>,
+    /// Parent tournoi/compétition événement (NULL si le match appartient à
+    /// un championnat). Règle métier : exactement un des deux parents est
+    /// renseigné.
+    pub tournament_id: Option<Uuid>,
     pub journee: Option<i32>,
     pub phase: Option<String>,
     pub round: Option<String>,
@@ -108,6 +111,26 @@ pub struct Match {
     pub started_at: Option<OffsetDateTime>,
     #[serde(default, with = "crate::serde_option_rfc3339")]
     pub ended_at: Option<OffsetDateTime>,
+}
+
+impl Match {
+    /// Vrai si ce match appartient à un championnat.
+    #[must_use]
+    pub fn is_championship_match(&self) -> bool {
+        self.championship_id.is_some()
+    }
+
+    /// Vrai si ce match appartient à un tournoi (compétition événement).
+    #[must_use]
+    pub fn is_tournament_match(&self) -> bool {
+        self.tournament_id.is_some()
+    }
+
+    /// Identifiant du parent (championnat ou tournoi), quel que soit le type.
+    #[must_use]
+    pub fn parent_id(&self) -> Option<Uuid> {
+        self.championship_id.or(self.tournament_id)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
@@ -237,8 +260,10 @@ pub struct UpsertMatchSheetRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct CreateMatchRequest {
-    pub competition_id: Uuid,
-    pub competition_type: CompetitionType,
+    /// Parent championnat (à renseigner OU `tournament_id`, pas les deux).
+    pub championship_id: Option<Uuid>,
+    /// Parent tournoi (à renseigner OU `championship_id`, pas les deux).
+    pub tournament_id: Option<Uuid>,
     pub team1_id: Uuid,
     pub team2_id: Uuid,
     #[serde(with = "time::serde::rfc3339")]
@@ -248,6 +273,24 @@ pub struct CreateMatchRequest {
     pub phase: Option<String>,
     pub round: Option<String>,
     pub best_of: Option<i32>,
+}
+
+impl CreateMatchRequest {
+    /// Valide la règle métier « exactement un parent » (championnat OU
+    /// tournoi). Retourne un message d'erreur pour un 400 si violée.
+    pub fn validate_parent(&self) -> Result<(), String> {
+        match (self.championship_id, self.tournament_id) {
+            (Some(_), None) | (None, Some(_)) => Ok(()),
+            (None, None) => Err(
+                "Un match doit être lié à un championnat (championship_id) ou à un tournoi (tournament_id)"
+                    .to_string(),
+            ),
+            (Some(_), Some(_)) => Err(
+                "Un match ne peut pas être lié à la fois à un championnat et à un tournoi"
+                    .to_string(),
+            ),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]

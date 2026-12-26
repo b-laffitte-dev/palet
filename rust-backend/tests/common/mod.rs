@@ -196,12 +196,18 @@ pub fn sample_championship(id: Uuid, name: &str, organizer_id: Uuid) -> Champion
     }
 }
 
-pub fn sample_match(id: Uuid, competition_id: Uuid, team1_id: Uuid, team2_id: Uuid) -> Match {
+pub fn sample_match(
+    id: Uuid,
+    championship_id: Option<Uuid>,
+    tournament_id: Option<Uuid>,
+    team1_id: Uuid,
+    team2_id: Uuid,
+) -> Match {
     let now = OffsetDateTime::now_utc();
     Match {
         id,
-        competition_id,
-        competition_type: CompetitionType::Tournament,
+        championship_id,
+        tournament_id,
         journee: None,
         phase: None,
         round: None,
@@ -1275,7 +1281,8 @@ impl MatchRepository for MockMatchRepository {
     async fn create_match(&self, request: CreateMatchRequest) -> Result<Match, DatabaseError> {
         let m = sample_match(
             Uuid::new_v4(),
-            request.competition_id,
+            request.championship_id,
+            request.tournament_id,
             request.team1_id,
             request.team2_id,
         );
@@ -1294,11 +1301,31 @@ impl MatchRepository for MockMatchRepository {
     async fn get_matches(&self) -> Result<Vec<Match>, DatabaseError> {
         Ok(self.items.lock().unwrap().clone())
     }
-    async fn get_matches_by_competition(
+    async fn get_matches_by_championship(
         &self,
-        _competition_id: Uuid,
+        championship_id: Uuid,
     ) -> Result<Vec<Match>, DatabaseError> {
-        unimplemented!()
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|m| m.championship_id == Some(championship_id))
+            .cloned()
+            .collect())
+    }
+    async fn get_matches_by_tournament(
+        &self,
+        tournament_id: Uuid,
+    ) -> Result<Vec<Match>, DatabaseError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|m| m.tournament_id == Some(tournament_id))
+            .cloned()
+            .collect())
     }
     async fn get_matches_by_status(
         &self,

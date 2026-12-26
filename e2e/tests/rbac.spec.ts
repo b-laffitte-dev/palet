@@ -875,23 +875,22 @@ test.describe('RBAC espace fédéral (API /divisions)', () => {
 // complétion, PUT) -> pré-checks métier avant toute écriture.
 // ---------------------------------------------------------------------------
 
-async function seedCompetitionAndTeams(request: APIRequestContext) {
-  // Le payload envoie competition_type: 'championship' : l'id doit venir de
-  // /championnats (table championships), pas de /competitions (tournois & co),
-  // sinon le trigger d'intégrité référentielle (migration 0015) bloque l'insert.
+async function seedChampionshipAndTeams(request: APIRequestContext) {
+  // Règle métier (migration 0019) : un match est lié à un championnat
+  // (championship_id -> table championships) OU à un tournoi
+  // (tournament_id -> table competitions). Ici on cible un championnat.
   const champRes = await request.get(`${API}/championnats`);
   const champJson: any = await champRes.json();
   const championnats: any[] = champJson?.data?.data ?? champJson?.data ?? [];
   const teamsRes = await request.get(`${API}/equipes`);
   const teamsJson: any = await teamsRes.json();
   const teams: any[] = teamsJson?.data?.data ?? teamsJson?.data ?? [];
-  return { competitionId: championnats[0]?.id, teamIds: teams.map((t: any) => t.id) };
+  return { championshipId: championnats[0]?.id, teamIds: teams.map((t: any) => t.id) };
 }
 
-function matchPayload(competitionId: string, team1: string, team2: string, bestOf?: number) {
+function matchPayload(championshipId: string, team1: string, team2: string, bestOf?: number) {
   return {
-    competition_id: competitionId,
-    competition_type: 'championship',
+    championship_id: championshipId,
     team1_id: team1,
     team2_id: team2,
     date: '2026-06-01T15:00:00Z',
@@ -907,17 +906,17 @@ test.describe('issue #35 : validation du cycle de vie des matchs', () => {
   test('création invalide -> 400/404 (self-match, best_of, ids inconnus), valide -> 201', async ({ request }) => {
     const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
     const h = { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' };
-    const { competitionId, teamIds } = await seedCompetitionAndTeams(request);
-    expect(competitionId).toBeTruthy();
+    const { championshipId, teamIds } = await seedChampionshipAndTeams(request);
+    expect(championshipId).toBeTruthy();
     expect(teamIds.length).toBeGreaterThanOrEqual(2);
     const [t1, t2] = teamIds;
 
     // self-match (team1 == team2) -> 400
-    let res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(competitionId, t1, t1) });
+    let res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(championshipId, t1, t1) });
     expect(res.status(), await res.text()).toBe(400);
 
     // best_of hors {13, 15} -> 400
-    res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(competitionId, t1, t2, 7) });
+    res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(championshipId, t1, t2, 7) });
     expect(res.status(), await res.text()).toBe(400);
 
     // compétition inconnue -> 404
@@ -925,11 +924,11 @@ test.describe('issue #35 : validation du cycle de vie des matchs', () => {
     expect(res.status(), await res.text()).toBe(404);
 
     // équipe inconnue -> 404
-    res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(competitionId, t1, '00000000-0000-0000-0000-000000000000') });
+    res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(championshipId, t1, '00000000-0000-0000-0000-000000000000') });
     expect(res.status(), await res.text()).toBe(404);
 
     // création valide -> 201
-    res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(competitionId, t1, t2) });
+    res = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(championshipId, t1, t2) });
     expect(res.status(), await res.text()).toBe(201);
     const json: any = await res.json();
     expect(json.success).toBe(true);
@@ -939,10 +938,10 @@ test.describe('issue #35 : validation du cycle de vie des matchs', () => {
   test('manches, complétion et PUT validés (statut, scores, cible, vainqueur, verrouillage)', async ({ request }) => {
     const superAdmin = await ensureSession(request, ACCOUNTS.superAdmin);
     const h = { Authorization: `Bearer ${superAdmin.access}`, 'Content-Type': 'application/json' };
-    const { competitionId, teamIds } = await seedCompetitionAndTeams(request);
+    const { championshipId, teamIds } = await seedChampionshipAndTeams(request);
     const [t1, t2] = teamIds;
 
-    const created = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(competitionId, t1, t2) });
+    const created = await request.post(`${API}/matchs`, { headers: h, data: matchPayload(championshipId, t1, t2) });
     expect(created.status(), await created.text()).toBe(201);
     const matchId = (await created.json()).data.id;
 
@@ -1022,12 +1021,12 @@ test.describe('issue #35 : validation du cycle de vie des matchs', () => {
 test.describe('RBAC feuille de match (API /matchs/{id}/feuille)', () => {
   /// Crée un match jetable (équipes du seed) et retourne sa fiche API.
   async function createDisposableMatch(request: APIRequestContext, h: Record<string, string>) {
-    const { competitionId, teamIds } = await seedCompetitionAndTeams(request);
-    expect(competitionId).toBeTruthy();
+    const { championshipId, teamIds } = await seedChampionshipAndTeams(request);
+    expect(championshipId).toBeTruthy();
     expect(teamIds.length).toBeGreaterThanOrEqual(2);
     const res = await request.post(`${API}/matchs`, {
       headers: h,
-      data: matchPayload(competitionId, teamIds[0], teamIds[1]),
+      data: matchPayload(championshipId, teamIds[0], teamIds[1]),
     });
     expect(res.status(), await res.text()).toBe(201);
     return (await res.json()).data;

@@ -5,8 +5,8 @@
 //! `/championnats`), so this layer is a pure transformation of their data.
 
 use palet_shared::{
-    Championship, ChampionshipClassification, Club, CompetitionType, Division, Match, MatchResult,
-    MatchStatus, MatchWinner, TeamClassificationStatus,
+    Championship, ChampionshipClassification, Club, Division, Match, MatchResult, MatchStatus,
+    MatchWinner, TeamClassificationStatus,
 };
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
@@ -890,28 +890,15 @@ fn build_events(scheduled: &[Match], clubs: &[Club]) -> Vec<EventCard> {
         .map(|m| {
             let (name1, _) = team_label(clubs, &m.team1_id);
             let (name2, _) = team_label(clubs, &m.team2_id);
-            let (tag, tone, action, href) = match m.competition_type {
-                CompetitionType::Championship => (
+            let (tag, tone, action, href) = if m.is_championship_match() {
+                (
                     "CHAMPIONNAT",
                     EventTone::Championship,
                     "Voir le championnat",
                     "/championnats",
-                ),
-                CompetitionType::Tournament => {
-                    ("TOURNOI", EventTone::Open, "Voir les tournois", "/tournois")
-                }
-                CompetitionType::Cup => (
-                    "COUPE",
-                    EventTone::Federal,
-                    "Voir les matchs",
-                    "/championnats",
-                ),
-                CompetitionType::Friendly => (
-                    "MATCH AMICAL",
-                    EventTone::Federal,
-                    "Voir les matchs",
-                    "/championnats",
-                ),
+                )
+            } else {
+                ("TOURNOI", EventTone::Open, "Voir les tournois", "/tournois")
             };
             let mut details = Vec::new();
             if let Some(j) = m.journee {

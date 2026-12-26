@@ -116,8 +116,8 @@ fn fixture_match(id: Uuid, t1: Uuid, t2: Uuid) -> Match {
     let now = OffsetDateTime::now_utc();
     Match {
         id,
-        competition_id: Uuid::new_v4(),
-        competition_type: CompetitionType::Championship,
+        championship_id: Some(Uuid::new_v4()),
+        tournament_id: None,
         journee: Some(1),
         phase: None,
         round: None,
@@ -331,13 +331,23 @@ impl MatchRepository for MockMatchRepository {
     async fn get_matches(&self) -> Result<Vec<Match>, DatabaseError> {
         Ok(self.matches.lock().unwrap().clone())
     }
-    async fn get_matches_by_competition(&self, c: Uuid) -> Result<Vec<Match>, DatabaseError> {
+    async fn get_matches_by_championship(&self, c: Uuid) -> Result<Vec<Match>, DatabaseError> {
         Ok(self
             .matches
             .lock()
             .unwrap()
             .iter()
-            .filter(|m| m.competition_id == c)
+            .filter(|m| m.championship_id == Some(c))
+            .cloned()
+            .collect())
+    }
+    async fn get_matches_by_tournament(&self, t: Uuid) -> Result<Vec<Match>, DatabaseError> {
+        Ok(self
+            .matches
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|m| m.tournament_id == Some(t))
             .cloned()
             .collect())
     }

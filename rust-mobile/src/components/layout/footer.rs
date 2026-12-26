@@ -13,12 +13,26 @@ pub fn Footer() -> Element {
             div { class: "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8",
                 div { class: "flex flex-col md:flex-row justify-between items-center",
                     div { class: "mb-4 md:mb-0",
-                        p { class: "text-brand-green-200 text-sm", "© {year} Palet Vendéen. Tous droits réservés." }
+                        p { class: "text-brand-green-200 text-sm",
+                            "© {year} Palet Vendéen. Tous droits réservés."
+                        }
                     }
                     div { class: "flex space-x-6",
-                        a { class: "text-brand-green-200 hover:text-white transition-colors text-sm", href: "/mentions-legales", "Mentions légales" }
-                        a { class: "text-brand-green-200 hover:text-white transition-colors text-sm", href: "/contact", "Contact" }
-                        a { class: "text-brand-green-200 hover:text-white transition-colors text-sm", href: "https://github.com/b-laffitte-dev/palet", "GitHub" }
+                        a {
+                            class: "text-brand-green-200 hover:text-white transition-colors text-sm",
+                            href: "/mentions-legales",
+                            "Mentions légales &nbsp;"
+                        }
+                        a {
+                            class: "text-brand-green-200 hover:text-white transition-colors text-sm",
+                            href: "/contact",
+                            "Contact &nbsp;"
+                        }
+                        a {
+                            class: "text-brand-green-200 hover:text-white transition-colors text-sm",
+                            href: "https://github.com/b-laffitte-dev/palet",
+                            "GitHub &nbsp;"
+                        }
                     }
                 }
             }

@@ -1,11 +1,11 @@
-//! Match endpoint handlers for Palet Venden
+//! Match endpoint handlers for Palet Vendéen
 //!
 //! Handles all match-related operations with TDD approach
 
 use actix_web::{web, HttpResponse, Responder};
 use palet_shared::{
-    paginate_slice, ApiResponse, CompetitionType, CreateMatchRequest, MancheScore, Match,
-    MatchStatus, MatchWinner, PaginatedResponse, PaginationParams, UpdateMatchRequest,
+    paginate_slice, ApiResponse, CreateMatchRequest, MancheScore, Match, MatchStatus, MatchWinner,
+    PaginatedResponse, PaginationParams, UpdateMatchRequest,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -124,27 +124,27 @@ pub async fn get_match(state: web::Data<AppState>, id: web::Path<Uuid>) -> impl 
     }
 }
 
-/// Get matches by competition
+/// Get matches by championship
 #[utoipa::path(
     get,
-    path = "/matchs/competition/{competition_id}",
+    path = "/matchs/championship/{championship_id}",
     tag = "Matchs",
     params(
-        ("competition_id", description = "Competition ID")
+        ("championship_id", description = "Championship ID")
     ),
     responses(
-        (status = 200, description = "List of matches by competition", body = Vec<Match>),
+        (status = 200, description = "List of matches by championship", body = Vec<Match>),
         (status = 500, description = "Internal server error")
     )
 )]
-pub async fn get_matches_by_competition(
+pub async fn get_matches_by_championship(
     state: web::Data<AppState>,
-    competition_id: web::Path<Uuid>,
+    championship_id: web::Path<Uuid>,
 ) -> impl Responder {
     match state
         .db
         .matches
-        .get_matches_by_competition(*competition_id)
+        .get_matches_by_championship(*championship_id)
         .await
     {
         Ok(matches) => HttpResponse::Ok().json(ApiResponse {
@@ -153,10 +153,49 @@ pub async fn get_matches_by_competition(
             success: true,
         }),
         Err(e) => {
-            log::error!("Failed to get matches by competition: {:?}", e);
+            log::error!("Failed to get matches by championship: {:?}", e);
             HttpResponse::InternalServerError().json(ApiResponse::<()> {
                 data: (),
-                message: Some("Failed to get matches by competition".to_string()),
+                message: Some("Failed to get matches by championship".to_string()),
+                success: false,
+            })
+        }
+    }
+}
+
+/// Get matches by tournament
+#[utoipa::path(
+    get,
+    path = "/matchs/tournament/{tournament_id}",
+    tag = "Matchs",
+    params(
+        ("tournament_id", description = "Tournament ID")
+    ),
+    responses(
+        (status = 200, description = "List of matches by tournament", body = Vec<Match>),
+        (status = 500, description = "Internal server error")
+    )
+)]
+pub async fn get_matches_by_tournament(
+    state: web::Data<AppState>,
+    tournament_id: web::Path<Uuid>,
+) -> impl Responder {
+    match state
+        .db
+        .matches
+        .get_matches_by_tournament(*tournament_id)
+        .await
+    {
+        Ok(matches) => HttpResponse::Ok().json(ApiResponse {
+            data: matches,
+            message: Some("Matchs retrieved successfully".to_string()),
+            success: true,
+        }),
+        Err(e) => {
+            log::error!("Failed to get matches by tournament: {:?}", e);
+            HttpResponse::InternalServerError().json(ApiResponse::<()> {
+                data: (),
+                message: Some("Failed to get matches by tournament".to_string()),
                 success: false,
             })
         }
@@ -228,41 +267,45 @@ pub async fn create_match(
     request: web::Json<CreateMatchRequest>,
 ) -> impl Responder {
     let request = request.into_inner();
-    // Issue #35 : validation avant insertion (pas de FK sur matches).
+    // Règle métier : exactement un parent (championnat OU tournoi).
+    if let Err(msg) = request.validate_parent() {
+        return bad_request(msg);
+    }
+    // Issue #35 : validation avant insertion.
     if let Err(e) = validate_create_match(request.team1_id, request.team2_id, request.best_of) {
         return rules_error_response(e);
     }
-    // Issue #55 : competition_id est polymorphique — 'championship' référence
-    // championships, les autres types référencent competitions (comme l'exige
-    // le trigger SQL). On valide la bonne table pour renvoyer un 404 propre
-    // au lieu de laisser le trigger lever une violation de FK (409).
-    let comp_exists = if matches!(request.competition_type, CompetitionType::Championship) {
+    // Vérification de l'existence du parent (championnat ou tournoi).
+    if let Some(championship_id) = request.championship_id {
         match state
             .db
             .championships
-            .get_championship(request.competition_id)
+            .get_championship(championship_id)
             .await
         {
-            Ok(c) => c.is_some(),
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                return HttpResponse::NotFound().json(ApiResponse::<()> {
+                    data: (),
+                    message: Some("Championnat introuvable".to_string()),
+                    success: false,
+                })
+            }
             Err(e) => return db_error_response(e, "lecture championnat"),
         }
-    } else {
-        match state
-            .db
-            .competitions
-            .get_competition(request.competition_id)
-            .await
-        {
-            Ok(c) => c.is_some(),
-            Err(e) => return db_error_response(e, "lecture compétition"),
+    }
+    if let Some(tournament_id) = request.tournament_id {
+        match state.db.competitions.get_competition(tournament_id).await {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                return HttpResponse::NotFound().json(ApiResponse::<()> {
+                    data: (),
+                    message: Some("Tournoi introuvable".to_string()),
+                    success: false,
+                })
+            }
+            Err(e) => return db_error_response(e, "lecture tournoi"),
         }
-    };
-    if !comp_exists {
-        return HttpResponse::NotFound().json(ApiResponse::<()> {
-            data: (),
-            message: Some("Compétition introuvable".to_string()),
-            success: false,
-        });
     }
     for team_id in [request.team1_id, request.team2_id] {
         let team = match state.db.teams.get_team(team_id).await {

@@ -613,8 +613,8 @@ impl MatchRepository for MockMatchRepository {
         let now = OffsetDateTime::now_utc();
         let m = Match {
             id: Uuid::new_v4(),
-            competition_id: request.competition_id,
-            competition_type: request.competition_type,
+            championship_id: request.championship_id,
+            tournament_id: request.tournament_id,
             journee: request.journee,
             phase: request.phase,
             round: request.round,
@@ -655,16 +655,29 @@ impl MatchRepository for MockMatchRepository {
     async fn get_matches(&self) -> Result<Vec<Match>, DatabaseError> {
         Ok(self.matches.lock().unwrap().clone())
     }
-    async fn get_matches_by_competition(
+    async fn get_matches_by_championship(
         &self,
-        competition_id: Uuid,
+        championship_id: Uuid,
     ) -> Result<Vec<Match>, DatabaseError> {
         Ok(self
             .matches
             .lock()
             .unwrap()
             .iter()
-            .filter(|m| m.competition_id == competition_id)
+            .filter(|m| m.championship_id == Some(championship_id))
+            .cloned()
+            .collect())
+    }
+    async fn get_matches_by_tournament(
+        &self,
+        tournament_id: Uuid,
+    ) -> Result<Vec<Match>, DatabaseError> {
+        Ok(self
+            .matches
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|m| m.tournament_id == Some(tournament_id))
             .cloned()
             .collect())
     }
@@ -1188,8 +1201,8 @@ async fn competition_inscription_confirmation_et_generation_calendrier() {
     let body: ApiResponse<Vec<Match>> = test::read_body_json(resp).await;
     assert_eq!(body.data.len(), 6, "4 équipes -> 6 matchs round-robin");
     for m in &body.data {
-        assert_eq!(m.competition_id, comp_id);
-        assert_eq!(m.competition_type, CompetitionType::Tournament);
+        assert_eq!(m.tournament_id, Some(comp_id));
+        assert_eq!(m.championship_id, None);
         assert_eq!(m.best_of, Some(13));
     }
 }

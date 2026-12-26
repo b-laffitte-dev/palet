@@ -69,8 +69,8 @@ pub async fn generate_matches(
     for (index, (team1_id, team2_id)) in pairs.into_iter().enumerate() {
         let journee = (index as i32) + 1;
         let request = CreateMatchRequest {
-            competition_id,
-            competition_type: event.competition_type.clone(),
+            championship_id: None,
+            tournament_id: Some(competition_id),
             team1_id,
             team2_id,
             date: base_date + Duration::days((index as i64) * 7),
