@@ -7,6 +7,34 @@ import { API, ACCOUNTS, ensureSession, promote, seedSession, sessionFor, session
 // Comptes : voir tests/session.ts (promus via l'API admin, mot de passe commun).
 // ---------------------------------------------------------------------------
 
+/// Migration 0018 (Fédération → Ligue → Division) : les créations de club,
+/// division et championnat exigent un `league_id` existant. Résout la première
+/// ligue existante, ou en crée une (avec sa fédération) à la volée.
+async function ensureLeagueId(
+  request: APIRequestContext,
+  h: Record<string, string>,
+): Promise<string> {
+  const jsonHeaders = { ...h, 'Content-Type': 'application/json' };
+  const list = await request.get(`${API}/admin/leagues`, { headers: h });
+  const leagues = (await list.json())?.data ?? [];
+  if (Array.isArray(leagues) && leagues.length > 0) return leagues[0].id;
+  const fedsRes = await request.get(`${API}/admin/federations`, { headers: h });
+  const feds = (await fedsRes.json())?.data ?? [];
+  let fedId = Array.isArray(feds) && feds.length > 0 ? feds[0].id : null;
+  if (!fedId) {
+    const res = await request.post(`${API}/admin/federations`, {
+      headers: jsonHeaders,
+      data: { name: `E2E Féd Ligue ${Date.now()}` },
+    });
+    fedId = (await res.json()).data.id;
+  }
+  const res = await request.post(`${API}/admin/leagues`, {
+    headers: jsonHeaders,
+    data: { name: `E2E Ligue ${Date.now()}`, federation_id: fedId },
+  });
+  return (await res.json()).data.id;
+}
+
 test.describe('API /admin (super admin uniquement)', () => {
   test('GET /admin/users sans token -> 401', async ({ request }) => {
     const res = await request.get(`${API}/admin/users`);
@@ -142,6 +170,7 @@ test.describe('API /admin CRUD (super admin uniquement)', () => {
     '/admin/users',
     '/admin/clubs',
     '/admin/federations',
+    '/admin/leagues',
     '/admin/divisions',
     '/admin/joueurs',
     '/admin/equipes',
@@ -298,8 +327,8 @@ test.describe('garde de route par rôle (UI)', () => {
     await expect(page.locator('#main')).toContainText(/administration/i, { timeout: 15_000 });
     await expect(page.locator('#main')).toContainText(ACCOUNTS.superAdmin.email, { timeout: 15_000 });
     const text = await page.locator('#main').innerText();
-    // les 10 onglets CRUD de l'espace super admin
-    for (const label of ['Utilisateurs', 'Clubs', 'Fédérations', 'Divisions', 'Joueurs', 'Équipes', 'Tournois', 'Championnats', 'Matchs', 'Actualités']) {
+    // les 11 onglets CRUD de l'espace super admin
+    for (const label of ['Utilisateurs', 'Clubs', 'Fédérations', 'Ligues', 'Divisions', 'Joueurs', 'Équipes', 'Tournois', 'Championnats', 'Matchs', 'Actualités']) {
       expect(text).toContain(label);
     }
     // lien Administration présent dans la navigation
@@ -320,6 +349,14 @@ test.describe('garde de route par rôle (UI)', () => {
     expect(fedRes.status(), await fedRes.text()).toBe(201);
     const fedId = (await fedRes.json()).data.id;
 
+    // Migration 0018 : le club exige un `league_id` existant.
+    const leagueRes = await request.post(`${API}/admin/leagues`, {
+      headers: { ...h, 'Content-Type': 'application/json' },
+      data: { name: `E2E Ligue ${suffix}`, federation_id: fedId },
+    });
+    expect(leagueRes.status(), await leagueRes.text()).toBe(201);
+    const leagueId = (await leagueRes.json()).data.id;
+
     const clubName = `E2E Club ${suffix}`;
     const clubRes = await request.post(`${API}/admin/clubs`, {
       headers: h,
@@ -327,7 +364,7 @@ test.describe('garde de route par rôle (UI)', () => {
         name: clubName,
         code: `E2E${suffix}`,
         city: 'Niort',
-        league: 'Deux-Sèvres',
+        league_id: leagueId,
         division_ids: [],
         federation_id: fedId,
       },
@@ -353,6 +390,7 @@ test.describe('garde de route par rôle (UI)', () => {
       await expect(federationSelect).toHaveValue(fedId, { timeout: 10_000 });
     } finally {
       await request.delete(`${API}/admin/clubs/${clubId}`, { headers: h });
+      await request.delete(`${API}/admin/leagues/${leagueId}`, { headers: h });
       await request.delete(`${API}/admin/federations/${fedId}`, { headers: h });
     }
   });
@@ -652,7 +690,7 @@ test.describe('RBAC espace club (API /clubs)', () => {
     const joueur = await sessionFor(request, 'joueur');
     const res = await request.post(`${API}/clubs`, {
       headers: { Authorization: `Bearer ${joueur.access}`, 'Content-Type': 'application/json' },
-      data: { name: 'Club Interdit', code: 'INT', city: 'Niort', league: 'D1', division_ids: [], federation_id: '00000000-0000-0000-0000-000000000000' },
+      data: { name: 'Club Interdit', code: 'INT', city: 'Niort', league_id: '00000000-0000-0000-0000-000000000000', division_ids: [], federation_id: '00000000-0000-0000-0000-000000000000' },
     });
     expect(res.status()).toBe(403);
   });
@@ -773,7 +811,7 @@ test.describe('issue #34 : suspension révoque l\'accès immédiat (access token
     // fan : POST /divisions (réservé fédération+) -> 403
     const before = await request.post(`${API}/divisions`, {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      data: { name: `E2E34${Date.now() % 100000}`, league: 'TEST', season: '2026-2027' },
+      data: { name: `E2E34${Date.now() % 100000}`, league_id: '00000000-0000-0000-0000-000000000000', season: '2026-2027' },
     });
     expect(before.status()).toBe(403);
 
@@ -783,11 +821,18 @@ test.describe('issue #34 : suspension révoque l\'accès immédiat (access token
       data: { role: 'federation' },
     });
     expect(promo.status()).toBe(200);
+    // Migration 0018 : la création exige un `league_id` existant.
+    const leagueId = await ensureLeagueId(request, h);
     const after = await request.post(`${API}/divisions`, {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      data: { name: `E2E34${Date.now() % 100000}`, league: 'TEST', season: '2026-2027' },
+      data: { name: `E2E34${Date.now() % 100000}`, league_id: leagueId, season: '2026-2027' },
     });
     expect(after.status(), await after.text()).toBeLessThan(300);
+    // Nettoyage : la division créée puis la ligue si elle a été créée à la volée.
+    const created = (await after.json()).data;
+    await request.delete(`${API}/divisions/${created.id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
   });
 });
 
@@ -816,7 +861,7 @@ test.describe('RBAC espace fédéral (API /divisions)', () => {
     const h = { Authorization: `Bearer ${joueur.access}` };
     const post = await request.post(`${API}/divisions`, {
       headers: { ...h, 'Content-Type': 'application/json' },
-      data: { name: `E2E${Date.now() % 100000}`, league: 'TEST', season: '2026-2027' },
+      data: { name: `E2E${Date.now() % 100000}`, league_id: '00000000-0000-0000-0000-000000000000', season: '2026-2027' },
     });
     expect(post.status(), await post.text()).toBe(403);
 

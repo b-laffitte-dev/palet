@@ -61,6 +61,17 @@ test.beforeAll(async ({ request }) => {
     fedId = (await res.json()).data.id;
   }
   ids.federation = fedId;
+  // Migration 0018 (Fédération → Ligue → Division) : les créations de club,
+  // division et championnat exigent une ligue existante (`league_id`).
+  let leagueId = await firstId(request, '/admin/leagues', h);
+  if (!leagueId) {
+    const res = await request.post(`${API}/admin/leagues`, {
+      headers: { ...auth(superAdmin), 'Content-Type': 'application/json' },
+      data: { name: `E2E Ligue Seed ${Date.now()}`, federation_id: fedId },
+    });
+    leagueId = (await res.json()).data.id;
+  }
+  ids.league = leagueId;
   ids.superAdmin = JSON.parse(superAdmin.user).id;
 });
 
@@ -82,6 +93,7 @@ const listEndpoints = [
   '/equipes',
   '/matchs',
   '/actualites',
+  '/leagues',
   '/recherche?q=palet',
 ];
 
@@ -118,8 +130,9 @@ const detailEndpoints: Array<[string, () => string | null]> = [
   ['/matchs/{id}', () => ids.match],
   ['/matchs/competition/{id}', () => ids.competition],
   ['/championnats/{id}', () => ids.championnat],
-  ['/championnats/league/D1', () => 'D1'],
+  ['/championnats/league/{id}', () => ids.league],
   ['/championnats/season/2025-2026', () => '2025-2026'],
+  ['/leagues/{id}', () => ids.league],
   ['/joueurs/{id}', () => ids.joueur],
   ['/equipes/{id}', () => teamIds[0] ?? null],
   ['/equipes/{id}/effectif', () => teamIds[0] ?? null],
@@ -237,7 +250,7 @@ function bodies(): Record<string, any> {
   return {
     club: {
       name: 'E2E Club', code: `E2E${Date.now()}`, city: 'Niort',
-      league: 'D1', division_ids: [], federation_id: ids.federation ?? UUID0,
+      league_id: ids.league ?? UUID0, division_ids: [], federation_id: ids.federation ?? UUID0,
     },
     match: {
       competition_id: comp, competition_type: 'tournament',
@@ -247,7 +260,7 @@ function bodies(): Record<string, any> {
     matchUpdate: { team1_score: 13, team2_score: 7 },
     manche: { team1_score: 5, team2_score: 1, current_manche: 0 },
     championnat: {
-      name: `E2E Champ ${Date.now()}`, season: '2026-2027', league: 'D1',
+      name: `E2E Champ ${Date.now()}`, season: '2026-2027', league_id: ids.league ?? UUID0,
       divisions: ['D1'], total_journees: 9,
       classification_rules: { primary: 'points', secondary: 'diff', tertiary: 'points_for' },
       organizer_id: ids.superAdmin ?? UUID0,
@@ -267,7 +280,7 @@ function bodies(): Record<string, any> {
     },
     inscrire: { team_id: t1 },
     actualite: { title: `E2E Actu ${Date.now()}`, content: 'contenu de test', published: true },
-    division: { name: `E2E${Date.now() % 100000}`, league: 'TEST', season: '2026-2027' },
+    division: { name: `E2E${Date.now() % 100000}`, league_id: ids.league ?? UUID0, season: '2026-2027' },
     role: { role: 'fan' },
     status: { status: 'active' },
     adminUser: {
@@ -276,8 +289,10 @@ function bodies(): Record<string, any> {
     },
     adminUserUpdate: { first_name: 'AdminMAJ' },
     federation: { name: `E2E Féd ${Date.now()}` },
+    league: { name: `E2E Ligue ${Date.now()}`, federation_id: ids.federation ?? UUID0 },
     updClub: { name: `E2E Club MAJ ${Date.now()}` },
     updFederation: { name: `E2E Féd MAJ ${Date.now()}` },
+    updLeague: { name: `E2E Ligue MAJ ${Date.now()}` },
     updDivision: { name: 'E2EDIVMAJ' },
     updTeam: { name: `E2E Team MAJ ${Date.now()}` },
     updChamp: { name: `E2E Champ MAJ ${Date.now()}` },
@@ -353,6 +368,11 @@ const protectedEndpoints: Array<[string, string, string | null]> = [
   ['GET', `/admin/federations/${UUID0}`, null],
   ['PUT', `/admin/federations/${UUID0}`, 'updFederation'],
   ['DELETE', `/admin/federations/${UUID0}`, null],
+  ['GET', '/admin/leagues', null],
+  ['POST', '/admin/leagues', 'league'],
+  ['GET', `/admin/leagues/${UUID0}`, null],
+  ['PUT', `/admin/leagues/${UUID0}`, 'updLeague'],
+  ['DELETE', `/admin/leagues/${UUID0}`, null],
   ['GET', '/admin/divisions', null],
   ['POST', '/admin/divisions', 'division'],
   ['GET', `/admin/divisions/${UUID0}`, null],
@@ -426,7 +446,7 @@ test.describe('CRUD authentifié (super admin)', () => {
     // Créer une division et un club de test
     const divCreate = await request.post(`${API}/admin/divisions`, {
       headers: h,
-      data: { name: `E2E${Date.now() % 100000}`, league: 'TEST-DIV', season: '2026-2027' },
+      data: { name: `E2E${Date.now() % 100000}`, league_id: ids.league ?? UUID0, season: '2026-2027' },
     });
     expect(divCreate.status(), await divCreate.text()).toBeLessThan(300);
     const divisionId = (await divCreate.json()).data.id;
@@ -435,7 +455,7 @@ test.describe('CRUD authentifié (super admin)', () => {
       headers: h,
       data: {
         name: 'E2E Club Div', code: `DIV${Date.now()}`, city: 'Niort',
-        league: 'TEST-DIV', division_ids: [], federation_id: ids.federation ?? UUID0,
+        league_id: ids.league ?? UUID0, division_ids: [], federation_id: ids.federation ?? UUID0,
       },
     });
     expect(clubCreate.status(), await clubCreate.text()).toBeLessThan(300);
@@ -658,6 +678,19 @@ test.describe('CRUD authentifié (super admin)', () => {
     const upd = await request.put(`${API}/admin/federations/${id}`, { headers: h, data: { description: 'maj e2e' } });
     expect(upd.status(), await upd.text()).toBeLessThan(300);
     const del = await request.delete(`${API}/admin/federations/${id}`, { headers: auth(superAdmin) });
+    expect(del.status(), await del.text()).toBeLessThan(300);
+  });
+
+  test('admin ligues : create -> get -> update -> delete', async ({ request }) => {
+    const h = { ...auth(superAdmin), 'Content-Type': 'application/json' };
+    const create = await request.post(`${API}/admin/leagues`, { headers: h, data: bodies().league });
+    expect(create.status(), await create.text()).toBeLessThan(300);
+    const id = (await create.json()).data.id;
+    expect((await request.get(`${API}/admin/leagues/${id}`, { headers: auth(superAdmin) })).status()).toBe(200);
+    const upd = await request.put(`${API}/admin/leagues/${id}`, { headers: h, data: bodies().updLeague });
+    expect(upd.status(), await upd.text()).toBeLessThan(300);
+    // Ligue sans ressources liées : suppression OK.
+    const del = await request.delete(`${API}/admin/leagues/${id}`, { headers: auth(superAdmin) });
     expect(del.status(), await del.text()).toBeLessThan(300);
   });
 
@@ -1001,7 +1034,7 @@ test.describe('issues #44-#54 : validations et codes HTTP', () => {
   const h = () => ({ ...auth(superAdmin), 'Content-Type': 'application/json' });
 
   test('issue #44 : POST /admin/clubs, fédération inconnue -> 404, valide -> 201 persistée', async ({ request }) => {
-    const base = { name: 'E2E Club Fed', code: `FED${Date.now()}`, city: 'Niort', league: 'D1', division_ids: [] };
+    const base = { name: 'E2E Club Fed', code: `FED${Date.now()}`, city: 'Niort', league_id: ids.league ?? UUID0, division_ids: [] };
     const ko = await request.post(`${API}/admin/clubs`, {
       headers: h(), data: { ...base, federation_id: UUID0 },
     });
@@ -1020,7 +1053,7 @@ test.describe('issues #44-#54 : validations et codes HTTP', () => {
 
   test('issue #45 : deux clubs avec le même code -> le 2e est en 409', async ({ request }) => {
     const code = `DUP${Date.now()}`;
-    const body = { name: 'Club A', code, city: 'Niort', league: 'D1', division_ids: [], federation_id: ids.federation };
+    const body = { name: 'Club A', code, city: 'Niort', league_id: ids.league ?? UUID0, division_ids: [], federation_id: ids.federation };
     const first = await request.post(`${API}/admin/clubs`, { headers: h(), data: body });
     expect(first.status(), await first.text()).toBeLessThan(300);
     const second = await request.post(`${API}/admin/clubs`, { headers: h(), data: { ...body, name: 'Club B' } });

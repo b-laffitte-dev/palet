@@ -22,6 +22,11 @@ Vendée (85) est retirée des données et des documents. Le palet : jeu de préc
 dans `rust-backend/src/services/palet_rules_service.rs`.
 
 Hiérarchie : FNSMR (national) → **CDSMR 79 (Deux-Sèvres)** → 100+ clubs locaux du 79.
+Depuis la migration `0018_leagues.sql` (hiérarchie **Fédération → Ligue →
+Division**) : table `leagues` rattachée à `federations` (`federation_id`,
+NULL possible) ; `divisions`, `clubs` et `championnats` référencent une ligue
+via `league_id` (NOT NULL, suppression d'une ligue référencée bloquée → 409).
+Le frontend résout les noms de ligues via `GET /leagues` (public).
 
 Classement : **points → différence de points → points marqués (Bp)** — voir
 `ClassificationRules` dans `rust-shared/src/championship_types.rs`.
@@ -98,12 +103,13 @@ Base : `http://localhost:3000` — Swagger UI : `/api-docs`.
 |---|---|
 | Health | `GET /health` |
 | Clubs | `GET /clubs` (connecté : liste complète), `POST /clubs` (fédération+), `GET /clubs/{id}` (connecté ; hors fédération+ limité au club du compte) |
-| Divisions | `GET /divisions`, `GET /divisions/{id}` (connecté, lecture seule), `POST /divisions`, `DELETE /divisions/{id}` (fédération+) |
+| Divisions | `GET /divisions` (filtre `?league_id=`), `GET /divisions/{id}` (connecté, lecture seule), `POST /divisions`, `DELETE /divisions/{id}` (fédération+) |
+| Ligues | `GET /leagues`, `GET /leagues/{id}` (public, référentiel pour résoudre les noms) ; CRUD super admin sous `/admin/leagues` |
 | Matchs | `GET /matchs`, `POST /matchs`, `GET/PUT/DELETE /matchs/{id}`, `GET /matchs/competition/{id}`, `GET /matchs/status/{status}`, `POST /matchs/{id}/start`, `POST /matchs/{id}/complete`, `POST /matchs/{id}/manche` |
-| Championnats | `GET /championnats`, `POST /championnats`, `GET/PUT/DELETE /championnats/{id}`, `GET /championnats/league/{league}`, `GET /championnats/season/{season}`, `POST /championnats/{id}/start`, `POST /championnats/{id}/next-journee`, `GET/PUT /championnats/{id}/classification` |
+| Championnats | `GET /championnats`, `POST /championnats`, `GET/PUT/DELETE /championnats/{id}`, `GET /championnats/league/{league_id}`, `GET /championnats/season/{season}`, `POST /championnats/{id}/start`, `POST /championnats/{id}/next-journee`, `GET/PUT /championnats/{id}/classification` |
 | Auth | `POST /auth/register|login|refresh|logout`, `GET /auth/me` (JWT HS256 + refresh opaque) |
 | Admin (RBAC) | `GET /admin/users`, `PATCH /admin/users/{id}/role`, `PATCH /admin/users/{id}/status` — **super admin uniquement** (`SuperAdminUser`) |
-| Admin (CRUD) | Sous `/admin/*`, **super admin uniquement** : `GET/POST /admin/{users,clubs,federations,divisions,joueurs,equipes,competitions,championnats,matchs,actualites}` + `GET/PUT/DELETE /admin/{...}/{id}` (50 handlers dans `handlers/superadmin_handler.rs`). Anti-verrouillage : jamais modifier son propre rôle/statut ni se supprimer (403). UI : page `/admin` à 10 onglets (`components/admin/*_panel.rs`) |
+| Admin (CRUD) | Sous `/admin/*`, **super admin uniquement** : `GET/POST /admin/{users,clubs,federations,leagues,divisions,joueurs,equipes,competitions,championnats,matchs,actualites}` + `GET/PUT/DELETE /admin/{...}/{id}` (50 handlers dans `handlers/superadmin_handler.rs`). Anti-verrouillage : jamais modifier son propre rôle/statut ni se supprimer (403). UI : page `/admin` à 11 onglets (`components/admin/*_panel.rs`) |
 
 Réponses enveloppées dans `ApiResponse<T>` (palet-shared). Le frontend consomme
 via `rust-frontend/src/services/api.rs` (`ApiResponse<PaginatedResponse<T>>`).
@@ -121,6 +127,8 @@ page `GET /admin` = `pages/admin.rs` (super admin seul). Côté API :
 compte `superadmin@palet-vendeen.fr` (mot de passe `Super@Admin$000000`, inséré par défaut par la migration `0011_seed_superadmin.sql`).
 
 **Fédérations** : CRUD super admin exposé sous `/admin/federations*` (repository `federation_repository.rs`, table `federations`).
+
+**Ligues** (migration 0018) : CRUD super admin sous `/admin/leagues*` (repository `league_repository.rs`, table `leagues`, type `League` dans `palet-shared`) ; lecture publique `GET /leagues` pour résoudre les noms. Les créations de division/club/championnat vérifient l'existence de la ligue (`ensure_league_exists`, 404 sinon — miroir de l'issue #44).
 
 ---
 
@@ -187,8 +195,8 @@ Storybook/Tailwind dans le code.
   (`calculate_team_classification`) selon points → diff → Bp
 - Les types métier sont dans `rust-shared` (`Match`, `Manche`, `Championship`,
   `ChampionshipTeam`, `ChampionshipClassification`, `Competition*`, `User`,
-  `Club`, `Player`, `Team`, `Federation`, `AuthToken`, `ApiResponse`,
-  `PaginatedResponse`…)
+  `Club`, `Player`, `Team`, `Federation`, `League`, `Division`, `AuthToken`,
+  `ApiResponse`, `PaginatedResponse`…)
 
 ---
 

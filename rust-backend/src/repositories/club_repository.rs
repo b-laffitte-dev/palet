@@ -88,7 +88,7 @@ impl PostgresClubRepository {
     async fn fetch_divisions_for_club(&self, club_id: Uuid) -> Result<Vec<Division>, sqlx::Error> {
         let rows = sqlx::query(
             r#"
-            SELECT d.id, d.name, d.league, d.season, d.position, d.created_at, d.updated_at
+            SELECT d.id, d.name, d.league_id, d.season, d.position, d.created_at, d.updated_at
             FROM club_divisions cd
             JOIN divisions d ON d.id = cd.division_id
             WHERE cd.club_id = $1
@@ -104,7 +104,7 @@ impl PostgresClubRepository {
             .map(|row| Division {
                 id: row.get("id"),
                 name: row.get("name"),
-                league: row.get("league"),
+                league_id: row.get("league_id"),
                 season: row.get("season"),
                 position: row.get("position"),
                 created_at: row.get("created_at"),
@@ -123,7 +123,7 @@ impl PostgresClubRepository {
         }
         let rows = sqlx::query(
             r#"
-            SELECT cd.club_id, d.id, d.name, d.league, d.season, d.position, d.created_at, d.updated_at
+            SELECT cd.club_id, d.id, d.name, d.league_id, d.season, d.position, d.created_at, d.updated_at
             FROM club_divisions cd
             JOIN divisions d ON d.id = cd.division_id
             WHERE cd.club_id = ANY($1)
@@ -141,7 +141,7 @@ impl PostgresClubRepository {
             let division = Division {
                 id: row.get("id"),
                 name: row.get("name"),
-                league: row.get("league"),
+                league_id: row.get("league_id"),
                 season: row.get("season"),
                 position: row.get("position"),
                 created_at: row.get("created_at"),
@@ -163,7 +163,7 @@ impl PostgresClubRepository {
         let address: Option<String> = row.get("address");
         let city: String = row.get("city");
         let postal_code: Option<String> = row.get("postal_code");
-        let league: String = row.get("league");
+        let league_id: Uuid = row.get("league_id");
         let federation_id: Option<Uuid> = row.get("federation_id");
         let status_str: String = row.get("status");
         let status: ClubStatus = enum_from_db_string(&status_str).unwrap_or(ClubStatus::Active);
@@ -194,7 +194,7 @@ impl PostgresClubRepository {
             address,
             city,
             postal_code,
-            league,
+            league_id,
             divisions: Vec::new(),
             federation_id,
             status,
@@ -276,7 +276,7 @@ impl ClubRepository for PostgresClubRepository {
         let query = r#"
             INSERT INTO clubs (
                 id, name, nickname, code, logo, address, city, postal_code,
-                league, division, federation_id, status, players_count, teams_count,
+                league_id, division, federation_id, status, players_count, teams_count,
                 contact_email, contact_phone, website, social, created_at, updated_at
             ) VALUES (
                 $1, $2, $3, $4, $5, $6, $7, $8,
@@ -295,7 +295,7 @@ impl ClubRepository for PostgresClubRepository {
             .bind(Option::<String>::None)
             .bind(&request.city)
             .bind(&request.postal_code)
-            .bind(&request.league)
+            .bind(request.league_id)
             .bind(Some(request.federation_id))
             .bind(enum_to_db_string(&ClubStatus::Active))
             .bind(0i32)
@@ -363,7 +363,7 @@ impl ClubRepository for PostgresClubRepository {
                 code = COALESCE($3, code),
                 city = COALESCE($4, city),
                 postal_code = COALESCE($5, postal_code),
-                league = COALESCE($6, league),
+                league_id = COALESCE($6, league_id),
                 federation_id = CASE WHEN $7 THEN $8 ELSE federation_id END,
                 contact_email = COALESCE($9, contact_email),
                 contact_phone = COALESCE($10, contact_phone),
@@ -379,7 +379,7 @@ impl ClubRepository for PostgresClubRepository {
             .bind(request.code)
             .bind(request.city)
             .bind(request.postal_code)
-            .bind(request.league)
+            .bind(request.league_id)
             .bind(has_federation_update)
             .bind(federation_id)
             .bind(request.contact_email)
@@ -485,7 +485,7 @@ impl ClubRepository for PostgresClubRepository {
         let rows = sqlx::query(
             r#"
             SELECT cd.club_id, cd.created_at AS assigned_at,
-                   d.id, d.name, d.league, d.season, d.position, d.created_at, d.updated_at
+                   d.id, d.name, d.league_id, d.season, d.position, d.created_at, d.updated_at
             FROM club_divisions cd
             JOIN divisions d ON d.id = cd.division_id
             WHERE cd.club_id = $1
@@ -503,7 +503,7 @@ impl ClubRepository for PostgresClubRepository {
                 division: Division {
                     id: row.get("id"),
                     name: row.get("name"),
-                    league: row.get("league"),
+                    league_id: row.get("league_id"),
                     season: row.get("season"),
                     position: row.get("position"),
                     created_at: row.get("created_at"),

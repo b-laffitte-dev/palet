@@ -14,6 +14,7 @@ pub mod clubs_panel;
 pub mod competitions_panel;
 pub mod divisions_panel;
 pub mod federations_panel;
+pub mod leagues_panel;
 pub mod matchs_panel;
 pub mod news_panel;
 pub mod panel_helpers;

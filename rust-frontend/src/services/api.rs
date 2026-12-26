@@ -13,10 +13,11 @@
 use palet_shared::{
     ApiResponse, AppNotification, AuthResponse, AuthToken, AvailabilitySummary, Championship,
     ChampionshipClassification, Club, ClubStats, CompetitionEvent, CompetitionStats,
-    CreateDivisionRequest, Division, LoginRequest, Match, MatchAvailability, MatchSheet,
-    NewsArticle, PaginatedResponse, Player, PlayerStats, RefreshTokenRequest, RegisterRequest,
-    Registration, SearchResults, SetAvailabilityRequest, Team, TeamMemberWithPlayer, UnreadCount,
-    UpsertMatchSheetRequest, UserProfile,
+    CreateDivisionRequest, CreateLeagueRequest, Division, League, LoginRequest, Match,
+    MatchAvailability, MatchSheet, NewsArticle, PaginatedResponse, Player, PlayerStats,
+    RefreshTokenRequest, RegisterRequest, Registration, SearchResults, SetAvailabilityRequest,
+    Team, TeamMemberWithPlayer, UnreadCount, UpdateLeagueRequest, UpsertMatchSheetRequest,
+    UserProfile,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -242,24 +243,35 @@ impl ApiService {
         Ok(response.data)
     }
 
-    /// Get championships of a league (département) — GET /championnats/league/{league}
+    /// Get championships of a league — GET /championnats/league/{league_id}
     pub async fn get_championships_by_league(
         &self,
-        league: &str,
+        league_id: uuid::Uuid,
     ) -> Result<Vec<Championship>, String> {
         let response: ApiResponse<Vec<Championship>> = self
-            .get_json(&format!("/championnats/league/{}", url_encode(league)))
+            .get_json(&format!("/championnats/league/{league_id}"))
             .await?;
         Ok(response.data)
     }
 
-    /// Get divisions, optionally filtered by league — GET /divisions?league={league}
+    /// Get all leagues — GET /leagues (référentiel public, migration 0018)
+    ///
+    /// Utilisé pour résoudre les noms de ligues (`league_id` → nom).
+    pub async fn get_leagues(&self) -> Result<Vec<League>, String> {
+        let response: ApiResponse<Vec<League>> = self.get_json("/leagues").await?;
+        Ok(response.data)
+    }
+
+    /// Get divisions, optionally filtered by league — GET /divisions?league_id={league_id}
     ///
     /// Divisions are dynamic: they are created/deleted from the federal
     /// space and listed here ordered by position (tab order on the home page).
-    pub async fn get_divisions(&self, league: Option<&str>) -> Result<Vec<Division>, String> {
-        let path = match league {
-            Some(league) => format!("/divisions?league={}", url_encode(league)),
+    pub async fn get_divisions(
+        &self,
+        league_id: Option<uuid::Uuid>,
+    ) -> Result<Vec<Division>, String> {
+        let path = match league_id {
+            Some(league_id) => format!("/divisions?league_id={league_id}"),
             None => "/divisions".to_string(),
         };
         let response: ApiResponse<Vec<Division>> = self.get_json(&path).await?;
@@ -799,6 +811,33 @@ impl ApiService {
     /// Supprime une fédération — DELETE /admin/federations/{id}
     pub async fn admin_delete_federation(&self, id: uuid::Uuid) -> Result<bool, String> {
         self.admin_delete("federations", id).await
+    }
+
+    /// Liste toutes les ligues — GET /admin/leagues
+    pub async fn admin_list_leagues(&self) -> Result<Vec<League>, String> {
+        self.admin_list("leagues").await
+    }
+
+    /// Crée une ligue — POST /admin/leagues
+    pub async fn admin_create_league(
+        &self,
+        request: &CreateLeagueRequest,
+    ) -> Result<League, String> {
+        self.admin_create("leagues", request).await
+    }
+
+    /// Mise à jour d'une ligue — PUT /admin/leagues/{id}
+    pub async fn admin_update_league(
+        &self,
+        id: uuid::Uuid,
+        request: &UpdateLeagueRequest,
+    ) -> Result<League, String> {
+        self.admin_update("leagues", id, request).await
+    }
+
+    /// Supprime une ligue — DELETE /admin/leagues/{id}
+    pub async fn admin_delete_league(&self, id: uuid::Uuid) -> Result<bool, String> {
+        self.admin_delete("leagues", id).await
     }
 
     /// Liste toutes les divisions — GET /admin/divisions

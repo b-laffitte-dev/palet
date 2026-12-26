@@ -2,7 +2,7 @@ use super::*;
 use std::sync::Mutex;
 
 /// In-memory mock mirroring the Postgres rules: validation, uniqueness per
-/// (league, season, name), auto-incremented position, ordered listing.
+/// (league_id, season, name), auto-incremented position, ordered listing.
 struct MockDivisionRepository {
     divisions: Mutex<Vec<Division>>,
 }
@@ -21,23 +21,24 @@ impl DivisionRepository for MockDivisionRepository {
         &self,
         request: CreateDivisionRequest,
     ) -> Result<Division, DatabaseError> {
-        let (name, league, season) = request
+        let (name, season) = request
             .validated()
             .map_err(DatabaseError::ValidationError)?;
+        let league_id = request.league_id;
 
         let mut divisions = self.divisions.lock().unwrap();
         if divisions
             .iter()
-            .any(|d| d.league == league && d.season == season && d.name == name)
+            .any(|d| d.league_id == league_id && d.season == season && d.name == name)
         {
             return Err(DatabaseError::ValidationError(format!(
-                "La division {name} existe déjà pour {league} (saison {season})"
+                "La division {name} existe déjà pour cette ligue (saison {season})"
             )));
         }
 
         let position = divisions
             .iter()
-            .filter(|d| d.league == league && d.season == season)
+            .filter(|d| d.league_id == league_id && d.season == season)
             .map(|d| d.position)
             .max()
             .unwrap_or(0)
@@ -46,7 +47,7 @@ impl DivisionRepository for MockDivisionRepository {
         let division = Division {
             id: Uuid::new_v4(),
             name,
-            league,
+            league_id,
             season,
             position,
             created_at: now,
@@ -66,14 +67,14 @@ impl DivisionRepository for MockDivisionRepository {
             .cloned())
     }
 
-    async fn get_divisions(&self, league: Option<String>) -> Result<Vec<Division>, DatabaseError> {
+    async fn get_divisions(&self, league_id: Option<Uuid>) -> Result<Vec<Division>, DatabaseError> {
         let mut divisions = self.divisions.lock().unwrap().clone();
-        if let Some(league) = &league {
-            divisions.retain(|d| &d.league == league);
+        if let Some(league_id) = &league_id {
+            divisions.retain(|d| &d.league_id == league_id);
         }
         divisions.sort_by(|a, b| {
-            a.league
-                .cmp(&b.league)
+            a.league_id
+                .cmp(&b.league_id)
                 .then(a.position.cmp(&b.position))
                 .then(a.name.cmp(&b.name))
         });
@@ -85,7 +86,7 @@ impl DivisionRepository for MockDivisionRepository {
         id: Uuid,
         request: UpdateDivisionRequest,
     ) -> Result<Option<Division>, DatabaseError> {
-        let (name, league, season) = request
+        let (name, league_id, season) = request
             .validated()
             .map_err(DatabaseError::ValidationError)?;
         let mut divisions = self.divisions.lock().unwrap();
@@ -95,8 +96,8 @@ impl DivisionRepository for MockDivisionRepository {
         if let Some(n) = name {
             division.name = n;
         }
-        if let Some(l) = league {
-            division.league = l;
+        if let Some(l) = league_id {
+            division.league_id = l;
         }
         if let Some(s) = season {
             division.season = s;
@@ -113,10 +114,20 @@ impl DivisionRepository for MockDivisionRepository {
     }
 }
 
+/// Ligue de test principale (remplace l'ancien texte « Deux-Sèvres »).
+fn league_a() -> Uuid {
+    Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("uuid valide")
+}
+
+/// Autre ligue de test (remplace l'ancien texte « Vendée »).
+fn league_b() -> Uuid {
+    Uuid::parse_str("22222222-2222-2222-2222-222222222222").expect("uuid valide")
+}
+
 fn request(name: &str) -> CreateDivisionRequest {
     CreateDivisionRequest {
         name: name.to_string(),
-        league: "Deux-Sèvres".to_string(),
+        league_id: league_a(),
         season: "2026-2027".to_string(),
     }
 }
@@ -131,7 +142,7 @@ async fn update_division_applies_partial_changes_and_reports_missing() {
             d1.id,
             UpdateDivisionRequest {
                 name: Some(" d5 ".to_string()),
-                league: None,
+                league_id: None,
                 season: None,
             },
         )
@@ -139,7 +150,7 @@ async fn update_division_applies_partial_changes_and_reports_missing() {
         .expect("update")
         .expect("précédemment créé");
     assert_eq!(updated.name, "D5");
-    assert_eq!(updated.league, "Deux-Sèvres");
+    assert_eq!(updated.league_id, league_a());
 
     let missing = repo
         .update_division(
@@ -169,6 +180,12 @@ async fn create_assigns_increasing_positions_per_league_and_season() {
     other_season.season = "2027-2028".to_string();
     let d1_next = repo.create_division(other_season).await.expect("d1 next");
     assert_eq!(d1_next.position, 1);
+
+    // Another league restarts at position 1 too.
+    let mut other_league = request("D1");
+    other_league.league_id = league_b();
+    let d1_other = repo.create_division(other_league).await.expect("d1 other");
+    assert_eq!(d1_other.position, 1);
 }
 
 #[tokio::test]
@@ -179,6 +196,13 @@ async fn create_rejects_duplicate_name_for_same_league_and_season() {
     let err = repo.create_division(request("D1")).await.unwrap_err();
 
     assert!(matches!(err, DatabaseError::ValidationError(_)));
+
+    // Le même nom est accepté dans une autre ligue.
+    let mut other_league = request("D1");
+    other_league.league_id = league_b();
+    repo.create_division(other_league)
+        .await
+        .expect("autre ligue");
 }
 
 #[tokio::test]
@@ -197,16 +221,13 @@ async fn get_divisions_filters_by_league_and_orders_by_position() {
     // (position), not alphabetical order.
     repo.create_division(request("D2")).await.expect("d2");
     repo.create_division(request("D1")).await.expect("d1");
-    let mut vendee = request("D1");
-    vendee.league = "Vendée".to_string();
-    repo.create_division(vendee).await.expect("v d1");
+    let mut other_league = request("D1");
+    other_league.league_id = league_b();
+    repo.create_division(other_league).await.expect("b d1");
 
-    let deux_sevres = repo
-        .get_divisions(Some("Deux-Sèvres".to_string()))
-        .await
-        .expect("list");
+    let league_a_divisions = repo.get_divisions(Some(league_a())).await.expect("list");
 
-    let names: Vec<&str> = deux_sevres.iter().map(|d| d.name.as_str()).collect();
+    let names: Vec<&str> = league_a_divisions.iter().map(|d| d.name.as_str()).collect();
     assert_eq!(names, vec!["D2", "D1"]);
 }
 
@@ -218,7 +239,7 @@ async fn delete_removes_division_and_reports_missing() {
     assert!(repo.delete_division(d1.id).await.expect("delete"));
     assert!(!repo.delete_division(d1.id).await.expect("delete again"));
     assert!(repo
-        .get_divisions(Some("Deux-Sèvres".to_string()))
+        .get_divisions(Some(league_a()))
         .await
         .expect("list")
         .is_empty());

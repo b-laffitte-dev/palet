@@ -5,12 +5,38 @@ use palet_shared::{
 };
 use time::OffsetDateTime;
 
+/// Ids de ligues déterministes pour les tests (remplacent les anciens
+/// textes « Deux-Sèvres » / « Vendée » portés par les fixtures).
+fn home_league_id() -> Uuid {
+    Uuid::from_u128(0x1)
+}
+
+fn vendee_league_id() -> Uuid {
+    Uuid::from_u128(0x2)
+}
+
+fn league_id_of(name: &str) -> Uuid {
+    if name == HOME_LEAGUE {
+        home_league_id()
+    } else {
+        vendee_league_id()
+    }
+}
+
+/// Map `league_id → nom` miroir du référentiel `GET /leagues`.
+fn test_league_names() -> HashMap<Uuid, String> {
+    HashMap::from([
+        (home_league_id(), HOME_LEAGUE.to_string()),
+        (vendee_league_id(), "Vendée".to_string()),
+    ])
+}
+
 fn test_division(name: &str, league: &str) -> Division {
     let now = OffsetDateTime::now_utc();
     Division {
         id: Uuid::new_v4(),
         name: name.to_string(),
-        league: league.to_string(),
+        league_id: league_id_of(league),
         season: "2026-2027".to_string(),
         position: 1,
         created_at: now,
@@ -28,7 +54,7 @@ fn club(id: Uuid, name: &str, city: &str) -> Club {
         address: None,
         city: city.to_string(),
         postal_code: None,
-        league: "Vendée".to_string(),
+        league_id: vendee_league_id(),
         divisions: vec![test_division("D1", "Vendée")],
         federation_id: None,
         status: palet_shared::ClubStatus::Active,
@@ -116,7 +142,7 @@ fn division_in(name: &str, position: i32, league: &str) -> Division {
     Division {
         id: Uuid::new_v4(),
         name: name.to_string(),
-        league: league.to_string(),
+        league_id: league_id_of(league),
         season: "2026-2027".to_string(),
         position,
         created_at: OffsetDateTime::now_utc(),
@@ -160,7 +186,7 @@ fn championship_fixture(divisions: Vec<String>) -> Championship {
         code: None,
         season: "2026-2027".to_string(),
         description: None,
-        league: HOME_LEAGUE.to_string(),
+        league_id: home_league_id(),
         divisions,
         total_journees: 14,
         journee_duration: None,
@@ -206,7 +232,8 @@ fn standings_map_zones_and_stats() {
         teams: vec![team],
     }];
 
-    let divisions = resolve_divisions(&[], None, &classification);
+    let league_names = test_league_names();
+    let divisions = resolve_divisions(&[], None, &classification, &league_names);
     let mut by_league = HashMap::new();
     by_league.insert(String::new(), classification.clone());
     let (title, subtitle, tabs) = build_tabs(&divisions, &by_league, &clubs, None);
@@ -255,7 +282,8 @@ fn tabs_follow_dynamic_divisions_and_allow_empty_classification() {
     }];
     let db = vec![division("D1", 1), division("D2", 2), division("D3", 3)];
 
-    let divisions = resolve_divisions(&db, None, &classification);
+    let league_names = test_league_names();
+    let divisions = resolve_divisions(&db, None, &classification, &league_names);
     assert_eq!(
         divisions,
         vec![
@@ -299,7 +327,8 @@ fn tabs_look_up_classification_in_their_own_league() {
         vec![classification_of("D1", 9, challans)],
     );
 
-    let divisions = resolve_divisions(&db, None, &[]);
+    let league_names = test_league_names();
+    let divisions = resolve_divisions(&db, None, &[], &league_names);
     let (_, _, tabs) = build_tabs(&divisions, &by_league, &clubs, None);
 
     assert_eq!(tabs.len(), 2);
@@ -339,13 +368,14 @@ fn resolve_divisions_prefers_db_then_championship_then_classification() {
         teams: vec![],
     }];
     let championship = championship_fixture(vec!["D1".to_string(), "D2".to_string()]);
+    let league_names = test_league_names();
 
     assert_eq!(
-        resolve_divisions(&[], None, &classification),
+        resolve_divisions(&[], None, &classification, &league_names),
         vec![("D9".to_string(), String::new())]
     );
     assert_eq!(
-        resolve_divisions(&[], Some(&championship), &classification),
+        resolve_divisions(&[], Some(&championship), &classification, &league_names),
         vec![
             ("D1".to_string(), HOME_LEAGUE.to_string()),
             ("D2".to_string(), HOME_LEAGUE.to_string()),
@@ -353,7 +383,7 @@ fn resolve_divisions_prefers_db_then_championship_then_classification() {
     );
     let db = vec![division("D5", 1)];
     assert_eq!(
-        resolve_divisions(&db, Some(&championship), &classification),
+        resolve_divisions(&db, Some(&championship), &classification, &league_names),
         vec![("D5".to_string(), HOME_LEAGUE.to_string())]
     );
 }
@@ -386,7 +416,7 @@ fn championship_status_filter_keeps_in_progress_first() {
         code: None,
         season: "2025-2026".to_string(),
         description: None,
-        league: "Vendée".to_string(),
+        league_id: vendee_league_id(),
         divisions: vec!["D2".to_string()],
         total_journees: 18,
         journee_duration: None,
@@ -418,7 +448,7 @@ fn championship_status_filter_keeps_in_progress_first() {
 fn club_in(id: Uuid, name: &str, division: &str, league: &str) -> Club {
     let mut c = club(id, name, "ville");
     c.divisions = vec![test_division(division, league)];
-    c.league = league.to_string();
+    c.league_id = league_id_of(league);
     c
 }
 
@@ -478,7 +508,7 @@ fn match_fixture(team1: Uuid, team2: Uuid, journee: i32, status: MatchStatus) ->
 
 fn championship_in(league: &str, journee: i32) -> Championship {
     let mut c = championship_fixture(vec!["D1".to_string()]);
-    c.league = league.to_string();
+    c.league_id = league_id_of(league);
     c.current_journee = Some(journee);
     c.status = CompetitionStatus::InProgress;
     c
@@ -536,8 +566,15 @@ fn carousel_fixture() -> CarouselFixture {
 #[test]
 fn carousel_groupe_par_division_et_filtre_les_journees_en_cours() {
     let f = carousel_fixture();
+    let league_names = test_league_names();
 
-    let slides = build_carousel(&f.matchs, &f.clubs, &f.championships, &f.order);
+    let slides = build_carousel(
+        &f.matchs,
+        &f.clubs,
+        &f.championships,
+        &f.order,
+        &league_names,
+    );
 
     // J8 et J6 sont exclus : seules les journées en cours (7 Vendée, 3 79).
     assert_eq!(slides.len(), 2, "slides: {slides:?}");
@@ -558,6 +595,7 @@ fn carousel_groupe_par_division_et_filtre_les_journees_en_cours() {
 #[test]
 fn carousel_trie_live_puis_scheduled_puis_termine_avec_labels() {
     let f = carousel_fixture();
+    let league_names = test_league_names();
     let herbiers = f.clubs[0].id;
     let challans = f.clubs[1].id;
     let lucon = f.clubs[2].id;
@@ -570,7 +608,7 @@ fn carousel_trie_live_puis_scheduled_puis_termine_avec_labels() {
         live,
     ];
 
-    let slides = build_carousel(&matchs, &f.clubs, &f.championships, &f.order);
+    let slides = build_carousel(&matchs, &f.clubs, &f.championships, &f.order, &league_names);
 
     assert_eq!(slides.len(), 1);
     let matches = &slides[0].matches;
@@ -614,6 +652,7 @@ fn carousel_trie_live_puis_scheduled_puis_termine_avec_labels() {
 #[test]
 fn carousel_fallback_sur_journee_max_quand_aucun_championnat_en_cours() {
     let f = carousel_fixture();
+    let league_names = test_league_names();
     let herbiers = f.clubs[0].id;
     let challans = f.clubs[1].id;
     let lucon = f.clubs[2].id;
@@ -626,7 +665,7 @@ fn carousel_fallback_sur_journee_max_quand_aucun_championnat_en_cours() {
     pending.status = CompetitionStatus::Pending;
     pending.current_journee = None;
 
-    let slides = build_carousel(&matchs, &f.clubs, &[pending], &f.order);
+    let slides = build_carousel(&matchs, &f.clubs, &[pending], &f.order, &league_names);
 
     // Fallback : plus grande journée avec des matchs non terminés = 8.
     assert_eq!(slides.len(), 1);
@@ -638,6 +677,7 @@ fn carousel_fallback_sur_journee_max_quand_aucun_championnat_en_cours() {
 #[test]
 fn carousel_desambigue_les_labels_en_cas_de_collision_de_nom() {
     let f = carousel_fixture();
+    let league_names = test_league_names();
     let herbiers = f.clubs[0].id;
     let niort = f.clubs[5].id;
     let airvault = f.clubs[3].id;
@@ -652,7 +692,7 @@ fn carousel_desambigue_les_labels_en_cas_de_collision_de_nom() {
         championship_in(HOME_LEAGUE, 7),
     ];
 
-    let slides = build_carousel(&matchs, &f.clubs, &championships, &f.order);
+    let slides = build_carousel(&matchs, &f.clubs, &championships, &f.order, &league_names);
 
     assert_eq!(slides.len(), 2);
     let labels: Vec<&str> = slides.iter().map(|s| s.label.as_str()).collect();
@@ -666,11 +706,12 @@ fn carousel_desambigue_les_labels_en_cas_de_collision_de_nom() {
 #[test]
 fn carousel_est_vide_quand_aucun_match_sur_les_journees_en_cours() {
     let f = carousel_fixture();
+    let league_names = test_league_names();
     let herbiers = f.clubs[0].id;
     let challans = f.clubs[1].id;
     let matchs = vec![match_fixture(herbiers, challans, 6, MatchStatus::Completed)];
 
-    let slides = build_carousel(&matchs, &f.clubs, &f.championships, &f.order);
+    let slides = build_carousel(&matchs, &f.clubs, &f.championships, &f.order, &league_names);
 
     assert!(slides.is_empty(), "slides: {slides:?}");
 }
@@ -678,6 +719,7 @@ fn carousel_est_vide_quand_aucun_match_sur_les_journees_en_cours() {
 #[test]
 fn carousel_match_expose_when_location_et_finished() {
     let f = carousel_fixture();
+    let league_names = test_league_names();
     let herbiers = f.clubs[0].id;
     let challans = f.clubs[1].id;
     let lucon = f.clubs[2].id;
@@ -687,7 +729,7 @@ fn carousel_match_expose_when_location_et_finished() {
         match_fixture(herbiers, lucon, 7, MatchStatus::Completed),
     ];
 
-    let slides = build_carousel(&matchs, &f.clubs, &f.championships, &f.order);
+    let slides = build_carousel(&matchs, &f.clubs, &f.championships, &f.order, &league_names);
     let matches = &slides[0].matches;
 
     assert_eq!(matches[0].when, "Manche 24");
@@ -702,6 +744,7 @@ fn carousel_match_expose_when_location_et_finished() {
 #[test]
 fn hero_from_carousel_reprend_la_forme_du_hero() {
     let f = carousel_fixture();
+    let league_names = test_league_names();
     let challans = f.clubs[1].id;
     let herbiers = f.clubs[0].id;
     let matchs = vec![match_fixture(
@@ -710,7 +753,7 @@ fn hero_from_carousel_reprend_la_forme_du_hero() {
         7,
         MatchStatus::InProgress,
     )];
-    let slides = build_carousel(&matchs, &f.clubs, &f.championships, &f.order);
+    let slides = build_carousel(&matchs, &f.clubs, &f.championships, &f.order, &league_names);
     let m = slides[0].matches[0].clone();
     let sel = CarouselSelection {
         division: slides[0].label.clone(),
@@ -736,12 +779,13 @@ fn hero_from_carousel_reprend_la_forme_du_hero() {
 #[test]
 fn hero_from_carousel_match_termine_sans_lieu() {
     let f = carousel_fixture();
+    let league_names = test_league_names();
     let herbiers = f.clubs[0].id;
     let lucon = f.clubs[2].id;
     let mut m = match_fixture(herbiers, lucon, 7, MatchStatus::Completed);
     m.location = None;
     let matchs = vec![m];
-    let slides = build_carousel(&matchs, &f.clubs, &f.championships, &f.order);
+    let slides = build_carousel(&matchs, &f.clubs, &f.championships, &f.order, &league_names);
     let sel = CarouselSelection {
         division: "D1".to_string(),
         journee: None,

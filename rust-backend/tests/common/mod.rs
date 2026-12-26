@@ -10,8 +10,9 @@ use palet_backend::{
     config::AppConfig,
     db::{
         AvailabilityRepository, ChampionshipRepository, ClubRepository, CompetitionRepository,
-        Database, DatabaseError, DivisionRepository, FederationRepository, MatchRepository,
-        NewsRepository, NotificationRepository, PlayerRepository, TeamRepository, UserRepository,
+        Database, DatabaseError, DivisionRepository, FederationRepository, LeagueRepository,
+        MatchRepository, NewsRepository, NotificationRepository, PlayerRepository, TeamRepository,
+        UserRepository,
     },
     models::user::{NewUser, RefreshToken, UpdateUserAccount, UserAccount},
     services::auth_service::{create_token, Claims, ACCESS_TOKEN_TYPE},
@@ -37,6 +38,22 @@ pub fn sample_federation(id: Uuid, name: &str, slug: &str) -> Federation {
     }
 }
 
+/// Ligue de test par défaut (remplace l'ancien texte « Deux-Sèvres »).
+pub fn sample_league_id() -> Uuid {
+    Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("uuid valide")
+}
+
+pub fn sample_league(id: Uuid, name: &str, federation_id: Option<Uuid>) -> League {
+    let now = OffsetDateTime::now_utc();
+    League {
+        id,
+        name: name.to_string(),
+        federation_id,
+        created_at: now,
+        updated_at: now,
+    }
+}
+
 pub fn sample_club(id: Uuid) -> Club {
     let now = OffsetDateTime::now_utc();
     Club {
@@ -48,7 +65,7 @@ pub fn sample_club(id: Uuid) -> Club {
         address: None,
         city: "Niort".to_string(),
         postal_code: Some("79000".to_string()),
-        league: "Deux-Sèvres".to_string(),
+        league_id: sample_league_id(),
         divisions: vec![],
         federation_id: None,
         status: ClubStatus::Active,
@@ -63,12 +80,12 @@ pub fn sample_club(id: Uuid) -> Club {
     }
 }
 
-pub fn sample_division(id: Uuid, name: &str, league: &str, season: &str) -> Division {
+pub fn sample_division(id: Uuid, name: &str, league_id: Uuid, season: &str) -> Division {
     let now = OffsetDateTime::now_utc();
     Division {
         id,
         name: name.to_string(),
-        league: league.to_string(),
+        league_id,
         season: season.to_string(),
         position: 1,
         created_at: now,
@@ -161,7 +178,7 @@ pub fn sample_championship(id: Uuid, name: &str, organizer_id: Uuid) -> Champion
         code: None,
         season: "2026-2027".to_string(),
         description: None,
-        league: "Deux-Sèvres".to_string(),
+        league_id: sample_league_id(),
         divisions: vec!["D1".to_string()],
         total_journees: 10,
         journee_duration: None,
@@ -536,6 +553,82 @@ impl FederationRepository for MockFederationRepository {
 }
 
 // ============================================
+// MOCK LEAGUES
+// ============================================
+
+pub struct MockLeagueRepository {
+    pub items: Mutex<Vec<League>>,
+}
+
+impl MockLeagueRepository {
+    pub fn new() -> Self {
+        Self {
+            items: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+#[async_trait]
+impl LeagueRepository for MockLeagueRepository {
+    async fn create_league(&self, request: CreateLeagueRequest) -> Result<League, DatabaseError> {
+        let name = request
+            .validated()
+            .map_err(DatabaseError::ValidationError)?;
+        let mut items = self.items.lock().unwrap();
+        if items
+            .iter()
+            .any(|l| l.name == name && l.federation_id == Some(request.federation_id))
+        {
+            return Err(DatabaseError::ValidationError(format!(
+                "La ligue {name} existe déjà pour cette fédération"
+            )));
+        }
+        let l = sample_league(Uuid::new_v4(), &name, Some(request.federation_id));
+        items.push(l.clone());
+        Ok(l)
+    }
+    async fn get_league(&self, id: Uuid) -> Result<Option<League>, DatabaseError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|l| l.id == id)
+            .cloned())
+    }
+    async fn get_leagues(&self) -> Result<Vec<League>, DatabaseError> {
+        Ok(self.items.lock().unwrap().clone())
+    }
+    async fn update_league(
+        &self,
+        id: Uuid,
+        request: UpdateLeagueRequest,
+    ) -> Result<Option<League>, DatabaseError> {
+        let name = request
+            .validated()
+            .map_err(DatabaseError::ValidationError)?;
+        let mut items = self.items.lock().unwrap();
+        let Some(l) = items.iter_mut().find(|l| l.id == id) else {
+            return Ok(None);
+        };
+        if let Some(n) = name {
+            l.name = n;
+        }
+        if let Some(f) = request.federation_id {
+            l.federation_id = f;
+        }
+        l.updated_at = OffsetDateTime::now_utc();
+        Ok(Some(l.clone()))
+    }
+    async fn delete_league(&self, id: Uuid) -> Result<bool, DatabaseError> {
+        let mut items = self.items.lock().unwrap();
+        let before = items.len();
+        items.retain(|l| l.id != id);
+        Ok(items.len() != before)
+    }
+}
+
+// ============================================
 // MOCK CLUBS
 // ============================================
 
@@ -562,14 +655,14 @@ impl ClubRepository for MockClubRepository {
         club.name = request.name;
         club.code = request.code;
         club.city = request.city;
-        club.league = request.league;
+        club.league_id = request.league_id;
         // Migration 0016 : `division: String` -> `division_ids: Vec<Uuid>`.
         // Le mock n'a pas de référentiel de divisions : on conserve les IDs
         // dans des `Division` placeholder (seul `id` est significatif).
         club.divisions = request
             .division_ids
             .iter()
-            .map(|&div_id| sample_division(div_id, "Division", &club.league, "2026-2027"))
+            .map(|&div_id| sample_division(div_id, "Division", club.league_id, "2026-2027"))
             .collect();
         club.federation_id = Some(request.federation_id);
         self.items.lock().unwrap().push(club.clone());
@@ -605,15 +698,15 @@ impl ClubRepository for MockClubRepository {
         if let Some(v) = request.city {
             c.city = v;
         }
-        if let Some(v) = request.league {
-            c.league = v;
+        if let Some(v) = request.league_id {
+            c.league_id = v;
         }
         if let Some(ids) = request.division_ids {
             // `Some(vec![])` = retire toutes les divisions (même sémantique
             // que le repository Postgres, migration 0016).
             c.divisions = ids
                 .iter()
-                .map(|&div_id| sample_division(div_id, "Division", &c.league, "2026-2027"))
+                .map(|&div_id| sample_division(div_id, "Division", c.league_id, "2026-2027"))
                 .collect();
         }
         if let Some(v) = request.federation_id {
@@ -694,21 +787,22 @@ impl DivisionRepository for MockDivisionRepository {
         &self,
         request: CreateDivisionRequest,
     ) -> Result<Division, DatabaseError> {
-        let (name, league, season) = request
+        let (name, season) = request
             .validated()
             .map_err(DatabaseError::ValidationError)?;
+        let league_id = request.league_id;
         let mut items = self.items.lock().unwrap();
         if items
             .iter()
-            .any(|d| d.league == league && d.season == season && d.name == name)
+            .any(|d| d.league_id == league_id && d.season == season && d.name == name)
         {
             return Err(DatabaseError::ValidationError(format!(
-                "La division {name} existe déjà pour {league} (saison {season})"
+                "La division {name} existe déjà pour cette ligue (saison {season})"
             )));
         }
         let position = items
             .iter()
-            .filter(|d| d.league == league && d.season == season)
+            .filter(|d| d.league_id == league_id && d.season == season)
             .map(|d| d.position)
             .max()
             .unwrap_or(0)
@@ -717,7 +811,7 @@ impl DivisionRepository for MockDivisionRepository {
         let d = Division {
             id: Uuid::new_v4(),
             name,
-            league,
+            league_id,
             season,
             position,
             created_at: now,
@@ -735,10 +829,10 @@ impl DivisionRepository for MockDivisionRepository {
             .find(|d| d.id == id)
             .cloned())
     }
-    async fn get_divisions(&self, league: Option<String>) -> Result<Vec<Division>, DatabaseError> {
+    async fn get_divisions(&self, league_id: Option<Uuid>) -> Result<Vec<Division>, DatabaseError> {
         let mut items = self.items.lock().unwrap().clone();
-        if let Some(l) = &league {
-            items.retain(|d| &d.league == l);
+        if let Some(l) = &league_id {
+            items.retain(|d| &d.league_id == l);
         }
         Ok(items)
     }
@@ -747,7 +841,7 @@ impl DivisionRepository for MockDivisionRepository {
         id: Uuid,
         request: UpdateDivisionRequest,
     ) -> Result<Option<Division>, DatabaseError> {
-        let (name, league, season) = request
+        let (name, league_id, season) = request
             .validated()
             .map_err(DatabaseError::ValidationError)?;
         let mut items = self.items.lock().unwrap();
@@ -757,8 +851,8 @@ impl DivisionRepository for MockDivisionRepository {
         if let Some(v) = name {
             d.name = v;
         }
-        if let Some(v) = league {
-            d.league = v;
+        if let Some(v) = league_id {
+            d.league_id = v;
         }
         if let Some(v) = season {
             d.season = v;
@@ -1070,7 +1164,7 @@ impl ChampionshipRepository for MockChampionshipRepository {
     ) -> Result<Championship, DatabaseError> {
         let mut c = sample_championship(Uuid::new_v4(), &request.name, request.organizer_id);
         c.season = request.season;
-        c.league = request.league;
+        c.league_id = request.league_id;
         c.divisions = request.divisions;
         c.total_journees = request.total_journees;
         c.classification_rules = request.classification_rules;
@@ -1107,8 +1201,8 @@ impl ChampionshipRepository for MockChampionshipRepository {
         if let Some(v) = request.status {
             c.status = v;
         }
-        if let Some(v) = request.league {
-            c.league = v;
+        if let Some(v) = request.league_id {
+            c.league_id = v;
         }
         Ok(Some(c.clone()))
     }
@@ -1120,14 +1214,14 @@ impl ChampionshipRepository for MockChampionshipRepository {
     }
     async fn get_championships_by_league(
         &self,
-        league: String,
+        league_id: Uuid,
     ) -> Result<Vec<Championship>, DatabaseError> {
         Ok(self
             .items
             .lock()
             .unwrap()
             .iter()
-            .filter(|c| c.league == league)
+            .filter(|c| c.league_id == league_id)
             .cloned()
             .collect())
     }
@@ -1424,6 +1518,7 @@ pub struct TestHarness {
     pub state: web::Data<AppState>,
     pub users: Arc<MockUserRepository>,
     pub federations: Arc<MockFederationRepository>,
+    pub leagues: Arc<MockLeagueRepository>,
     pub clubs: Arc<MockClubRepository>,
     pub divisions: Arc<MockDivisionRepository>,
     pub players: Arc<MockPlayerRepository>,
@@ -1452,6 +1547,15 @@ pub fn harness() -> TestHarness {
 
     let federations = Arc::new(MockFederationRepository::new());
     db.federations = federations.clone();
+    let leagues = Arc::new(MockLeagueRepository::new());
+    // Ligue de test par défaut : les handlers vérifient l'existence de la
+    // ligue (`ensure_league_exists`) sur les créations/mises à jour.
+    leagues
+        .items
+        .lock()
+        .unwrap()
+        .push(sample_league(sample_league_id(), "Deux-Sèvres", None));
+    db.leagues = leagues.clone();
     let clubs = Arc::new(MockClubRepository::new());
     db.clubs = clubs.clone();
     let divisions = Arc::new(MockDivisionRepository::new());
@@ -1480,6 +1584,7 @@ pub fn harness() -> TestHarness {
         state,
         users,
         federations,
+        leagues,
         clubs,
         divisions,
         players,

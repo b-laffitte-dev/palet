@@ -8,6 +8,7 @@ use crate::components::admin::clubs_panel::ClubsPanel;
 use crate::components::admin::competitions_panel::CompetitionsPanel;
 use crate::components::admin::divisions_panel::DivisionsPanel;
 use crate::components::admin::federations_panel::FederationsPanel;
+use crate::components::admin::leagues_panel::LeaguesPanel;
 use crate::components::admin::matchs_panel::MatchsPanel;
 use crate::components::admin::news_panel::NewsPanel;
 use crate::components::admin::players_panel::PlayersPanel;
@@ -24,6 +25,7 @@ enum AdminTab {
     Users,
     Clubs,
     Federations,
+    Leagues,
     Divisions,
     Players,
     Teams,
@@ -34,10 +36,11 @@ enum AdminTab {
 }
 
 impl AdminTab {
-    const ALL: [(AdminTab, &str); 10] = [
+    const ALL: [(AdminTab, &str); 11] = [
         (AdminTab::Users, "Utilisateurs"),
         (AdminTab::Clubs, "Clubs"),
         (AdminTab::Federations, "Fédérations"),
+        (AdminTab::Leagues, "Ligues"),
         (AdminTab::Divisions, "Divisions"),
         (AdminTab::Players, "Joueurs"),
         (AdminTab::Teams, "Équipes"),
@@ -90,6 +93,7 @@ pub fn Admin() -> Element {
                 AdminTab::Users => rsx! { UsersPanel { self_id } },
                 AdminTab::Clubs => rsx! { ClubsPanel {} },
                 AdminTab::Federations => rsx! { FederationsPanel {} },
+                AdminTab::Leagues => rsx! { LeaguesPanel {} },
                 AdminTab::Divisions => rsx! { DivisionsPanel {} },
                 AdminTab::Players => rsx! { PlayersPanel {} },
                 AdminTab::Teams => rsx! { TeamsPanel {} },

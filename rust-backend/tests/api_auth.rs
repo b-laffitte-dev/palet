@@ -6,14 +6,15 @@ use actix_web::{http::StatusCode, test, web, App};
 use async_trait::async_trait;
 use palet_backend::{
     config::AppConfig,
-    db::{Database, DatabaseError, DivisionRepository, UserRepository},
+    db::{Database, DatabaseError, DivisionRepository, LeagueRepository, UserRepository},
     handlers::{auth_handler, division_handler},
     models::user::{NewUser, RefreshToken, UserAccount},
     services::auth_service::{create_token, validate_token, Claims, ACCESS_TOKEN_TYPE},
     AppState,
 };
 use palet_shared::{
-    ApiResponse, AuthResponse, CreateDivisionRequest, Division, UserProfile, UserRole, UserStatus,
+    ApiResponse, AuthResponse, CreateDivisionRequest, Division, League, UserProfile, UserRole,
+    UserStatus,
 };
 use sqlx::postgres::PgPoolOptions;
 use std::sync::{Arc, Mutex};
@@ -213,14 +214,14 @@ impl DivisionRepository for MockDivisionRepository {
         &self,
         request: CreateDivisionRequest,
     ) -> Result<Division, DatabaseError> {
-        let (name, league, season) = request
+        let (name, season) = request
             .validated()
             .map_err(DatabaseError::ValidationError)?;
         let now = OffsetDateTime::now_utc();
         let division = Division {
             id: Uuid::new_v4(),
             name,
-            league,
+            league_id: request.league_id,
             season,
             position: 1,
             created_at: now,
@@ -240,15 +241,61 @@ impl DivisionRepository for MockDivisionRepository {
             .cloned())
     }
 
-    async fn get_divisions(&self, _league: Option<String>) -> Result<Vec<Division>, DatabaseError> {
+    async fn get_divisions(
+        &self,
+        _league_id: Option<Uuid>,
+    ) -> Result<Vec<Division>, DatabaseError> {
         Ok(self.divisions.lock().unwrap().clone())
     }
-
     async fn delete_division(&self, id: Uuid) -> Result<bool, DatabaseError> {
         let mut divisions = self.divisions.lock().unwrap();
         let before = divisions.len();
         divisions.retain(|d| d.id != id);
         Ok(divisions.len() != before)
+    }
+}
+
+/// Ligue de test (le handler de création de division vérifie son existence).
+fn test_league_id() -> Uuid {
+    Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("uuid valide")
+}
+
+struct MockLeagueRepository;
+
+#[async_trait]
+impl LeagueRepository for MockLeagueRepository {
+    async fn create_league(
+        &self,
+        _request: palet_shared::CreateLeagueRequest,
+    ) -> Result<League, DatabaseError> {
+        unimplemented!()
+    }
+    async fn get_league(&self, id: Uuid) -> Result<Option<League>, DatabaseError> {
+        if id == test_league_id() {
+            let now = OffsetDateTime::now_utc();
+            Ok(Some(League {
+                id,
+                name: "Deux-Sèvres".to_string(),
+                federation_id: None,
+                created_at: now,
+                updated_at: now,
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+    async fn get_leagues(&self) -> Result<Vec<League>, DatabaseError> {
+        Ok(Vec::new())
+    }
+    async fn update_league(
+        &self,
+        _id: Uuid,
+        _request: palet_shared::UpdateLeagueRequest,
+    ) -> Result<Option<League>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn delete_league(&self, _id: Uuid) -> Result<bool, DatabaseError> {
+        unimplemented!()
     }
 }
 
@@ -274,6 +321,7 @@ fn test_state_with(users: Vec<UserAccount>) -> web::Data<AppState> {
     db.divisions = Arc::new(MockDivisionRepository {
         divisions: Mutex::new(Vec::new()),
     });
+    db.leagues = Arc::new(MockLeagueRepository);
     web::Data::new(AppState {
         db: Arc::new(db),
         config: Arc::new(AppConfig::default()),
@@ -549,7 +597,7 @@ async fn protected_write_requires_admin_role() {
     let app = init_app!(test_state_with(vec![joueur, fed]));
     let body = serde_json::json!({
         "name": "D1",
-        "league": "Deux-Sèvres",
+        "league_id": test_league_id(),
         "season": "2026-2027"
     });
 

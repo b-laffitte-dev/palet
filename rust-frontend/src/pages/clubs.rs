@@ -8,8 +8,10 @@ use crate::components::layout::{EmptyState, ErrorState, Loading, PageShell};
 use crate::hooks::use_auth::{use_auth, AuthState};
 use crate::services::api::ApiService;
 use crate::utils::labels::divisions_label;
+use crate::utils::leagues::{league_name, league_name_map};
 use dioxus::prelude::*;
 use palet_shared::{Club, UserRole};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// Hors rôle fédération+, seul le détail de son propre club est accessible.
@@ -21,9 +23,10 @@ fn peut_voir_fiche_club(auth: &AuthState, club_id: Uuid) -> bool {
 }
 
 /// Carte club : lien vers la fiche détail si l'utilisateur y a accès,
-/// simple carte sinon.
+/// simple carte sinon. `league_nom` est résolu par la page parente depuis
+/// `club.league_id` (référentiel des ligues, migration 0018).
 #[component]
-fn ClubCard(club: Club, avec_lien: bool) -> Element {
+fn ClubCard(club: Club, league_nom: String, avec_lien: bool) -> Element {
     let divisions_text = if club.divisions.is_empty() {
         "Aucune division".to_string()
     } else {
@@ -31,7 +34,7 @@ fn ClubCard(club: Club, avec_lien: bool) -> Element {
     };
     let contenu = rsx! {
         h3 { "{club.name}" }
-        p { class: "muted", "{club.code} — {club.city} ({club.league})" }
+        p { class: "muted", "{club.code} — {club.city} ({league_nom})" }
         p { class: "muted", "Divisions : {divisions_text}" }
         p { class: "muted", "{club.players_count} joueurs · {club.teams_count} équipes" }
     };
@@ -55,10 +58,25 @@ pub fn Clubs() -> Element {
     let api = ApiService::new();
     let auth = use_auth();
     let mut q = use_signal(String::new);
-    let clubs = use_resource(move || {
+    let clubs = use_resource({
         let api = api.clone();
-        async move { api.get_clubs().await }
+        move || {
+            let api = api.clone();
+            async move { api.get_clubs().await }
+        }
     });
+    // Référentiel des ligues : résout `league_id` → nom affiché.
+    let leagues = use_resource({
+        let api = api.clone();
+        move || {
+            let api = api.clone();
+            async move { api.get_leagues().await }
+        }
+    });
+    let league_names: HashMap<Uuid, String> = match &*leagues.read() {
+        Some(Ok(ls)) => league_name_map(ls),
+        _ => HashMap::new(),
+    };
 
     rsx! {
         PageShell {
@@ -91,6 +109,7 @@ pub fn Clubs() -> Element {
                                     ClubCard {
                                         key: "{c.id}",
                                         club: c.clone(),
+                                        league_nom: league_name(&league_names, &c.league_id).to_string(),
                                         avec_lien: peut_voir_fiche_club(&auth.read(), c.id),
                                     }
                                 }

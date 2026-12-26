@@ -45,7 +45,7 @@ fn create_championship_request_valide_les_regles() {
         code: None,
         season: "2026-2027".to_string(),
         description: None,
-        league: "Deux-Sèvres".to_string(),
+        league_id: Uuid::nil(),
         divisions,
         total_journees: tj,
         journee_duration: None,
@@ -283,14 +283,13 @@ fn update_federation_request_valide_le_slug_si_fourni() {
 fn create_division_request_normalizes_name() {
     let req = CreateDivisionRequest {
         name: " d4 ".to_string(),
-        league: " Deux-Sèvres ".to_string(),
+        league_id: Uuid::new_v4(),
         season: " 2026-2027 ".to_string(),
     };
 
-    let (name, league, season) = req.validated().expect("valid");
+    let (name, season) = req.validated().expect("valid");
 
     assert_eq!(name, "D4");
-    assert_eq!(league, "Deux-Sèvres");
     assert_eq!(season, "2026-2027");
 }
 
@@ -298,7 +297,7 @@ fn create_division_request_normalizes_name() {
 fn create_division_request_rejects_empty_name() {
     let req = CreateDivisionRequest {
         name: "   ".to_string(),
-        league: "Deux-Sèvres".to_string(),
+        league_id: Uuid::new_v4(),
         season: "2026-2027".to_string(),
     };
 
@@ -309,7 +308,7 @@ fn create_division_request_rejects_empty_name() {
 fn create_division_request_rejects_invalid_name() {
     let req = CreateDivisionRequest {
         name: "D!@#".to_string(),
-        league: "Deux-Sèvres".to_string(),
+        league_id: Uuid::new_v4(),
         season: "2026-2027".to_string(),
     };
 
@@ -317,17 +316,10 @@ fn create_division_request_rejects_invalid_name() {
 }
 
 #[test]
-fn create_division_request_requires_league_and_season() {
+fn create_division_request_requires_season() {
     let req = CreateDivisionRequest {
         name: "D1".to_string(),
-        league: " ".to_string(),
-        season: "2026-2027".to_string(),
-    };
-    assert!(req.validated().is_err());
-
-    let req = CreateDivisionRequest {
-        name: "D1".to_string(),
-        league: "Deux-Sèvres".to_string(),
+        league_id: Uuid::new_v4(),
         season: "".to_string(),
     };
     assert!(req.validated().is_err());
@@ -335,18 +327,26 @@ fn create_division_request_requires_league_and_season() {
 
 #[test]
 fn update_division_request_normalise_le_nom_en_majuscules() {
-    let req: UpdateDivisionRequest =
-        serde_json::from_str(r#"{"name":" d4 ","season":" 2027-2028 "}"#).unwrap();
+    let league_id = Uuid::new_v4();
+    let req: UpdateDivisionRequest = serde_json::from_value(serde_json::json!({
+        "name": " d4 ",
+        "league_id": league_id,
+        "season": " 2027-2028 "
+    }))
+    .unwrap();
     let (name, league, season) = req.validated().unwrap();
     assert_eq!(name, Some("D4".to_string()));
-    assert_eq!(league, None);
+    assert_eq!(league, Some(league_id));
     assert_eq!(season, Some("2027-2028".to_string()));
 
     let req: UpdateDivisionRequest = serde_json::from_str(r#"{"name":"D!"}"#).unwrap();
     assert!(req.validated().is_err());
 
-    let req: UpdateDivisionRequest = serde_json::from_str(r#"{"league":"  "}"#).unwrap();
-    assert!(req.validated().is_err());
+    // `league_id` est un Uuid : une valeur invalide est rejetée à la
+    // désérialisation (400), plus besoin de validation métier dédiée.
+    let req: Result<UpdateDivisionRequest, _> =
+        serde_json::from_str(r#"{"league_id":"pas-un-uuid"}"#);
+    assert!(req.is_err());
 }
 
 #[test]

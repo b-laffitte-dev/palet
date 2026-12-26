@@ -4,7 +4,9 @@ use crate::components::layout::{EmptyState, ErrorState, Loading, PageShell};
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
 use crate::utils::labels::divisions_label;
+use crate::utils::leagues::{league_name, league_name_map};
 use dioxus::prelude::*;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 #[component]
@@ -61,6 +63,18 @@ pub fn ClubDetail(id: String) -> Element {
             }
         }
     });
+    // Référentiel des ligues : résout `league_id` → nom affiché.
+    let leagues = use_resource({
+        let api = api.clone();
+        move || {
+            let api = api.clone();
+            async move { api.get_leagues().await }
+        }
+    });
+    let league_names: HashMap<Uuid, String> = match &*leagues.read() {
+        Some(Ok(ls)) => league_name_map(ls),
+        _ => HashMap::new(),
+    };
 
     rsx! {
         PageShell {
@@ -77,7 +91,7 @@ pub fn ClubDetail(id: String) -> Element {
                             };
                             rsx! {
                             h1 { class: "page-title", "{c.name}" }
-                            p { class: "page-sub", "{c.code} — {c.city} {c.postal_code.clone().unwrap_or_default()} · {c.league}" }
+                            p { class: "page-sub", "{c.code} — {c.city} {c.postal_code.clone().unwrap_or_default()} · {league_name(&league_names, &c.league_id)}" }
                             p { class: "page-sub", "Divisions : {divisions_text}" }
                             div { class: "page-detail",
                                 section { class: "page-card",

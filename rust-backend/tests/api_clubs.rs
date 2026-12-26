@@ -181,7 +181,7 @@ fn fixture_club(id: Uuid, name: &str, code: &str) -> Club {
         address: None,
         city: "La Roche-sur-Yon".to_string(),
         postal_code: Some("85000".to_string()),
-        league: "Vendée".to_string(),
+        league_id: Uuid::nil(),
         divisions: Vec::new(),
         federation_id: None,
         status: ClubStatus::Active,

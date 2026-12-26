@@ -8,14 +8,16 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::db::DatabaseError;
+use crate::handlers::error::db_error_response;
 use crate::middleware::auth::{AdminUser, AuthUser};
+use crate::services::league_service::ensure_league_exists;
 use crate::AppState;
 
 /// Query params for `GET /divisions`
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
 pub struct DivisionQuery {
-    /// Filter by league (département), e.g. "Deux-Sèvres"
-    pub league: Option<String>,
+    /// Filter by league ID (uuid de la table `leagues`)
+    pub league_id: Option<Uuid>,
 }
 
 /// Get divisions, optionally filtered by league — lecture ouverte à tout
@@ -36,7 +38,7 @@ pub async fn get_divisions(
     state: web::Data<AppState>,
     query: web::Query<DivisionQuery>,
 ) -> impl Responder {
-    match state.db.divisions.get_divisions(query.league.clone()).await {
+    match state.db.divisions.get_divisions(query.league_id).await {
         Ok(divisions) => HttpResponse::Ok().json(ApiResponse {
             data: divisions,
             message: Some("Divisions retrieved successfully".to_string()),
@@ -114,12 +116,12 @@ pub async fn create_division(
     state: web::Data<AppState>,
     request: web::Json<CreateDivisionRequest>,
 ) -> impl Responder {
-    match state
-        .db
-        .divisions
-        .create_division(request.into_inner())
-        .await
-    {
+    let request = request.into_inner();
+    // La ligue de rattachement doit exister (404 sinon, issue #44).
+    if let Err(e) = ensure_league_exists(&state.db, request.league_id).await {
+        return db_error_response(e, "création de la division");
+    }
+    match state.db.divisions.create_division(request).await {
         Ok(division) => HttpResponse::Created().json(ApiResponse {
             data: division,
             message: Some("Division created successfully".to_string()),

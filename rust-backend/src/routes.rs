@@ -2,8 +2,9 @@
 
 use crate::handlers::{
     auth_handler, availability_handler, championship_handler, club_handler, competition_handler,
-    division_handler, health_handler, match_handler, match_sheet_handler, news_handler,
-    notification_handler, player_handler, search_handler, stats_handler, team_handler,
+    division_handler, health_handler, league_handler, match_handler, match_sheet_handler,
+    news_handler, notification_handler, player_handler, search_handler, stats_handler,
+    team_handler,
 };
 use actix_web::web;
 
@@ -140,7 +141,7 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
                     web::delete().to(championship_handler::delete_championship),
                 )
                 .route(
-                    "/league/{league}",
+                    "/league/{league_id}",
                     web::get().to(championship_handler::get_championships_by_league),
                 )
                 .route(
@@ -238,5 +239,11 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
                 .route("", web::post().to(division_handler::create_division))
                 .route("/{id}", web::get().to(division_handler::get_division))
                 .route("/{id}", web::delete().to(division_handler::delete_division)),
+        )
+        // League endpoints (référentiel public, CRUD dans /admin/leagues)
+        .service(
+            web::scope("/leagues")
+                .route("", web::get().to(league_handler::get_leagues))
+                .route("/{id}", web::get().to(league_handler::get_league)),
         );
 }

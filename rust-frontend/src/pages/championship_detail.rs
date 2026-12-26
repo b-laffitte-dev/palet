@@ -6,7 +6,9 @@ use crate::services::api::ApiService;
 use crate::utils::labels::{
     classification_status_label, competition_status_label, match_result_letter,
 };
+use crate::utils::leagues::{league_name, league_name_map};
 use dioxus::prelude::*;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 #[component]
@@ -71,6 +73,18 @@ pub fn ChampionnatDetail(id: String) -> Element {
 
     let teams_list = read_list(&teams.read());
     let clubs_list = read_list(&clubs.read());
+    // Référentiel des ligues : résout `league_id` → nom affiché.
+    let leagues = use_resource({
+        let api = api.clone();
+        move || {
+            let api = api.clone();
+            async move { api.get_leagues().await }
+        }
+    });
+    let league_names: HashMap<Uuid, String> = match &*leagues.read() {
+        Some(Ok(ls)) => league_name_map(ls),
+        _ => HashMap::new(),
+    };
 
     rsx! {
         PageShell {
@@ -79,7 +93,7 @@ pub fn ChampionnatDetail(id: String) -> Element {
                             h1 { class: "page-title", "{c.name}" }
                             p { class: "page-sub",
                                 span { class: "badge", "{competition_status_label(&c.status)}" }
-                                span { "  {c.league} · saison {c.season}" }
+                                span { "  {league_name(&league_names, &c.league_id)} · saison {c.season}" }
                             }
                             if let Some(desc) = &c.description {
                                 p { class: "page-sub", "{desc}" }

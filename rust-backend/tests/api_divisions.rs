@@ -10,16 +10,22 @@ use async_trait::async_trait;
 use palet_backend::services::auth_service::{create_token, Claims, ACCESS_TOKEN_TYPE};
 use palet_backend::{
     config::AppConfig,
-    db::{Database, DatabaseError, DivisionRepository, UserRepository},
+    db::{Database, DatabaseError, DivisionRepository, LeagueRepository, UserRepository},
     handlers::division_handler,
     models::user::{RefreshToken, UserAccount},
     AppState,
 };
-use palet_shared::{ApiResponse, CreateDivisionRequest, Division, UserRole, UserStatus};
+use palet_shared::{ApiResponse, CreateDivisionRequest, Division, League, UserRole, UserStatus};
 use sqlx::postgres::PgPoolOptions;
 use std::sync::{Arc, Mutex};
 use time::OffsetDateTime;
 use uuid::Uuid;
+
+/// Ligue de test (remplace l'ancien texte « Deux-Sèvres ») : le handler
+/// vérifie son existence via `ensure_league_exists`.
+fn league_id() -> Uuid {
+    Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("uuid valide")
+}
 
 struct MockDivisionRepository {
     divisions: Mutex<Vec<Division>>,
@@ -46,21 +52,22 @@ impl DivisionRepository for MockDivisionRepository {
         &self,
         request: CreateDivisionRequest,
     ) -> Result<Division, DatabaseError> {
-        let (name, league, season) = request
+        let (name, season) = request
             .validated()
             .map_err(DatabaseError::ValidationError)?;
+        let league_id = request.league_id;
         let mut divisions = self.divisions.lock().unwrap();
         if divisions
             .iter()
-            .any(|d| d.league == league && d.season == season && d.name == name)
+            .any(|d| d.league_id == league_id && d.season == season && d.name == name)
         {
             return Err(DatabaseError::ValidationError(format!(
-                "La division {name} existe déjà pour {league} (saison {season})"
+                "La division {name} existe déjà pour cette ligue (saison {season})"
             )));
         }
         let position = divisions
             .iter()
-            .filter(|d| d.league == league && d.season == season)
+            .filter(|d| d.league_id == league_id && d.season == season)
             .map(|d| d.position)
             .max()
             .unwrap_or(0)
@@ -69,7 +76,7 @@ impl DivisionRepository for MockDivisionRepository {
         let division = Division {
             id: Uuid::new_v4(),
             name,
-            league,
+            league_id,
             season,
             position,
             created_at: now,
@@ -89,10 +96,10 @@ impl DivisionRepository for MockDivisionRepository {
             .cloned())
     }
 
-    async fn get_divisions(&self, league: Option<String>) -> Result<Vec<Division>, DatabaseError> {
+    async fn get_divisions(&self, league_id: Option<Uuid>) -> Result<Vec<Division>, DatabaseError> {
         let mut divisions = self.divisions.lock().unwrap().clone();
-        if let Some(league) = &league {
-            divisions.retain(|d| &d.league == league);
+        if let Some(league_id) = &league_id {
+            divisions.retain(|d| &d.league_id == league_id);
         }
         divisions.sort_by(|a, b| a.position.cmp(&b.position).then(a.name.cmp(&b.name)));
         Ok(divisions)
@@ -103,6 +110,44 @@ impl DivisionRepository for MockDivisionRepository {
         let before = divisions.len();
         divisions.retain(|d| d.id != id);
         Ok(divisions.len() != before)
+    }
+}
+
+/// Mock ligues : une seule ligue de test, suffisante pour
+/// `ensure_league_exists`.
+struct MockLeagueRepository {
+    leagues: Mutex<Vec<League>>,
+}
+
+#[async_trait]
+impl LeagueRepository for MockLeagueRepository {
+    async fn create_league(
+        &self,
+        _request: palet_shared::CreateLeagueRequest,
+    ) -> Result<League, DatabaseError> {
+        unimplemented!()
+    }
+    async fn get_league(&self, id: Uuid) -> Result<Option<League>, DatabaseError> {
+        Ok(self
+            .leagues
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|l| l.id == id)
+            .cloned())
+    }
+    async fn get_leagues(&self) -> Result<Vec<League>, DatabaseError> {
+        Ok(self.leagues.lock().unwrap().clone())
+    }
+    async fn update_league(
+        &self,
+        _id: Uuid,
+        _request: palet_shared::UpdateLeagueRequest,
+    ) -> Result<Option<League>, DatabaseError> {
+        unimplemented!()
+    }
+    async fn delete_league(&self, _id: Uuid) -> Result<bool, DatabaseError> {
+        unimplemented!()
     }
 }
 
@@ -221,6 +266,15 @@ fn test_state() -> web::Data<AppState> {
         .expect("création du pool lazy");
     let mut db = Database::new(pool);
     db.divisions = Arc::new(MockDivisionRepository::new());
+    db.leagues = Arc::new(MockLeagueRepository {
+        leagues: Mutex::new(vec![League {
+            id: league_id(),
+            name: "Deux-Sèvres".to_string(),
+            federation_id: None,
+            created_at: OffsetDateTime::now_utc(),
+            updated_at: OffsetDateTime::now_utc(),
+        }]),
+    });
     db.users = Arc::new(MockUserRepository {
         users: Mutex::new(UserRole::ALL.iter().map(|&r| fixture_user(r)).collect()),
     });
@@ -287,7 +341,7 @@ fn admin_auth() -> (actix_web::http::header::HeaderName, String) {
 fn division_body(name: &str) -> serde_json::Value {
     serde_json::json!({
         "name": name,
-        "league": "Deux-Sèvres",
+        "league_id": league_id(),
         "season": "2026-2027"
     })
 }
@@ -333,7 +387,7 @@ async fn create_division_returns_201_with_normalized_name_and_position() {
     assert_eq!(resp.status(), StatusCode::CREATED);
     let body: ApiResponse<Division> = test::read_body_json(resp).await;
     assert_eq!(body.data.name, "D1");
-    assert_eq!(body.data.league, "Deux-Sèvres");
+    assert_eq!(body.data.league_id, league_id());
     assert_eq!(body.data.season, "2026-2027");
     assert_eq!(body.data.position, 1);
 }
@@ -353,7 +407,7 @@ async fn create_several_divisions_appends_positions_and_lists_them_ordered() {
     }
 
     let req = test::TestRequest::get()
-        .uri("/divisions?league=Deux-S%C3%A8vres")
+        .uri(&format!("/divisions?league_id={}", league_id()))
         .insert_header(user_auth(UserRole::Joueur))
         .to_request();
     let resp = test::call_service(&app, req).await;
@@ -413,13 +467,23 @@ async fn league_filter_returns_only_matching_divisions() {
         .to_request();
     test::call_service(&app, req).await;
 
+    // Une autre ligue (uuid inconnu) ne retourne aucune division.
     let req = test::TestRequest::get()
-        .uri("/divisions?league=Vend%C3%A9e")
+        .uri("/divisions?league_id=22222222-2222-2222-2222-222222222222")
         .insert_header(user_auth(UserRole::Fan))
         .to_request();
     let resp = test::call_service(&app, req).await;
     let body: ApiResponse<Vec<Division>> = test::read_body_json(resp).await;
     assert!(body.data.is_empty());
+
+    // La ligue de test retourne la division créée.
+    let req = test::TestRequest::get()
+        .uri(&format!("/divisions?league_id={}", league_id()))
+        .insert_header(user_auth(UserRole::Fan))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    let body: ApiResponse<Vec<Division>> = test::read_body_json(resp).await;
+    assert_eq!(body.data.len(), 1);
 }
 
 #[actix_web::test]

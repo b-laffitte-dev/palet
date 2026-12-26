@@ -4,12 +4,13 @@ use crate::components::admin::{spawn_action, Feedback, Field, RowActions};
 use crate::components::common::{Button, ButtonSize, ButtonVariant};
 use crate::components::layout::read_list;
 use crate::services::api::ApiService;
-use crate::utils::forms::{confirm_delete, empty_to_none};
+use crate::utils::forms::{confirm_delete, empty_to_none, parse_uuid_opt};
 use crate::utils::labels::competition_status_label;
+use crate::utils::leagues::{league_name, league_name_map};
 use dioxus::prelude::*;
 use palet_shared::{
     Championship, ClassificationPrimary, ClassificationRules, ClassificationSecondary,
-    ClassificationTertiary, CompetitionStatus, CreateChampionshipRequest,
+    ClassificationTertiary, CompetitionStatus, CreateChampionshipRequest, League,
     UpdateChampionshipRequest,
 };
 use uuid::Uuid;
@@ -27,12 +28,19 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
             async move { api.admin_list_championships().await }
         }
     });
+    let leagues_res = use_resource({
+        let api = api.clone();
+        move || {
+            let api = api.clone();
+            async move { api.admin_list_leagues().await }
+        }
+    });
 
     let mut editing = use_signal(|| Option::<Uuid>::None);
     let mut name = use_signal(String::new);
     let mut code = use_signal(String::new);
     let mut season = use_signal(|| "2026-2027".to_string());
-    let mut league = use_signal(|| "Deux-Sèvres".to_string());
+    let mut league_id = use_signal(String::new);
     let mut divisions = use_signal(|| "D1".to_string());
     let mut total_journees = use_signal(|| "10".to_string());
     let mut status = use_signal(|| "pending".to_string());
@@ -40,17 +48,19 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
     let mut feedback = use_signal(|| Option::<(bool, String)>::None);
 
     let items: Vec<Championship> = read_list(&resource.read());
+    let leagues: Vec<League> = read_list(&leagues_res.read());
+    let league_names = league_name_map(&leagues);
 
     let submit = {
         let api = api.clone();
         move |evt: FormEvent| {
             evt.prevent_default();
-            if name().trim().is_empty() || season().trim().is_empty() || league().trim().is_empty()
-            {
-                feedback.set(Some((
-                    false,
-                    "Nom, saison et ligue sont requis".to_string(),
-                )));
+            let Some(league_uuid) = parse_uuid_opt(&league_id()) else {
+                feedback.set(Some((false, "Sélectionnez une ligue".to_string())));
+                return;
+            };
+            if name().trim().is_empty() || season().trim().is_empty() {
+                feedback.set(Some((false, "Nom et saison sont requis".to_string())));
                 return;
             }
             let journees: i32 = total_journees().trim().parse().unwrap_or(0);
@@ -78,7 +88,7 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
                 name(),
                 code(),
                 season(),
-                league(),
+                league_uuid,
                 divs,
                 journees,
                 status_parsed,
@@ -102,7 +112,7 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
                                 code: empty_to_none(&req.1),
                                 season: Some(req.2),
                                 description: None,
-                                league: Some(req.3),
+                                league_id: Some(req.3),
                                 divisions: Some(req.4),
                                 total_journees: Some(req.5),
                                 journee_duration: None,
@@ -120,7 +130,7 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
                             code: empty_to_none(&req.1),
                             season: req.2,
                             description: None,
-                            league: req.3,
+                            league_id: req.3,
                             divisions: req.4,
                             total_journees: req.5,
                             journee_duration: None,
@@ -135,6 +145,7 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
                     editing.set(None);
                     name.set(String::new());
                     code.set(String::new());
+                    league_id.set(String::new());
                     divisions.set("D1".to_string());
                     total_journees.set("10".to_string());
                     status.set("pending".to_string());
@@ -147,6 +158,7 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
         editing.set(None);
         name.set(String::new());
         code.set(String::new());
+        league_id.set(String::new());
         divisions.set("D1".to_string());
         total_journees.set("10".to_string());
         status.set("pending".to_string());
@@ -155,6 +167,9 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
     rsx! {
         section { class: "page-card",
             h3 { "Championnats ({items.len()})" }
+            if leagues.is_empty() {
+                p { class: "page-error", "Créez d'abord une ligue (onglet Ligues) avant de créer un championnat." }
+            }
 
             form { class: "grid grid-cols-1 md:grid-cols-4 gap-3 mb-4", onsubmit: submit,
                 Field { label: "Nom *",
@@ -167,7 +182,16 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
                     input { class: "page-input w-full", value: "{season}", oninput: move |e| season.set(e.value()), required: true }
                 }
                 Field { label: "Ligue *",
-                    input { class: "page-input w-full", value: "{league}", oninput: move |e| league.set(e.value()), required: true }
+                    select {
+                        class: "page-input w-full",
+                        value: "{league_id}",
+                        onchange: move |e| league_id.set(e.value()),
+                        required: true,
+                        option { value: "", "— choisir —" }
+                        for l in leagues.clone() {
+                            option { key: "{l.id}", value: "{l.id}", "{l.name}" }
+                        }
+                    }
                 }
                 Field { label: "Divisions (séparées par des virgules)",
                     input { class: "page-input w-full", value: "{divisions}", oninput: move |e| divisions.set(e.value()) }
@@ -212,7 +236,7 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
                                 tr { key: "{c.id}",
                                     td { "{c.name}" }
                                     td { "{c.season}" }
-                                    td { "{c.league}" }
+                                    td { "{league_name(&league_names, &c.league_id)}" }
                                     td { "{c.divisions.join(\", \")}" }
                                     td { "{c.total_journees}" }
                                     td { "{competition_status_label(&c.status)}" }
@@ -224,7 +248,7 @@ pub fn ChampionsPanel(organizer_id: Uuid) -> Element {
                                                 name.set(c.name.clone());
                                                 code.set(c.code.clone().unwrap_or_default());
                                                 season.set(c.season.clone());
-                                                league.set(c.league.clone());
+                                                league_id.set(c.league_id.to_string());
                                                 divisions.set(c.divisions.join(", "));
                                                 total_journees.set(c.total_journees.to_string());
                                                 status.set(c.status.as_str().to_string());

@@ -30,11 +30,29 @@ pub fn Federation() -> Element {
             .unwrap_or(false);
         (a.is_authenticated(), can_manage)
     };
+    // Référentiel des ligues : résout le nom « Deux-Sèvres » en league_id
+    // (migration 0018, hiérarchie Fédération → Ligue → Division).
+    let leagues = use_resource({
+        let api = api.clone();
+        move || {
+            let api = api.clone();
+            async move { api.get_leagues().await }
+        }
+    });
+    let home_league_id = use_memo(move || match &*leagues.read() {
+        Some(Ok(list)) => list.iter().find(|l| l.name == HOME_LEAGUE).map(|l| l.id),
+        _ => None,
+    });
     let divisions = use_resource({
         let api = api.clone();
         move || {
             let api = api.clone();
-            async move { api.get_divisions(Some(HOME_LEAGUE)).await }
+            async move {
+                match home_league_id() {
+                    Some(league_id) => api.get_divisions(Some(league_id)).await,
+                    None => Ok(Vec::new()),
+                }
+            }
         }
     });
     let mut new_name = use_signal(String::new);
@@ -49,6 +67,12 @@ pub fn Federation() -> Element {
             message.set("Indiquez un nom de division (ex. D4).".to_string());
             return;
         }
+        let Some(league_id) = home_league_id() else {
+            message.set(format!(
+                "Ligue « {HOME_LEAGUE} » introuvable : créez-la dans l'espace admin (onglet Ligues)."
+            ));
+            return;
+        };
         busy.set(true);
         message.set(String::new());
         let api = api_form.clone();
@@ -56,7 +80,7 @@ pub fn Federation() -> Element {
         spawn(async move {
             let request = CreateDivisionRequest {
                 name,
-                league: HOME_LEAGUE.to_string(),
+                league_id,
                 season: current_season(&OffsetDateTime::now_utc()),
             };
             match api.create_division(&request).await {

@@ -21,7 +21,8 @@ pub struct Club {
     pub postal_code: Option<String>,
 
     // Affiliation
-    pub league: String,
+    /// Ligue de rattachement (colonne `league_id` → `leagues`).
+    pub league_id: Uuid,
     /// Divisions auxquelles le club est affecté (table jonction
     /// `club_divisions`). Un club peut jouer dans plusieurs divisions, avec
     /// une équipe par division.
@@ -68,7 +69,8 @@ pub struct CreateClubRequest {
     pub code: String,
     pub city: String,
     pub postal_code: Option<String>,
-    pub league: String,
+    /// Ligue de rattachement (doit désigner une ligue existante).
+    pub league_id: Uuid,
     /// Divisions initiales du club (IDs de la table `divisions`).
     #[serde(default)]
     pub division_ids: Vec<Uuid>,
@@ -85,7 +87,7 @@ pub struct UpdateClubRequest {
     pub code: Option<String>,
     pub city: Option<String>,
     pub postal_code: Option<String>,
-    pub league: Option<String>,
+    pub league_id: Option<Uuid>,
     /// Remplace l'ensemble des divisions du club (table jonction
     /// `club_divisions`). `None` = inchangé, `Some(vec![])` = retirer toutes
     /// les divisions.

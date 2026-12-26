@@ -72,6 +72,26 @@ pub fn admin_scope() -> Scope {
             web::delete().to(superadmin_handler::admin_delete_federation),
         )
         .route(
+            "/leagues",
+            web::get().to(superadmin_handler::admin_list_leagues),
+        )
+        .route(
+            "/leagues",
+            web::post().to(superadmin_handler::admin_create_league),
+        )
+        .route(
+            "/leagues/{id}",
+            web::get().to(superadmin_handler::admin_get_league),
+        )
+        .route(
+            "/leagues/{id}",
+            web::put().to(superadmin_handler::admin_update_league),
+        )
+        .route(
+            "/leagues/{id}",
+            web::delete().to(superadmin_handler::admin_delete_league),
+        )
+        .route(
             "/divisions",
             web::get().to(superadmin_handler::admin_list_divisions),
         )

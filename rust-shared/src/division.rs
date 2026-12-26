@@ -4,18 +4,19 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// A departmental division (D1, D2, D3…) of a league (département).
+/// A departmental division (D1, D2, D3…) of a league.
 ///
 /// Divisions are dynamic: the federal space (`/federation`) can create as
 /// many as needed for a league and season, and the home page renders one tab
-/// per division.
+/// per division. Since migration 0018, a division belongs to a league
+/// (`league_id` → `leagues`), itself attached to a federation.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct Division {
     pub id: Uuid,
     /// Short label shown on the tab, e.g. "D1"
     pub name: String,
-    /// Department league, e.g. "Deux-Sèvres"
-    pub league: String,
+    /// Ligue de rattachement (colonne `league_id` → `leagues`).
+    pub league_id: Uuid,
     /// Season, e.g. "2026-2027"
     pub season: String,
     /// Display order of the tab (1 = first)
@@ -45,29 +46,27 @@ fn normalize_division_name(raw: &str) -> Result<String, String> {
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, PartialEq)]
 pub struct CreateDivisionRequest {
     pub name: String,
-    pub league: String,
+    /// Ligue de rattachement (doit désigner une ligue existante).
+    pub league_id: Uuid,
     pub season: String,
 }
 
 impl CreateDivisionRequest {
     /// Normalize (trim, uppercase name) and validate the request.
     ///
-    /// Returns the normalized `(name, league, season)` or an error message
-    /// suitable for a 400 response.
-    pub fn validated(&self) -> Result<(String, String, String), String> {
+    /// Returns the normalized `(name, season)` or an error message
+    /// suitable for a 400 response. `league_id` est un Uuid : sa validité
+    /// référentielle est contrôlée par le handler (ligue existante).
+    pub fn validated(&self) -> Result<(String, String), String> {
         let name = normalize_division_name(&self.name)?;
         if name.is_empty() {
             return Err("Le nom de la division est requis (ex. D4)".to_string());
-        }
-        let league = self.league.trim().to_string();
-        if league.is_empty() {
-            return Err("La ligue (département) est requise".to_string());
         }
         let season = self.season.trim().to_string();
         if season.is_empty() {
             return Err("La saison est requise (ex. 2026-2027)".to_string());
         }
-        Ok((name, league, season))
+        Ok((name, season))
     }
 }
 
@@ -78,16 +77,17 @@ pub struct UpdateDivisionRequest {
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
-    pub league: Option<String>,
+    pub league_id: Option<Uuid>,
     #[serde(default)]
     pub season: Option<String>,
 }
 
-/// Champs normalisés d'une mise à jour de division : `(name, league, season)`.
-pub type ValidatedDivisionUpdate = (Option<String>, Option<String>, Option<String>);
+/// Champs normalisés d'une mise à jour de division :
+/// `(name, league_id, season)`.
+pub type ValidatedDivisionUpdate = (Option<String>, Option<Uuid>, Option<String>);
 
 impl UpdateDivisionRequest {
-    /// Retourne `(name, league, season)` normalisés (les `Some` uniquement).
+    /// Retourne `(name, league_id, season)` normalisés (les `Some` uniquement).
     pub fn validated(&self) -> Result<ValidatedDivisionUpdate, String> {
         let name = match &self.name {
             Some(n) => {
@@ -104,18 +104,12 @@ impl UpdateDivisionRequest {
             }
             None => None,
         };
-        let league = self.league.as_ref().map(|l| l.trim().to_string());
-        if let Some(l) = &league {
-            if l.is_empty() {
-                return Err("La ligue (département) ne peut pas être vide".to_string());
-            }
-        }
         let season = self.season.as_ref().map(|s| s.trim().to_string());
         if let Some(s) = &season {
             if s.is_empty() {
                 return Err("La saison ne peut pas être vide".to_string());
             }
         }
-        Ok((name, league, season))
+        Ok((name, self.league_id, season))
     }
 }

@@ -15,6 +15,7 @@ use crate::middleware::auth::SuperAdminUser;
 use crate::models::user::{NewUser, UpdateUserAccount};
 use crate::services::auth_service::{hash_password, AuthService};
 use crate::services::championship_service::validate_create_championship;
+use crate::services::league_service::ensure_league_exists;
 use crate::services::palet_rules_service::{
     validate_create_match, validate_update, PaletRulesError,
 };
@@ -429,6 +430,10 @@ pub async fn admin_create_club(
         Ok(None) => return not_found(&format!("Fédération {} introuvable", request.federation_id)),
         Err(e) => return db_error_response(e, "lecture de la fédération"),
     }
+    // `league_id` requis doit désigner une ligue existante (404 sinon).
+    if let Err(e) = ensure_league_exists(&state.db, request.league_id).await {
+        return db_error_response(e, "lecture de la ligue");
+    }
     // Issue #45 : unicité du code club (check applicatif ; la contrainte
     // UNIQUE clubs_code_unique en base mappe aussi en 409 via 23505).
     match state.db.clubs.get_club_by_code(&request.code).await {
@@ -496,6 +501,12 @@ pub async fn admin_update_club(
             Ok(Some(_)) => {}
             Ok(None) => return not_found(&format!("Fédération {federation_id} introuvable")),
             Err(e) => return db_error_response(e, "lecture de la fédération"),
+        }
+    }
+    // Un rattachement à une autre ligue demandé doit exister (404 sinon).
+    if let Some(league_id) = request.league_id {
+        if let Err(e) = ensure_league_exists(&state.db, league_id).await {
+            return db_error_response(e, "lecture de la ligue");
         }
     }
     respond_opt(
@@ -668,6 +679,153 @@ pub async fn admin_delete_federation(
 }
 
 // ============================================
+// LEAGUES — /admin/leagues
+// ============================================
+
+/// Liste toutes les ligues — GET /admin/leagues
+#[utoipa::path(
+    get,
+    path = "/admin/leagues",
+    tag = "Admin",
+    responses(
+        (status = 200, description = "Liste des ligues", body = Vec<League>),
+        (status = 401, description = "Non authentifié"),
+        (status = 403, description = "Rôle super admin requis"),
+    ),
+)]
+pub async fn admin_list_leagues(
+    _admin: SuperAdminUser,
+    state: web::Data<AppState>,
+    params: web::Query<PaginationParams>,
+) -> HttpResponse {
+    if let Some(resp) = pagination_err(&params) {
+        return resp;
+    }
+    respond(state.db.leagues.get_leagues().await, "Ligues récupérées")
+}
+
+/// Crée une ligue — POST /admin/leagues
+#[utoipa::path(
+    post,
+    path = "/admin/leagues",
+    tag = "Admin",
+    request_body = CreateLeagueRequest,
+    responses(
+        (status = 201, description = "Ligue créée", body = League),
+        (status = 400, description = "Corps invalide"),
+        (status = 401, description = "Non authentifié"),
+        (status = 403, description = "Rôle super admin requis"),
+        (status = 404, description = "Fédération introuvable"),
+    ),
+)]
+pub async fn admin_create_league(
+    _admin: SuperAdminUser,
+    state: web::Data<AppState>,
+    request: web::Json<CreateLeagueRequest>,
+) -> HttpResponse {
+    let request = request.into_inner();
+    // Issue #44 : `federation_id` requis doit exister (404 sinon).
+    match state
+        .db
+        .federations
+        .get_federation(request.federation_id)
+        .await
+    {
+        Ok(Some(_)) => {}
+        Ok(None) => return not_found(&format!("Fédération {} introuvable", request.federation_id)),
+        Err(e) => return db_error_response(e, "lecture de la fédération"),
+    }
+    respond_created(state.db.leagues.create_league(request).await, "Ligue créée")
+}
+
+/// Détail d'une ligue — GET /admin/leagues/{id}
+#[utoipa::path(
+    get,
+    path = "/admin/leagues/{id}",
+    tag = "Admin",
+    responses(
+        (status = 200, description = "Ligue", body = League),
+        (status = 401, description = "Non authentifié"),
+        (status = 403, description = "Rôle super admin requis"),
+        (status = 404, description = "Ligue introuvable"),
+    ),
+)]
+pub async fn admin_get_league(
+    _admin: SuperAdminUser,
+    state: web::Data<AppState>,
+    id: web::Path<Uuid>,
+) -> HttpResponse {
+    respond_opt(
+        state.db.leagues.get_league(*id).await,
+        "Ligue récupérée",
+        "Ligue introuvable",
+    )
+}
+
+/// Mise à jour d'une ligue — PUT /admin/leagues/{id}
+#[utoipa::path(
+    put,
+    path = "/admin/leagues/{id}",
+    tag = "Admin",
+    request_body = UpdateLeagueRequest,
+    responses(
+        (status = 200, description = "Ligue mise à jour", body = League),
+        (status = 400, description = "Corps invalide"),
+        (status = 401, description = "Non authentifié"),
+        (status = 403, description = "Rôle super admin requis"),
+        (status = 404, description = "Ligue ou fédération introuvable"),
+    ),
+)]
+pub async fn admin_update_league(
+    _admin: SuperAdminUser,
+    state: web::Data<AppState>,
+    id: web::Path<Uuid>,
+    request: web::Json<UpdateLeagueRequest>,
+) -> HttpResponse {
+    let request = request.into_inner();
+    // Un rattachement à une autre fédération demandé doit exister
+    // (`Some(None)` = détacher, accepté sans contrôle).
+    if let Some(Some(federation_id)) = request.federation_id {
+        match state.db.federations.get_federation(federation_id).await {
+            Ok(Some(_)) => {}
+            Ok(None) => return not_found(&format!("Fédération {federation_id} introuvable")),
+            Err(e) => return db_error_response(e, "lecture de la fédération"),
+        }
+    }
+    respond_opt(
+        state.db.leagues.update_league(*id, request).await,
+        "Ligue mise à jour",
+        "Ligue introuvable",
+    )
+}
+
+/// Suppression d'une ligue — DELETE /admin/leagues/{id}
+/// (bloquée 409 tant que des divisions/clubs/championnats y sont rattachés)
+#[utoipa::path(
+    delete,
+    path = "/admin/leagues/{id}",
+    tag = "Admin",
+    responses(
+        (status = 200, description = "Ligue supprimée", body = ApiResponse<bool>),
+        (status = 401, description = "Non authentifié"),
+        (status = 403, description = "Rôle super admin requis"),
+        (status = 404, description = "Ligue introuvable"),
+        (status = 409, description = "Des ressources liées existent"),
+    ),
+)]
+pub async fn admin_delete_league(
+    _admin: SuperAdminUser,
+    state: web::Data<AppState>,
+    id: web::Path<Uuid>,
+) -> HttpResponse {
+    respond_deleted(
+        state.db.leagues.delete_league(*id).await,
+        "Ligue supprimée",
+        "Ligue introuvable",
+    )
+}
+
+// ============================================
 // DIVISIONS — /admin/divisions
 // ============================================
 
@@ -714,12 +872,13 @@ pub async fn admin_create_division(
     state: web::Data<AppState>,
     request: web::Json<CreateDivisionRequest>,
 ) -> HttpResponse {
+    let request = request.into_inner();
+    // La ligue de rattachement doit exister (404 sinon, issue #44).
+    if let Err(e) = ensure_league_exists(&state.db, request.league_id).await {
+        return db_error_response(e, "lecture de la ligue");
+    }
     respond_created(
-        state
-            .db
-            .divisions
-            .create_division(request.into_inner())
-            .await,
+        state.db.divisions.create_division(request).await,
         "Division créée",
     )
 }
@@ -768,12 +927,15 @@ pub async fn admin_update_division(
     id: web::Path<Uuid>,
     request: web::Json<UpdateDivisionRequest>,
 ) -> HttpResponse {
+    let request = request.into_inner();
+    // Un rattachement à une autre ligue demandé doit exister (404 sinon).
+    if let Some(league_id) = request.league_id {
+        if let Err(e) = ensure_league_exists(&state.db, league_id).await {
+            return db_error_response(e, "lecture de la ligue");
+        }
+    }
     respond_opt(
-        state
-            .db
-            .divisions
-            .update_division(*id, request.into_inner())
-            .await,
+        state.db.divisions.update_division(*id, request).await,
         "Division mise à jour",
         "Division introuvable",
     )

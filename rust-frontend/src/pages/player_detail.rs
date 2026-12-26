@@ -8,8 +8,10 @@ use crate::hooks::use_auth::use_auth;
 use crate::services::api::ApiService;
 use crate::utils::format::format_date_fr;
 use crate::utils::labels::divisions_label;
+use crate::utils::leagues::{league_name, league_name_map};
 use dioxus::prelude::*;
 use palet_shared::UserRole;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 #[component]
@@ -44,6 +46,18 @@ pub fn PlayerDetail(id: String) -> Element {
         }
     });
     let auth = use_auth();
+    // Référentiel des ligues : résout `league_id` → nom affiché.
+    let leagues = use_resource({
+        let api = api.clone();
+        move || {
+            let api = api.clone();
+            async move { api.get_leagues().await }
+        }
+    });
+    let league_names: HashMap<Uuid, String> = match &*leagues.read() {
+        Some(Ok(ls)) => league_name_map(ls),
+        _ => HashMap::new(),
+    };
     let club = use_resource({
         let api = api.clone();
         let id = id.clone();
@@ -128,7 +142,7 @@ pub fn PlayerDetail(id: String) -> Element {
                                     h3 { "Club" }
                                     match &*club.read() {
                                         Some(Ok(c)) => rsx! {
-                                            p { "{c.name} — {c.city} ({c.league})" }
+                                            p { "{c.name} — {c.city} ({league_name(&league_names, &c.league_id)})" }
                                             if !c.divisions.is_empty() {
                                                 p { class: "muted",
                                                     "Divisions : "

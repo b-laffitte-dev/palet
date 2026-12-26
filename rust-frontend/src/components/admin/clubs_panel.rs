@@ -10,8 +10,9 @@ use crate::components::layout::read_list;
 use crate::services::api::ApiService;
 use crate::utils::forms::{confirm_delete, empty_to_none, parse_uuid_opt};
 use crate::utils::labels::divisions_label;
+use crate::utils::leagues::{league_name, league_name_map};
 use dioxus::prelude::*;
-use palet_shared::{Club, CreateClubRequest, Division, Federation, UpdateClubRequest};
+use palet_shared::{Club, CreateClubRequest, Division, Federation, League, UpdateClubRequest};
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -42,13 +43,20 @@ pub fn ClubsPanel() -> Element {
             async move { api.admin_list_divisions().await }
         }
     });
+    let leagues_res = use_resource({
+        let api = api.clone();
+        move || {
+            let api = api.clone();
+            async move { api.admin_list_leagues().await }
+        }
+    });
 
     let mut editing = use_signal(|| Option::<Uuid>::None);
     let mut name = use_signal(String::new);
     let mut code = use_signal(String::new);
     let mut city = use_signal(String::new);
     let mut postal_code = use_signal(String::new);
-    let mut league = use_signal(String::new);
+    let mut league_id = use_signal(String::new);
     let mut selected_divisions = use_signal(HashSet::<Uuid>::new);
     let mut federation_id = use_signal(String::new);
     let mut contact_email = use_signal(String::new);
@@ -58,6 +66,8 @@ pub fn ClubsPanel() -> Element {
     let items: Vec<Club> = read_list(&clubs_res.read());
     let federations: Vec<Federation> = read_list(&feds_res.read());
     let divisions: Vec<Division> = read_list(&divisions_res.read());
+    let leagues: Vec<League> = read_list(&leagues_res.read());
+    let league_names = league_name_map(&leagues);
 
     let mut toggle_division = move |div_id: Uuid| {
         let mut current = selected_divisions();
@@ -77,6 +87,10 @@ pub fn ClubsPanel() -> Element {
                 feedback.set(Some((false, "Sélectionnez une fédération".to_string())));
                 return;
             };
+            let Some(league_uuid) = parse_uuid_opt(&league_id()) else {
+                feedback.set(Some((false, "Sélectionnez une ligue".to_string())));
+                return;
+            };
             if name().trim().is_empty() || code().trim().is_empty() || city().trim().is_empty() {
                 feedback.set(Some((false, "Nom, code et ville sont requis".to_string())));
                 return;
@@ -89,7 +103,7 @@ pub fn ClubsPanel() -> Element {
                 code(),
                 city(),
                 postal_code(),
-                league(),
+                league_uuid,
                 division_ids,
                 contact_email(),
                 fed_id,
@@ -109,7 +123,7 @@ pub fn ClubsPanel() -> Element {
                                 code: Some(req.1),
                                 city: Some(req.2),
                                 postal_code: empty_to_none(&req.3),
-                                league: Some(req.4),
+                                league_id: Some(req.4),
                                 division_ids: Some(req.5),
                                 federation_id: Some(Some(req.7)),
                                 contact_email: empty_to_none(&req.6),
@@ -126,7 +140,7 @@ pub fn ClubsPanel() -> Element {
                             code: req.1,
                             city: req.2,
                             postal_code: empty_to_none(&req.3),
-                            league: req.4,
+                            league_id: req.4,
                             division_ids: req.5,
                             federation_id: req.7,
                             contact_email: empty_to_none(&req.6),
@@ -143,7 +157,7 @@ pub fn ClubsPanel() -> Element {
                     code.set(String::new());
                     city.set(String::new());
                     postal_code.set(String::new());
-                    league.set(String::new());
+                    league_id.set(String::new());
                     selected_divisions.set(HashSet::new());
                     federation_id.set(String::new());
                     contact_email.set(String::new());
@@ -158,7 +172,7 @@ pub fn ClubsPanel() -> Element {
         code.set(String::new());
         city.set(String::new());
         postal_code.set(String::new());
-        league.set(String::new());
+        league_id.set(String::new());
         selected_divisions.set(HashSet::new());
         federation_id.set(String::new());
         contact_email.set(String::new());
@@ -178,6 +192,9 @@ pub fn ClubsPanel() -> Element {
             if federations.is_empty() {
                 p { class: "page-error", "Créez d'abord une fédération (onglet Fédérations) avant de créer un club." }
             }
+            if leagues.is_empty() {
+                p { class: "page-error", "Créez d'abord une ligue (onglet Ligues) avant de créer un club." }
+            }
 
             form { class: "grid grid-cols-1 md:grid-cols-4 gap-3 mb-4", onsubmit: submit,
                 Field { label: "Nom *",
@@ -192,8 +209,17 @@ pub fn ClubsPanel() -> Element {
                 Field { label: "Code postal",
                     input { class: "page-input w-full", value: "{postal_code}", oninput: move |e| postal_code.set(e.value()) }
                 }
-                Field { label: "Ligue",
-                    input { class: "page-input w-full", value: "{league}", oninput: move |e| league.set(e.value()) }
+                Field { label: "Ligue *",
+                    select {
+                        class: "page-input w-full",
+                        value: "{league_id}",
+                        onchange: move |e| league_id.set(e.value()),
+                        required: true,
+                        option { value: "", "— choisir —" }
+                        for l in leagues.clone() {
+                            option { key: "{l.id}", value: "{l.id}", "{l.name}" }
+                        }
+                    }
                 }
                 Field { label: "Fédération *",
                     select {
@@ -222,7 +248,7 @@ pub fn ClubsPanel() -> Element {
                                         checked: selected_divisions().contains(&d.id),
                                         onchange: move |_| toggle_division(d.id),
                                     }
-                                    "{d.name} ({d.league} {d.season})"
+                                    "{d.name} ({league_name(&league_names, &d.league_id)} {d.season})"
                                 }
                             }
                         }
@@ -256,7 +282,7 @@ pub fn ClubsPanel() -> Element {
                                     td { "{c.name}" }
                                     td { "{c.code}" }
                                     td { "{c.city}" }
-                                    td { "{c.league}" }
+                                    td { "{league_name(&league_names, &c.league_id)}" }
                                     td { "{format_divisions(&c)}" }
                                     td { "{c.status.as_str()}" }
                                     RowActions {
@@ -268,7 +294,7 @@ pub fn ClubsPanel() -> Element {
                                                 code.set(c.code.clone());
                                                 city.set(c.city.clone());
                                                 postal_code.set(c.postal_code.clone().unwrap_or_default());
-                                                league.set(c.league.clone());
+                                                league_id.set(c.league_id.to_string());
                                                 selected_divisions.set(
                                                     c.divisions.iter().map(|d| d.id).collect()
                                                 );

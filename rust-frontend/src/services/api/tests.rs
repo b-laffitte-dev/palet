@@ -103,7 +103,7 @@ fn parses_paginated_club_response() {
                     "address": null,
                     "city": "La Roche-sur-Yon",
                     "postal_code": "85000",
-                    "league": "Vendée",
+                    "league_id": "11111111-1111-1111-1111-111111111111",
                     "division": "D1",
                     "status": "active",
                     "players_count": 42,
@@ -130,7 +130,7 @@ fn parses_paginated_club_response() {
     assert_eq!(parsed.data.data[0].city, "La Roche-sur-Yon");
 }
 
-/// Sample shaped exactly like `GET /divisions?league=Deux-Sèvres`.
+/// Sample shaped exactly like `GET /divisions?league_id=<uuid>`.
 #[test]
 fn parses_division_list_response() {
     let body = r#"{
@@ -138,7 +138,7 @@ fn parses_division_list_response() {
             {
                 "id": "185420b2-3a6a-4d2a-acea-53f98733eee6",
                 "name": "D1",
-                "league": "Deux-Sèvres",
+                "league_id": "11111111-1111-1111-1111-111111111111",
                 "season": "2026-2027",
                 "position": 1,
                 "created_at": "2026-11-08T14:14:57.919667Z",
@@ -147,7 +147,7 @@ fn parses_division_list_response() {
             {
                 "id": "ff889101-9233-4f52-a032-ba486da2d62e",
                 "name": "D2",
-                "league": "Deux-Sèvres",
+                "league_id": "11111111-1111-1111-1111-111111111111",
                 "season": "2026-2027",
                 "position": 2,
                 "created_at": "2026-11-08T14:14:57.943486Z",
@@ -163,7 +163,10 @@ fn parses_division_list_response() {
     assert_eq!(parsed.data.len(), 2);
     assert_eq!(parsed.data[0].name, "D1");
     assert_eq!(parsed.data[1].position, 2);
-    assert_eq!(parsed.data[0].league, "Deux-Sèvres");
+    assert_eq!(
+        parsed.data[0].league_id,
+        uuid::Uuid::parse_str("11111111-1111-1111-1111-111111111111").expect("uuid")
+    );
 }
 
 #[test]

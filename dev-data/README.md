@@ -13,6 +13,15 @@ base `palet`, user `palet`), généré avec `pg_dump` (PostgreSQL 17).
 Le **schéma** ne vit plus ici : il est géré par les migrations SQLx dans
 `rust-backend/migrations/` (`0001_baseline.sql` = schéma historique).
 
+> **Format historique volontaire (migration 0018)** : `data.sql` et les dumps
+> `clubs.sql` / `divisions.sql` / `championships.sql` conservent la colonne
+> texte `league` (« Deux-Sèvres »). C'est voulu : `init-db.sh` charge ces
+> fichiers juste après `0001_baseline.sql`, **avant** que le backend ne joue
+> les migrations suivantes — la migration `0018_leagues.sql` crée alors la
+> table `leagues`, backfille une ligue par nom distinct et bascule
+> `divisions` / `clubs` / `championships` sur `league_id`. Ne pas « moderniser »
+> ces INSERT en `league_id` sans adapter `init-db.sh` en conséquence.
+
 Tables extraites : `championships`, `clubs`, `divisions`,
 `championship_teams`, `matches`, `championship_classifications`.
 

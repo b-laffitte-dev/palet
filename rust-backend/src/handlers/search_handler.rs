@@ -3,6 +3,7 @@
 use actix_web::{web, HttpResponse, Responder};
 use palet_shared::{ApiResponse, SearchResults};
 use serde::Deserialize;
+use uuid::Uuid;
 
 use crate::services::stats_service::matches_query;
 use crate::AppState;
@@ -57,6 +58,18 @@ pub async fn search(state: web::Data<AppState>, query: web::Query<SearchQuery>) 
         .await
         .unwrap_or_default();
 
+    // Noms de ligues pour la recherche sur `clubs.league_id` (le club ne
+    // porte plus que l'id depuis la migration 0018).
+    let league_names: std::collections::HashMap<Uuid, String> = state
+        .db
+        .leagues
+        .get_leagues()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|l| (l.id, l.name))
+        .collect();
+
     let take =
         |v: Vec<palet_shared::Club>| -> Vec<_> { v.into_iter().take(SEARCH_LIMIT).collect() };
 
@@ -68,7 +81,9 @@ pub async fn search(state: web::Data<AppState>, query: web::Query<SearchQuery>) 
                     matches_query(&c.name, &q)
                         || matches_query(&c.city, &q)
                         || matches_query(&c.code, &q)
-                        || matches_query(&c.league, &q)
+                        || league_names
+                            .get(&c.league_id)
+                            .is_some_and(|name| matches_query(name, &q))
                 })
                 .collect(),
         ),

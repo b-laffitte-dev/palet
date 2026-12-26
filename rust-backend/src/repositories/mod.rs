@@ -10,6 +10,7 @@ pub mod competition_repository;
 pub mod division_repository;
 pub mod enum_conv;
 pub mod federation_repository;
+pub mod league_repository;
 pub mod match_repository;
 pub mod match_sheet_repository;
 pub mod news_repository;

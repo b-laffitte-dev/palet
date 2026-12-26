@@ -354,7 +354,7 @@ async fn put_user_club_id_efface_si_role_effectif_non_club() {
             "name": "Club Test",
             "code": "CTEST",
             "city": "Niort",
-            "league": "dep",
+            "league_id": common::sample_league_id(),
             "division_ids": [],
             "federation_id": fed_id
         })),
@@ -572,7 +572,7 @@ async fn crud_clubs_complet() {
             "name": "La Roche Palet Club",
             "code": "LRPC",
             "city": "La Roche-sur-Yon",
-            "league": "Vendée",
+            "league_id": common::sample_league_id(),
             "division_ids": [],
             "federation_id": fed_id
         })),
@@ -651,7 +651,7 @@ async fn club_federation_id_valide_persiste_et_404_si_inconnue() {
             "name": "Club Sans Fed",
             "code": "CSF",
             "city": "Niort",
-            "league": "Deux-Sèvres",
+            "league_id": common::sample_league_id(),
             "division_ids": [],
             "federation_id": Uuid::nil()
         })),
@@ -680,7 +680,7 @@ async fn club_federation_id_valide_persiste_et_404_si_inconnue() {
             "name": "Niort Palet Club",
             "code": "NIO",
             "city": "Niort",
-            "league": "Deux-Sèvres",
+            "league_id": common::sample_league_id(),
             "division_ids": [],
             "federation_id": fed_id
         })),
@@ -744,7 +744,7 @@ async fn club_code_unique_409_si_doublon() {
     let club = |name: &str| {
         json!({
             "name": name, "code": "DUP", "city": "Niort",
-            "league": "Deux-Sèvres", "division_ids": [], "federation_id": fed_id
+            "league_id": common::sample_league_id(), "division_ids": [], "federation_id": fed_id
         })
     };
 
@@ -781,7 +781,9 @@ async fn crud_divisions_complet() {
         Method::POST,
         "/admin/divisions",
         Some(&sa),
-        Some(json!({"name": " d3 ", "league": "Deux-Sèvres", "season": "2026-2027"})),
+        Some(
+            json!({"name": " d3 ", "league_id": common::sample_league_id(), "season": "2026-2027"}),
+        ),
     )
     .await;
     assert_eq!(status, 201, "{body}");
@@ -855,7 +857,7 @@ async fn crud_joueurs_et_equipes_complet() {
         Some(&sa),
         Some(json!({
             "name": "Club Test", "code": "CT", "city": "Niort",
-            "league": "Deux-Sèvres", "division_ids": [], "federation_id": fed_id
+            "league_id": common::sample_league_id(), "division_ids": [], "federation_id": fed_id
         })),
     )
     .await;
@@ -1053,7 +1055,7 @@ async fn crud_competitions_et_championnats_complet() {
         Some(json!({
             "name": "Championnat D1 79",
             "season": "2026-2027",
-            "league": "Deux-Sèvres",
+            "league_id": common::sample_league_id(),
             "divisions": ["D1"],
             "total_journees": 10,
             "classification_rules": {"primary": "points", "secondary": "diff", "tertiary": "points_for"},
@@ -1189,7 +1191,7 @@ async fn create_championship_valide_regles_metier() {
         json!({
             "name": "Championnat D1 79",
             "season": "2026-2027",
-            "league": "Deux-Sèvres",
+            "league_id": common::sample_league_id(),
             "divisions": divs,
             "total_journees": tj,
             "classification_rules": {"primary": "points", "secondary": "diff", "tertiary": "points_for"},
@@ -1278,7 +1280,7 @@ async fn crud_matchs_complet_avec_regles_metier() {
         Some(&sa),
         Some(json!({
             "name": "Club Match", "code": "CM", "city": "Niort",
-            "league": "Deux-Sèvres", "division_ids": [], "federation_id": fed_id
+            "league_id": common::sample_league_id(), "division_ids": [], "federation_id": fed_id
         })),
     )
     .await;

@@ -79,7 +79,7 @@ fn division(name: &str) -> Division {
     Division {
         id: uuid::Uuid::new_v4(),
         name: name.to_string(),
-        league: "Deux-Sèvres".to_string(),
+        league_id: uuid::Uuid::nil(),
         season: "2026-2027".to_string(),
         position: 1,
         created_at: now,

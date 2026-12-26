@@ -28,7 +28,7 @@ fn club(id: &str, name: &str) -> Club {
         "address": null,
         "city": "Testville",
         "postal_code": null,
-        "league": "Deux-Sèvres",
+        "league_id": "11111111-1111-1111-1111-111111111111",
         "division": "D2",
         "status": "active",
         "players_count": 0,

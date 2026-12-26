@@ -45,7 +45,7 @@ pub trait ChampionshipRepository {
     // Query Operations
     async fn get_championships_by_league(
         &self,
-        league: String,
+        league_id: Uuid,
     ) -> Result<Vec<Championship>, DatabaseError>;
     async fn get_championships_by_season(
         &self,
@@ -100,7 +100,7 @@ impl PostgresChampionshipRepository {
         let code: Option<String> = row.get("code");
         let season: String = row.get("season");
         let description: Option<String> = row.get("description");
-        let league: String = row.get("league");
+        let league_id: Uuid = row.get("league_id");
         let divisions: Vec<String> = row.get("divisions");
         let total_journees: i32 = row.get("total_journees");
         let journee_duration: Option<String> = row.get("journee_duration");
@@ -135,7 +135,7 @@ impl PostgresChampionshipRepository {
             code,
             season,
             description,
-            league,
+            league_id,
             divisions,
             total_journees,
             journee_duration,
@@ -183,7 +183,7 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
             code: request.code,
             season: request.season,
             description: request.description,
-            league: request.league,
+            league_id: request.league_id,
             divisions: request.divisions,
             total_journees: request.total_journees,
             journee_duration: request.journee_duration,
@@ -199,7 +199,7 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
         // Insert into database
         let query = r#"
             INSERT INTO championships (
-                id, name, code, season, description, league, divisions,
+                id, name, code, season, description, league_id, divisions,
                 total_journees, journee_duration, classification_primary, classification_secondary, classification_tertiary,
                 status, current_journee, current_phase, organizer_id, created_at, updated_at
             ) VALUES (
@@ -216,7 +216,7 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
             .bind(championship.code)
             .bind(&championship.season)
             .bind(championship.description)
-            .bind(&championship.league)
+            .bind(championship.league_id)
             .bind(&championship.divisions)
             .bind(championship.total_journees)
             .bind(championship.journee_duration)
@@ -293,8 +293,8 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
         if let Some(description) = request.description {
             championship.description = Some(description);
         }
-        if let Some(league) = request.league {
-            championship.league = league;
+        if let Some(league_id) = request.league_id {
+            championship.league_id = league_id;
         }
         if let Some(divisions) = request.divisions {
             championship.divisions = divisions;
@@ -327,7 +327,7 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
                 code = COALESCE($2, code),
                 season = COALESCE($3, season),
                 description = COALESCE($4, description),
-                league = COALESCE($5, league),
+                league_id = COALESCE($5, league_id),
                 divisions = COALESCE($6, divisions),
                 total_journees = COALESCE($7, total_journees),
                 journee_duration = COALESCE($8, journee_duration),
@@ -347,7 +347,7 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
             .bind(championship.code)
             .bind(championship.season)
             .bind(championship.description)
-            .bind(championship.league)
+            .bind(championship.league_id)
             .bind(championship.divisions)
             .bind(championship.total_journees)
             .bind(championship.journee_duration)
@@ -383,11 +383,11 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
 
     async fn get_championships_by_league(
         &self,
-        league: String,
+        league_id: Uuid,
     ) -> Result<Vec<Championship>, DatabaseError> {
-        let query = "SELECT * FROM championships WHERE league = $1 ORDER BY season DESC";
+        let query = "SELECT * FROM championships WHERE league_id = $1 ORDER BY season DESC";
         let rows = sqlx::query(query)
-            .bind(league)
+            .bind(league_id)
             .fetch_all(&*self.pool)
             .await?;
 
@@ -402,7 +402,7 @@ impl ChampionshipRepository for PostgresChampionshipRepository {
         &self,
         season: String,
     ) -> Result<Vec<Championship>, DatabaseError> {
-        let query = "SELECT * FROM championships WHERE season = $1 ORDER BY league, name";
+        let query = "SELECT * FROM championships WHERE season = $1 ORDER BY name";
         let rows = sqlx::query(query)
             .bind(season)
             .fetch_all(&*self.pool)

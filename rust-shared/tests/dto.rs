@@ -68,7 +68,7 @@ fn division_json_round_trip() {
     let division = Division {
         id: Uuid::new_v4(),
         name: "D1".to_string(),
-        league: "Deux-Sèvres".to_string(),
+        league_id: Uuid::new_v4(),
         season: "2026-2027".to_string(),
         position: 1,
         created_at: OffsetDateTime::now_utc(),
@@ -80,7 +80,7 @@ fn division_json_round_trip() {
 
     assert_eq!(back, division);
     assert_eq!(back.name, "D1");
-    assert_eq!(back.league, "Deux-Sèvres");
+    assert_eq!(back.league_id, division.league_id);
 }
 
 #[test]

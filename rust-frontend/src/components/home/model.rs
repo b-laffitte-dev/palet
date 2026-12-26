@@ -12,8 +12,10 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::services::api::ApiService;
+use crate::utils::leagues::{league_name, league_name_map};
 
 /// League (département) whose divisions are shown as tabs on the home page.
+/// Le nom est résolu en `league_id` via le référentiel `GET /leagues`.
 pub const HOME_LEAGUE: &str = "Deux-Sèvres";
 
 // ============================================
@@ -246,6 +248,10 @@ impl HomeData {
         // Each call is independent: a failing endpoint must not break the
         // whole page, so failures degrade to empty data.
         let clubs = api.get_clubs().await.unwrap_or_default();
+        // Référentiel des ligues : résout `league_id` → nom affiché.
+        let leagues = api.get_leagues().await.unwrap_or_default();
+        let league_names = league_name_map(&leagues);
+        let home_league_id = leagues.iter().find(|l| l.name == HOME_LEAGUE).map(|l| l.id);
         let live = api
             .get_matches_by_status("in_progress")
             .await
@@ -262,10 +268,13 @@ impl HomeData {
         // to all championships while the league has none yet. The full list
         // is kept too: the carousel needs the current journee of every league.
         let all_championships = api.get_championships().await.unwrap_or_default();
-        let mut championships = api
-            .get_championships_by_league(HOME_LEAGUE)
-            .await
-            .unwrap_or_default();
+        let mut championships = match home_league_id {
+            Some(league_id) => api
+                .get_championships_by_league(league_id)
+                .await
+                .unwrap_or_default(),
+            None => Vec::new(),
+        };
         if championships.is_empty() {
             championships = all_championships.clone();
         }
@@ -282,26 +291,45 @@ impl HomeData {
         // ALL divisions, every league; fall back to the championship's own
         // divisions when none are registered.
         let db_divisions = api.get_divisions(None).await.unwrap_or_default();
-        let divisions = resolve_divisions(&db_divisions, championship.as_ref(), &classification);
+        let divisions = resolve_divisions(
+            &db_divisions,
+            championship.as_ref(),
+            &classification,
+            &league_names,
+        );
 
-        // One classification per league appearing in the tabs.
-        let mut classification_by_league = HashMap::new();
+        // One classification per league appearing in the tabs (keyed by
+        // league name for display).
+        let mut classification_by_league: HashMap<String, Vec<ChampionshipClassification>> =
+            HashMap::new();
+        let mut league_ids_in_tabs: Vec<Uuid> = Vec::new();
         if let Some(c) = &championship {
-            classification_by_league.insert(c.league.clone(), classification.clone());
+            classification_by_league.insert(
+                league_name(&league_names, &c.league_id).to_string(),
+                classification.clone(),
+            );
+            league_ids_in_tabs.push(c.league_id);
         }
-        for (_, league) in &divisions {
-            if !classification_by_league.contains_key(league) {
-                let champs = api
-                    .get_championships_by_league(league)
+        for d in &db_divisions {
+            if !league_ids_in_tabs.contains(&d.league_id) {
+                league_ids_in_tabs.push(d.league_id);
+            }
+        }
+        for league_id in league_ids_in_tabs {
+            let name = league_name(&league_names, &league_id).to_string();
+            if classification_by_league.contains_key(&name) {
+                continue;
+            }
+            let champs = api
+                .get_championships_by_league(league_id)
+                .await
+                .unwrap_or_default();
+            if let Some(c) = pick_championship(&champs) {
+                let classif = api
+                    .get_championship_classification(c.id)
                     .await
                     .unwrap_or_default();
-                if let Some(c) = pick_championship(&champs) {
-                    let classif = api
-                        .get_championship_classification(c.id)
-                        .await
-                        .unwrap_or_default();
-                    classification_by_league.insert(league.clone(), classif);
-                }
+                classification_by_league.insert(name, classif);
             }
         }
 
@@ -314,7 +342,13 @@ impl HomeData {
         all_matches.extend(live.iter().cloned());
         all_matches.extend(scheduled.iter().cloned());
         all_matches.extend(completed.iter().cloned());
-        let slides = build_carousel(&all_matches, &clubs, &all_championships, &divisions);
+        let slides = build_carousel(
+            &all_matches,
+            &clubs,
+            &all_championships,
+            &divisions,
+            &league_names,
+        );
         let (championship_name, subtitle, tabs) = build_tabs(
             &divisions,
             &classification_by_league,
@@ -428,12 +462,18 @@ fn build_hero(
 
 /// Journée en cours par ligue : `current_journee` de chaque championnat en
 /// cours (plusieurs ligues peuvent avoir une journée en cours en même temps).
-fn current_journees_by_league(championships: &[Championship]) -> HashMap<String, i32> {
+/// Indexé par nom de ligue (résolu depuis `league_id`).
+fn current_journees_by_league(
+    championships: &[Championship],
+    league_names: &HashMap<Uuid, String>,
+) -> HashMap<String, i32> {
     let mut by_league = HashMap::new();
     for c in championships {
         if c.status == palet_shared::CompetitionStatus::InProgress {
             if let Some(j) = c.current_journee {
-                by_league.entry(c.league.clone()).or_insert(j);
+                by_league
+                    .entry(league_name(league_names, &c.league_id).to_string())
+                    .or_insert(j);
             }
         }
     }
@@ -613,15 +653,20 @@ pub fn hero_from_carousel(sel: &CarouselSelection) -> HeroMatch {
 /// championnat opposent deux clubs d'une même division). Depuis la migration
 /// 0016, un club peut avoir plusieurs divisions : on retient la première par
 /// ordre de position (affichage carrousel uniquement — la division réelle d'un
-/// match est portée par `teams.division_id`).
-fn match_division(clubs: &[Club], m: &Match) -> (String, String) {
+/// match est portée par `teams.division_id`). Le nom de ligue est résolu
+/// depuis `club.league_id`.
+fn match_division(
+    clubs: &[Club],
+    m: &Match,
+    league_names: &HashMap<Uuid, String>,
+) -> (String, String) {
     match clubs.iter().find(|c| c.id == m.team1_id) {
         Some(c) => (
             c.divisions
                 .first()
                 .map(|d| d.name.clone())
                 .unwrap_or_else(|| "Divers".to_string()),
-            c.league.clone(),
+            league_name(league_names, &c.league_id).to_string(),
         ),
         None => ("Divers".to_string(), String::new()),
     }
@@ -635,8 +680,9 @@ fn build_carousel(
     clubs: &[Club],
     championships: &[Championship],
     divisions_order: &[(String, String)],
+    league_names: &HashMap<Uuid, String>,
 ) -> Vec<DivisionSlide> {
-    let journees = current_journees_by_league(championships);
+    let journees = current_journees_by_league(championships, league_names);
     let fallback = fallback_journee(&matches.iter().collect::<Vec<_>>());
     let active: HashSet<i32> = if journees.is_empty() {
         fallback.into_iter().collect()
@@ -651,7 +697,10 @@ fn build_carousel(
     let mut groups: HashMap<(String, String), Vec<&Match>> = HashMap::new();
     for m in matches {
         if m.journee.is_some_and(|j| active.contains(&j)) {
-            groups.entry(match_division(clubs, m)).or_default().push(m);
+            groups
+                .entry(match_division(clubs, m, league_names))
+                .or_default()
+                .push(m);
         }
     }
     if groups.is_empty() {
@@ -734,14 +783,22 @@ fn resolve_divisions(
     db_divisions: &[Division],
     championship: Option<&Championship>,
     classification: &[ChampionshipClassification],
+    league_names: &HashMap<Uuid, String>,
 ) -> Vec<(String, String)> {
     if !db_divisions.is_empty() {
         return db_divisions
             .iter()
-            .map(|d| (d.name.clone(), d.league.clone()))
+            .map(|d| {
+                (
+                    d.name.clone(),
+                    league_name(league_names, &d.league_id).to_string(),
+                )
+            })
             .collect();
     }
-    let league = championship.map(|c| c.league.clone()).unwrap_or_default();
+    let league = championship
+        .map(|c| league_name(league_names, &c.league_id).to_string())
+        .unwrap_or_default();
     if let Some(c) = championship {
         if !c.divisions.is_empty() {
             return c

@@ -2,9 +2,9 @@
 
 use crate::handlers::{
     admin_handler, auth_handler, availability_handler, championship_handler, club_handler,
-    competition_handler, division_handler, health_handler, match_handler, match_sheet_handler,
-    news_handler, notification_handler, player_handler, search_handler, stats_handler,
-    superadmin_handler, team_handler,
+    competition_handler, division_handler, health_handler, league_handler, match_handler,
+    match_sheet_handler, news_handler, notification_handler, player_handler, search_handler,
+    stats_handler, superadmin_handler, team_handler,
 };
 use utoipa::OpenApi;
 
@@ -35,6 +35,11 @@ use utoipa::OpenApi;
         superadmin_handler::admin_get_federation,
         superadmin_handler::admin_update_federation,
         superadmin_handler::admin_delete_federation,
+        superadmin_handler::admin_list_leagues,
+        superadmin_handler::admin_create_league,
+        superadmin_handler::admin_get_league,
+        superadmin_handler::admin_update_league,
+        superadmin_handler::admin_delete_league,
         superadmin_handler::admin_list_divisions,
         superadmin_handler::admin_create_division,
         superadmin_handler::admin_get_division,
@@ -117,6 +122,8 @@ use utoipa::OpenApi;
         division_handler::get_division,
         division_handler::create_division,
         division_handler::delete_division,
+        league_handler::get_leagues,
+        league_handler::get_league,
         player_handler::get_players,
         player_handler::get_player,
         player_handler::create_player,
@@ -154,6 +161,7 @@ use utoipa::OpenApi;
         (name = "Matchs", description = "Match management endpoints"),
         (name = "Championnats", description = "Championship management endpoints"),
         (name = "Divisions", description = "Departmental division management endpoints"),
+        (name = "Leagues", description = "League referential endpoints (Fédération → Ligue → Division)"),
         (name = "Joueurs", description = "Player management endpoints"),
         (name = "Equipes", description = "Team management endpoints"),
         (name = "Competitions", description = "Tournament/cup event endpoints and registrations"),

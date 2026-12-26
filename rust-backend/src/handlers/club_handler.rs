@@ -14,6 +14,7 @@ use crate::handlers::error::{bad_request, db_error_response};
 
 use crate::middleware::auth::{check_club_scope, AdminUser, AuthUser};
 use crate::services::auth_service::AuthError;
+use crate::services::league_service::ensure_league_exists;
 use crate::AppState;
 
 /// Get all clubs — tout compte connecté voit la liste complète des clubs
@@ -139,6 +140,10 @@ pub async fn create_club(
             });
         }
         Err(e) => return db_error_response(e, "lecture de la fédération"),
+    }
+    // `league_id` requis doit désigner une ligue existante (404 sinon).
+    if let Err(e) = ensure_league_exists(&state.db, request.league_id).await {
+        return db_error_response(e, "lecture de la ligue");
     }
     // Issue #45 : unicité du code club -> 409 (même pattern que l'email).
     match state.db.clubs.get_club_by_code(&request.code).await {

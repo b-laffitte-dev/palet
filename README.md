@@ -113,7 +113,9 @@ L'API REST expose les ressources suivantes :
 | Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `GET /auth/me`, `POST /auth/logout` |
 | Clubs | `GET/POST /clubs`, `GET /clubs/{id}` |
 | Matchs | `GET/POST /matchs`, `GET/PUT/DELETE /matchs/{id}`, `GET /matchs/competition/{id}`, `GET /matchs/status/{status}`, `POST /matchs/{id}/start`, `POST /matchs/{id}/complete`, `POST /matchs/{id}/manche` |
-| Championnats | `GET/POST /championnats`, `GET/PUT/DELETE /championnats/{id}`, `GET /championnats/league/{league}`, `GET /championnats/season/{season}`, `POST /championnats/{id}/start`, `POST /championnats/{id}/next-journee`, `GET/PUT /championnats/{id}/classification` |
+| Championnats | `GET/POST /championnats`, `GET/PUT/DELETE /championnats/{id}`, `GET /championnats/league/{league_id}`, `GET /championnats/season/{season}`, `POST /championnats/{id}/start`, `POST /championnats/{id}/next-journee`, `GET/PUT /championnats/{id}/classification` |
+| Ligues | `GET /leagues`, `GET /leagues/{id}` (référentiel public) ; CRUD super admin sous `/admin/leagues` |
+| Divisions | `GET /divisions` (filtre `?league_id=`), `GET /divisions/{id}`, `POST/DELETE /divisions` (fédération+) ; CRUD super admin sous `/admin/divisions` |
 
 Documentation OpenAPI interactive : `http://localhost:3000/api-docs`
 

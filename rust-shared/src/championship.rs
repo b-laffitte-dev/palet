@@ -14,7 +14,8 @@ pub struct Championship {
     pub code: Option<String>,
     pub season: String,
     pub description: Option<String>,
-    pub league: String,
+    /// Ligue de rattachement (colonne `league_id` → `leagues`).
+    pub league_id: Uuid,
     pub divisions: Vec<String>,
     pub total_journees: i32,
     pub journee_duration: Option<String>,
@@ -106,7 +107,8 @@ pub struct CreateChampionshipRequest {
     pub code: Option<String>,
     pub season: String,
     pub description: Option<String>,
-    pub league: String,
+    /// Ligue de rattachement (doit désigner une ligue existante).
+    pub league_id: Uuid,
     pub divisions: Vec<String>,
     pub total_journees: i32,
     pub journee_duration: Option<String>,
@@ -116,7 +118,9 @@ pub struct CreateChampionshipRequest {
 
 impl CreateChampionshipRequest {
     /// Normalise (trim) et valide la requête (issue #49) : nom, saison et
-    /// ligue requis, `divisions` non vide, `total_journees > 0`.
+    /// `divisions` non vide, `total_journees > 0`. `league_id` est un Uuid :
+    /// sa validité référentielle est contrôlée par le service métier
+    /// (ligue existante).
     ///
     /// Retourne la requête normalisée ou un message d'erreur pour un 400.
     pub fn validated(&self) -> Result<CreateChampionshipRequest, String> {
@@ -128,10 +132,6 @@ impl CreateChampionshipRequest {
         req.season = req.season.trim().to_string();
         if req.season.is_empty() {
             return Err("La saison est requise (ex. 2026-2027)".to_string());
-        }
-        req.league = req.league.trim().to_string();
-        if req.league.is_empty() {
-            return Err("La ligue (département) est requise".to_string());
         }
         if req.divisions.is_empty() {
             return Err("Au moins une division est requise (ex. [\"D1\"])".to_string());
@@ -152,7 +152,7 @@ pub struct UpdateChampionshipRequest {
     pub code: Option<String>,
     pub season: Option<String>,
     pub description: Option<String>,
-    pub league: Option<String>,
+    pub league_id: Option<Uuid>,
     pub divisions: Option<Vec<String>>,
     pub total_journees: Option<i32>,
     pub journee_duration: Option<String>,

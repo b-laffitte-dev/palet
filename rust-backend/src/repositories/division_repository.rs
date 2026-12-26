@@ -1,8 +1,8 @@
 //! Division Repository - Database operations for departmental divisions
 //!
-//! A division (D1, D2, D3…) belongs to a league (département) and a season.
-//! Divisions are dynamic: the federal space creates/deletes them, and the
-//! home page renders one tab per division.
+//! A division (D1, D2, D3…) belongs to a league (`league_id` → `leagues`)
+//! and a season. Divisions are dynamic: the federal space creates/deletes
+//! them, and the home page renders one tab per division.
 
 use async_trait::async_trait;
 use palet_shared::{CreateDivisionRequest, Division, UpdateDivisionRequest};
@@ -26,7 +26,7 @@ pub trait DivisionRepository {
     ) -> Result<Division, DatabaseError>;
     async fn get_division(&self, id: Uuid) -> Result<Option<Division>, DatabaseError>;
     /// List divisions, optionally filtered by league, ordered by position.
-    async fn get_divisions(&self, league: Option<String>) -> Result<Vec<Division>, DatabaseError>;
+    async fn get_divisions(&self, league_id: Option<Uuid>) -> Result<Vec<Division>, DatabaseError>;
     async fn update_division(
         &self,
         id: Uuid,
@@ -55,7 +55,7 @@ impl PostgresDivisionRepository {
         Division {
             id: row.get("id"),
             name: row.get("name"),
-            league: row.get("league"),
+            league_id: row.get("league_id"),
             season: row.get("season"),
             position: row.get("position"),
             created_at: row.get("created_at"),
@@ -70,15 +70,16 @@ impl DivisionRepository for PostgresDivisionRepository {
         &self,
         request: CreateDivisionRequest,
     ) -> Result<Division, DatabaseError> {
-        let (name, league, season) = request
+        let (name, season) = request
             .validated()
             .map_err(DatabaseError::ValidationError)?;
+        let league_id = request.league_id;
 
         // New divisions are appended after the existing ones of the league+season.
         let position: i32 = sqlx::query_scalar(
-            "SELECT COALESCE(MAX(position), 0) + 1 FROM divisions WHERE league = $1 AND season = $2",
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM divisions WHERE league_id = $1 AND season = $2",
         )
-        .bind(&league)
+        .bind(league_id)
         .bind(&season)
         .fetch_one(&*self.pool)
         .await?;
@@ -86,14 +87,14 @@ impl DivisionRepository for PostgresDivisionRepository {
         let now = OffsetDateTime::now_utc();
         let row = sqlx::query(
             r#"
-            INSERT INTO divisions (id, name, league, season, position, created_at, updated_at)
+            INSERT INTO divisions (id, name, league_id, season, position, created_at, updated_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7)
             RETURNING *
             "#,
         )
         .bind(Uuid::new_v4())
         .bind(&name)
-        .bind(&league)
+        .bind(league_id)
         .bind(&season)
         .bind(position)
         .bind(now)
@@ -103,7 +104,7 @@ impl DivisionRepository for PostgresDivisionRepository {
         .map_err(|e| match e {
             sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
                 DatabaseError::ValidationError(format!(
-                    "La division {name} existe déjà pour {league} (saison {season})"
+                    "La division {name} existe déjà pour cette ligue (saison {season})"
                 ))
             }
             other => DatabaseError::from(other),
@@ -121,22 +122,27 @@ impl DivisionRepository for PostgresDivisionRepository {
         Ok(row.map(Self::row_to_division))
     }
 
-    async fn get_divisions(&self, league: Option<String>) -> Result<Vec<Division>, DatabaseError> {
-        let rows = match league {
-            Some(league) => {
-                sqlx::query(
-                    "SELECT * FROM divisions WHERE league = $1 ORDER BY position ASC, name ASC",
+    async fn get_divisions(&self, league_id: Option<Uuid>) -> Result<Vec<Division>, DatabaseError> {
+        let rows =
+            match league_id {
+                Some(league_id) => sqlx::query(
+                    "SELECT * FROM divisions WHERE league_id = $1 ORDER BY position ASC, name ASC",
                 )
-                .bind(league)
+                .bind(league_id)
                 .fetch_all(&*self.pool)
-                .await?
-            }
-            None => {
-                sqlx::query("SELECT * FROM divisions ORDER BY league ASC, position ASC, name ASC")
+                .await?,
+                None => {
+                    // Tri par nom de ligue (jointure) puis position : les onglets
+                    // de la home sont groupés par ligue.
+                    sqlx::query(
+                        r#"SELECT d.* FROM divisions d
+                       JOIN leagues l ON l.id = d.league_id
+                       ORDER BY l.name ASC, d.position ASC, d.name ASC"#,
+                    )
                     .fetch_all(&*self.pool)
                     .await?
-            }
-        };
+                }
+            };
 
         Ok(rows.into_iter().map(Self::row_to_division).collect())
     }
@@ -146,20 +152,20 @@ impl DivisionRepository for PostgresDivisionRepository {
         id: Uuid,
         request: UpdateDivisionRequest,
     ) -> Result<Option<Division>, DatabaseError> {
-        let (name, league, season) = request
+        let (name, league_id, season) = request
             .validated()
             .map_err(DatabaseError::ValidationError)?;
         let row = sqlx::query(
             r#"UPDATE divisions SET
                  name = COALESCE($2, name),
-                 league = COALESCE($3, league),
+                 league_id = COALESCE($3, league_id),
                  season = COALESCE($4, season),
                  updated_at = $5
                WHERE id = $1 RETURNING *"#,
         )
         .bind(id)
         .bind(name)
-        .bind(league)
+        .bind(league_id)
         .bind(season)
         .bind(OffsetDateTime::now_utc())
         .fetch_optional(&*self.pool)

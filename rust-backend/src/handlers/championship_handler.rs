@@ -13,6 +13,7 @@ use crate::db::DatabaseError;
 use crate::handlers::error::{bad_request, db_error_response};
 use crate::middleware::auth::AdminUser;
 use crate::services::championship_service::validate_create_championship;
+use crate::services::league_service::ensure_league_exists;
 use crate::AppState;
 
 /// Get all championships
@@ -95,10 +96,10 @@ pub async fn get_championship(state: web::Data<AppState>, id: web::Path<Uuid>) -
 /// Get championships by league
 #[utoipa::path(
     get,
-    path = "/championnats/league/{league}",
+    path = "/championnats/league/{league_id}",
     tag = "Championnats",
     params(
-        ("league", description = "League name")
+        ("league_id", description = "League ID (uuid de la table leagues)")
     ),
     responses(
         (status = 200, description = "List of championships by league", body = Vec<Championship>),
@@ -107,12 +108,12 @@ pub async fn get_championship(state: web::Data<AppState>, id: web::Path<Uuid>) -
 )]
 pub async fn get_championships_by_league(
     state: web::Data<AppState>,
-    league: web::Path<String>,
+    league_id: web::Path<Uuid>,
 ) -> impl Responder {
     match state
         .db
         .championships
-        .get_championships_by_league(league.to_string())
+        .get_championships_by_league(*league_id)
         .await
     {
         Ok(championships) => HttpResponse::Ok().json(ApiResponse {
@@ -240,10 +241,17 @@ pub async fn update_championship(
     id: web::Path<Uuid>,
     request: web::Json<UpdateChampionshipRequest>,
 ) -> impl Responder {
+    let request = request.into_inner();
+    // Un rattachement à une autre ligue demandé doit exister (404 sinon).
+    if let Some(league_id) = request.league_id {
+        if let Err(e) = ensure_league_exists(&state.db, league_id).await {
+            return db_error_response(e, "mise à jour du championnat");
+        }
+    }
     match state
         .db
         .championships
-        .update_championship(*id, request.into_inner())
+        .update_championship(*id, request)
         .await
     {
         Ok(Some(championship)) => HttpResponse::Ok().json(ApiResponse {

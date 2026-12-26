@@ -3,7 +3,9 @@
 use crate::components::layout::{EmptyState, ErrorState, Loading, PageShell};
 use crate::services::api::ApiService;
 use crate::utils::labels::competition_status_label;
+use crate::utils::leagues::{league_name, league_name_map};
 use dioxus::prelude::*;
+use std::collections::HashMap;
 
 /// Libellé des divisions ("D1, D2") — le littéral ", " vit hors du rsx.
 fn divisions_label(divisions: &[String]) -> String {
@@ -19,6 +21,14 @@ pub fn Championnats() -> Element {
         move || {
             let api = api.clone();
             async move { api.get_championships().await }
+        }
+    });
+    // Référentiel des ligues : résout `league_id` → nom affiché.
+    let leagues = use_resource({
+        let api = api.clone();
+        move || {
+            let api = api.clone();
+            async move { api.get_leagues().await }
         }
     });
 
@@ -37,11 +47,15 @@ pub fn Championnats() -> Element {
             }
             match &*championships.read() {
                 Some(Ok(list)) => {
+                    let league_names: HashMap<_, _> = match &*leagues.read() {
+                        Some(Ok(ls)) => league_name_map(ls),
+                        _ => HashMap::new(),
+                    };
                     let needle = q.read().to_lowercase();
                     let filtered: Vec<_> = list.iter()
                         .filter(|c| needle.is_empty()
                             || c.name.to_lowercase().contains(&needle)
-                            || c.league.to_lowercase().contains(&needle)
+                            || league_name(&league_names, &c.league_id).to_lowercase().contains(&needle)
                             || c.season.to_lowercase().contains(&needle))
                         .collect();
                     if filtered.is_empty() {
@@ -53,7 +67,7 @@ pub fn Championnats() -> Element {
                                     Link { to: "/championnats/{c.id}", key: "{c.id}", class: "page-card",
                                         span { class: "badge", "{competition_status_label(&c.status)}" }
                                         h3 { "{c.name}" }
-                                        p { class: "muted", "{c.league} · saison {c.season}" }
+                                        p { class: "muted", "{league_name(&league_names, &c.league_id)} · saison {c.season}" }
                                         if !c.divisions.is_empty() {
                                             p { class: "muted", "Divisions : {divisions_label(&c.divisions)}" }
                                         }
