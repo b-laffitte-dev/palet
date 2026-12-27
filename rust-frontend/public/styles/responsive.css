@@ -1664,8 +1664,7 @@ nav.fixed.bottom-0 {
 }
 
 /* Pied de page : au-dessus de la barre home */
-footer,
-.pv-footer {
+footer {
   padding-bottom: calc(var(--spacing-6) + env(safe-area-inset-bottom, 0px));
 }
 

@@ -4,7 +4,6 @@
 //! built in [`model`] from the real API data.
 
 pub mod hero;
-pub mod home_footer;
 pub mod journee_carousel;
 pub mod model;
 pub mod site_header;
@@ -15,7 +14,6 @@ pub mod top_players;
 pub mod upcoming;
 
 pub use hero::HeroSection;
-pub use home_footer::HomeFooter;
 pub use journee_carousel::JourneeCarousel;
 pub use model::HomeData;
 pub use site_header::SiteHeader;

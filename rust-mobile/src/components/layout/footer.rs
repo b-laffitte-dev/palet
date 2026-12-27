@@ -17,21 +17,23 @@ pub fn Footer() -> Element {
                             "© {year} Palet Vendéen. Tous droits réservés."
                         }
                     }
-                    div { class: "flex space-x-6",
+                    div { class: "flex items-center gap-x-2",
                         a {
                             class: "text-brand-green-200 hover:text-white transition-colors text-sm",
                             href: "/mentions-legales",
-                            "Mentions légales &nbsp;"
+                            "Mentions légales"
                         }
+                        span { class: "text-brand-green-400 text-sm select-none", "|" }
                         a {
                             class: "text-brand-green-200 hover:text-white transition-colors text-sm",
                             href: "/contact",
-                            "Contact &nbsp;"
+                            "Contact"
                         }
+                        span { class: "text-brand-green-400 text-sm select-none", "|" }
                         a {
                             class: "text-brand-green-200 hover:text-white transition-colors text-sm",
                             href: "https://github.com/b-laffitte-dev/palet",
-                            "GitHub &nbsp;"
+                            "GitHub"
                         }
                     }
                 }

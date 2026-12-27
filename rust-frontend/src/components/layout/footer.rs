@@ -17,37 +17,41 @@ pub fn Footer() -> Element {
                             "© {year} CDSMR 79 — Palet en Deux-Sèvres. Tous droits réservés."
                         }
                     }
-                    div { class: "flex flex-wrap justify-center gap-x-6 gap-y-2",
+                    div { class: "flex flex-wrap justify-center items-center gap-x-2 gap-y-2",
                         a {
                             class: "text-brand-green-200 hover:text-white transition-colors text-sm",
                             href: "/mentions-legales",
-                            "Mentions légales &nbsp;"
+                            "Mentions légales"
                         }
+                        span { class: "text-brand-green-400 text-sm select-none", "|" }
                         a {
                             class: "text-brand-green-200 hover:text-white transition-colors text-sm",
                             href: "/contact",
-                            "Contact  &nbsp;"
+                            "Contact"
                         }
+                        span { class: "text-brand-green-400 text-sm select-none", "|" }
                         a {
                             class: "text-brand-green-200 hover:text-white transition-colors text-sm",
                             href: "https://www.gestaffil.org/",
                             target: "_blank",
                             rel: "noopener noreferrer",
-                            "Gestaffil &nbsp;"
+                            "Gestaffil"
                         }
+                        span { class: "text-brand-green-400 text-sm select-none", "|" }
                         a {
                             class: "text-brand-green-200 hover:text-white transition-colors text-sm",
                             href: "https://www.le-palet.com/",
                             target: "_blank",
                             rel: "noopener noreferrer",
-                            "le-palet.com &nbsp;"
+                            "le-palet.com"
                         }
+                        span { class: "text-brand-green-400 text-sm select-none", "|" }
                         a {
                             class: "text-brand-green-200 hover:text-white transition-colors text-sm",
                             href: "https://github.com/b-laffitte-dev/palet",
                             target: "_blank",
                             rel: "noopener noreferrer",
-                            "GitHub &nbsp;"
+                            "GitHub"
                         }
                     }
                 }

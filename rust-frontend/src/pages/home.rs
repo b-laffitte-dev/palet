@@ -7,10 +7,10 @@
 
 use crate::components::home::model::{hero_from_carousel, CarouselSelection};
 use crate::components::home::{
-    HeroSection, HomeData, HomeFooter, JourneeCarousel, SiteHeader, Spaces, Standings, TopBar,
-    TopPlayers, Upcoming,
+    HeroSection, HomeData, JourneeCarousel, SiteHeader, Spaces, Standings, TopBar, TopPlayers,
+    Upcoming,
 };
-use crate::components::layout::MobileNav;
+use crate::components::layout::{Footer, MobileNav};
 use crate::hooks::use_auth::use_auth_guard;
 use crate::services::api::ApiService;
 use dioxus::prelude::*;
@@ -81,7 +81,7 @@ pub fn Home() -> Element {
                     Spaces {}
                 }
             }
-            HomeFooter {}
+            Footer {}
             // Bottom nav mobile (inclut le lien Administration pour le super admin).
             MobileNav {}
         }

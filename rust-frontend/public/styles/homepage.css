@@ -10,7 +10,6 @@
   --pv-green-hero-b: #1a6b4c;
   --pv-green-deep: #0a2e23;
   --pv-green-card: #124a38;
-  --pv-green-footer: #071f17;
   --pv-gold: #f5d576;
   --pv-gold-dark: #d4a017;
   --pv-gold-deep: #b8860b;
@@ -1108,45 +1107,6 @@
   color: var(--pv-mist);
   font-size: 13px;
   margin-top: 6px;
-}
-
-/* ===== Footer ===== */
-.pv-footer {
-  background: var(--pv-green-footer);
-  padding: 24px 0;
-}
-
-.pv-footer-inner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.pv-footer-links {
-  display: flex;
-  gap: 20px;
-  align-items: center;
-  color: var(--pv-mist);
-  font-size: 13px;
-  flex-wrap: wrap;
-}
-
-.pv-footer-links a {
-  color: var(--pv-mist);
-  text-decoration: none;
-}@media (hover: hover) {
-  
-  
-  .pv-footer-links a:hover {
-    color: #fff;
-  }
-}
-
-.pv-footer-note {
-  color: var(--pv-mist);
-  font-size: 13px;
 }
 
 /* ===== Loading ===== */
