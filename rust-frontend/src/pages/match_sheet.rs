@@ -579,8 +579,8 @@ pub fn MatchSheetPage(id: String) -> Element {
                         }
                     }
 
-                    // ---- Pied de page officiel ----
-                    footer { class: "page-card text-center text-xs muted mt-4",
+                    // ---- Instructions officielles ----
+                    section { class: "page-card text-center text-xs muted mt-4",
                         p { "Saisir les scores sur le-palet.com avant 10h00 le samedi matin." }
                         p { "Envoyer cette feuille avant le mardi minuit suivant la rencontre." }
                         p { "Contact : Mr Landrit André — 34 Rue des Joncs — 79380 SAINT ANDRE SUR SEVRE" }
