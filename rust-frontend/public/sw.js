@@ -16,7 +16,7 @@
 // Incrémenter à chaque évolution des assets de la coquille (CSS, icônes) :
 // le nom de cache change, l'ancien cache est purgé à l activate et chaque
 // client récupère la nouvelle version dès sa visite suivante.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const STATIC_CACHE = `palet-static-${VERSION}`;
 const RUNTIME_CACHE = `palet-runtime-${VERSION}`;
 
@@ -129,10 +129,18 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Le reste du coquille (styles, icônes, manifest) : stale-while-revalidate.
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const fetched = fetch(request).then((response) => cachePut(request, response));
-      return cached || fetched;
-    })
-  );
+  // La revalidation réécrit dans STATIC_CACHE — le cache qui sert l'entrée
+  // périmée — sinon caches.match (qui interroge STATIC_CACHE en premier,
+  // créé avant RUNTIME_CACHE) continuerait de servir l'ancienne version
+  // indéfiniment. waitUntil est enregistré de façon synchrone pour garantir
+  // que la mise à jour du cache termine avant l'arrêt du SW.
+  const fetched = fetch(request).then(async (response) => {
+    if (response && response.ok) {
+      const cache = await caches.open(STATIC_CACHE);
+      await cache.put(request, response.clone());
+    }
+    return response;
+  });
+  event.waitUntil(fetched.then(() => undefined));
+  event.respondWith(caches.match(request).then((cached) => cached || fetched));
 });

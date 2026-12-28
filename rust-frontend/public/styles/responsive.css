@@ -1618,37 +1618,6 @@ footer {
 }
 
 /* ============================================
-   DARK MODE
-   ============================================ */
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-primary: var(--color-neutral-950);
-    --bg-secondary: var(--color-neutral-900);
-    --bg-tertiary: var(--color-neutral-800);
-    --text-primary: var(--color-neutral-50);
-    --text-secondary: var(--color-neutral-300);
-    --text-tertiary: var(--color-neutral-400);
-    --border-primary: var(--color-neutral-700);
-    --border-secondary: var(--color-neutral-600);
-  }
-
-  /* Ensure cards have dark background */
-  .card,
-  .bg-light,
-  .bg-white {
-    background-color: var(--color-neutral-800) !important;
-    border-color: var(--color-neutral-700) !important;
-  }
-
-  /* Adjust text colors for dark mode */
-  .text-dark-primary,
-  .text-dark-secondary {
-    color: var(--color-neutral-300) !important;
-  }
-}
-
-/* ============================================
    SAFE AREAS & TOUCH (iPhone notch, barre home)
    viewport-fit=cover est posé dans index.html
    ============================================ */

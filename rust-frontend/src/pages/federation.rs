@@ -200,10 +200,10 @@ pub fn Federation() -> Element {
                 div { class: "fed-links",
                     a {
                         class: "fed-link-card",
-                        href: "https://www.gestaffil.org/ &nbsp;",
+                        href: "https://www.gestaffil.org/",
                         target: "_blank",
                         rel: "noopener noreferrer",
-                        p { class: "fed-link-title", "Gestaffil — Affiliations &nbsp;" }
+                        p { class: "fed-link-title", "Gestaffil — Affiliations" }
                         p { class: "fed-link-desc",
                             "Gestion des licences et affiliations des clubs et des licenciés FNSMR."
                         }
@@ -214,7 +214,7 @@ pub fn Federation() -> Element {
                         href: "https://www.le-palet.com/",
                         target: "_blank",
                         rel: "noopener noreferrer",
-                        p { class: "fed-link-title", "Fédération FNSMR &nbsp;" }
+                        p { class: "fed-link-title", "Fédération FNSMR" }
                         p { class: "fed-link-desc",
                             "Actualités, règlements et informations nationales du palet fonte sur plomb."
                         }
