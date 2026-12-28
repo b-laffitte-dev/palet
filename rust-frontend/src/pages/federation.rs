@@ -97,16 +97,16 @@ pub fn Federation() -> Element {
 
     rsx! {
         PageShell {
-            h1 { class: "text-heading-xl font-bold text-white uppercase tracking-wide mb-8",
+            h1 { class: "text-heading-xl font-bold text-brand-green-900 uppercase tracking-wide mb-8",
                 "Espace fédéral"
             }
-            p { class: "text-brand-green-200 mb-8",
+            p { class: "text-brand-green-700 mb-8",
                 "Gestion des divisions départementales — {HOME_LEAGUE} (79). "
                 "Chaque division ajoutée apparaît comme onglet sur la page d'accueil."
             }
             if connected {
                 section { class: "fed-panel",
-                    h2 { class: "text-white font-bold mb-4", "Divisions" }
+                    h2 { class: "text-brand-green-900 font-bold mb-4", "Divisions" }
                     match &*divisions.read() {
                         Some(Ok(list)) if !list.is_empty() => {
                             let list = list.clone();
@@ -143,13 +143,13 @@ pub fn Federation() -> Element {
                             }
                         }
                         Some(Ok(_)) => rsx! {
-                            p { class: "text-brand-green-200 mb-4", "Aucune division pour le moment." }
+                            p { class: "text-brand-green-700 mb-4", "Aucune division pour le moment." }
                         },
                         Some(Err(e)) => rsx! {
                             p { class: "fed-error mb-4", "Erreur de chargement : {e}" }
                         },
                         None => rsx! {
-                            p { class: "text-brand-green-200 mb-4", "Chargement…" }
+                            p { class: "text-brand-green-700 mb-4", "Chargement…" }
                         },
                     }
                     if can_manage {
@@ -170,7 +170,7 @@ pub fn Federation() -> Element {
                             }
                         }
                         if !message.read().is_empty() {
-                            p { class: "text-brand-green-200 text-sm mt-2", "{message}" }
+                            p { class: "text-brand-green-700 text-sm mt-2", "{message}" }
                         }
                     } else {
                         p { class: "muted text-sm mt-2",
@@ -180,12 +180,12 @@ pub fn Federation() -> Element {
                 }
             } else {
                 section { class: "fed-panel",
-                    h2 { class: "text-white font-bold mb-2", "Divisions" }
-                    p { class: "text-brand-green-200",
+                    h2 { class: "text-brand-green-900 font-bold mb-2", "Divisions" }
+                    p { class: "text-brand-green-700",
                         "Réservée aux utilisateurs connectés. "
                         Link {
                             to: "/connexion",
-                            class: "text-brand-orange-300 underline",
+                            class: "text-brand-orange-700 underline",
                             "Connectez-vous"
                         }
                         " pour consulter les divisions."
@@ -193,8 +193,8 @@ pub fn Federation() -> Element {
                 }
             }
             section { class: "fed-panel",
-                h2 { class: "text-white font-bold mb-2", "Services FNSMR" }
-                p { class: "text-brand-green-200 mb-4",
+                h2 { class: "text-brand-green-900 font-bold mb-2", "Services FNSMR" }
+                p { class: "text-brand-green-700 mb-4",
                     "Accès aux outils nationaux de la Fédération Nationale du Sport en Milieu Rural."
                 }
                 div { class: "fed-links",

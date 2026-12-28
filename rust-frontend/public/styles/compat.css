@@ -22,6 +22,18 @@
 .text-brand-green-200 {
   color: var(--color-brand-green-200);
 }
+.text-brand-green-800 {
+  color: var(--color-brand-green-800);
+}
+.text-brand-green-900 {
+  color: var(--color-brand-green-900);
+}
+.text-brand-green-950 {
+  color: var(--color-brand-green-950);
+}
+.text-brand-orange-700 {
+  color: var(--color-brand-orange-700);
+}
 
 /* Solid backgrounds (semantic palette of the design system) */
 .bg-green-500 {
@@ -38,6 +50,9 @@
 }
 
 /* Brand backgrounds with opacity modifier */
+.bg-brand-green-50 {
+  background-color: var(--color-brand-green-50);
+}
 .bg-brand-green-800\/20 {
   background-color: color-mix(in srgb, var(--color-brand-green-800) 20%, transparent);
 }
@@ -55,6 +70,9 @@
 }
 
 /* Border colors */
+.border-brand-green-600 {
+  border-color: var(--color-brand-green-600);
+}
 .border-brand-green-700 {
   border-color: var(--color-brand-green-700);
 }
@@ -111,6 +129,12 @@
   
   .hover\:bg-brand-green-800\/20:hover {
     background-color: color-mix(in srgb, var(--color-brand-green-800) 20%, transparent);
+  }
+  .hover\:bg-brand-green-50:hover {
+    background-color: var(--color-brand-green-50);
+  }
+  .hover\:bg-brand-green-700:hover {
+    background-color: var(--color-brand-green-700);
   }
 }
 

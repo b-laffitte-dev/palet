@@ -32,7 +32,7 @@ use uuid::Uuid;
 pub fn Field(label: String, children: Element) -> Element {
     rsx! {
         label { class: "block",
-            span { class: "block text-sm mb-1 text-brand-green-200", "{label}" }
+            span { class: "block text-sm mb-1 text-brand-green-700", "{label}" }
             {children}
         }
     }

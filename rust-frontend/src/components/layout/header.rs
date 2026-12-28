@@ -24,7 +24,7 @@ pub fn Header() -> Element {
         }
     };
     rsx! {
-        header { class: "bg-brand-green-900/80 backdrop-blur-sm border-b border-brand-green-800",
+        header { class: "bg-brand-green-900 text-brand-green-100 border-b border-brand-green-800",
             div { class: "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
                 div { class: "flex items-center justify-between h-16",
                     div { class: "flex items-center space-x-8",

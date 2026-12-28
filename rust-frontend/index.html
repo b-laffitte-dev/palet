@@ -11,7 +11,10 @@
     <link rel="icon" href="/static/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg" />
     <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
-    <link rel="stylesheet" href="./styles/design-system.css" />
+    <!-- Chemin ABSOLU : depuis une route profonde (/championnats/:id), un
+         chemin relatif ./styles/... résoudrait vers /championnats/styles/...
+         (renvoyé en text/html par le fallback SPA) et la page serait sans CSS. -->
+    <link rel="stylesheet" href="/styles/design-system.css" />
 </head>
 <body>
     <div id="main"></div>

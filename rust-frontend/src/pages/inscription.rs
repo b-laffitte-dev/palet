@@ -109,7 +109,7 @@ pub fn Inscription() -> Element {
                     }
             p { class: "page-sub mt-4",
                 "Déjà inscrit ? "
-                Link { to: "/connexion", class: "text-brand-orange-300 underline", "Connectez-vous" }
+                Link { to: "/connexion", class: "text-brand-orange-700 underline", "Connectez-vous" }
             }
         }
     }

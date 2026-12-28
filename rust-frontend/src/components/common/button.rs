@@ -46,12 +46,15 @@ pub struct ButtonProps {
 /// Button component
 #[component]
 pub fn Button(props: ButtonProps) -> Element {
+    // Variantes lisibles sur fond clair comme sur les barres vert foncé
+    // (header, nav mobile) : Secondary est un vert plein, Ghost hérite de la
+    // couleur du contexte (global.css : `button { color: inherit }`).
     let variant_classes = match props.variant {
         ButtonVariant::Primary => "bg-brand-green-600 hover:bg-brand-green-500 text-white",
-        ButtonVariant::Secondary => "bg-brand-green-800/50 hover:bg-brand-green-700/50 text-white border border-brand-green-700",
-        ButtonVariant::Tertiary => "bg-transparent hover:bg-brand-green-800/20 text-brand-green-200 border border-brand-green-700",
+        ButtonVariant::Secondary => "bg-brand-green-800 hover:bg-brand-green-700 text-white border border-brand-green-800",
+        ButtonVariant::Tertiary => "bg-transparent hover:bg-brand-green-50 text-brand-green-800 border border-brand-green-600",
         ButtonVariant::Danger => "bg-red-600 hover:bg-red-500 text-white",
-        ButtonVariant::Ghost => "bg-transparent hover:bg-brand-green-800/10 text-brand-green-200",
+        ButtonVariant::Ghost => "bg-transparent hover:bg-brand-green-800/10",
     };
 
     let size_classes = match props.size {

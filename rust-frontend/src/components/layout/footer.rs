@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 pub fn Footer() -> Element {
     let year = year_of(&OffsetDateTime::now_utc());
     rsx! {
-        footer { class: "bg-brand-green-900/80 border-t border-brand-green-800",
+        footer { class: "bg-brand-green-900 border-t border-brand-green-800",
             div { class: "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8",
                 div { class: "flex flex-col md:flex-row justify-between items-center",
                     div { class: "mb-4 md:mb-0",

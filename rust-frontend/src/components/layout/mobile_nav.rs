@@ -11,7 +11,7 @@ use dioxus::prelude::*;
 pub fn MobileNav() -> Element {
     let connected = use_auth().read().is_authenticated();
     rsx! {
-        nav { class: "md:hidden fixed bottom-0 left-0 right-0 bg-brand-green-900/90 backdrop-blur-sm border-t border-brand-green-800 z-50",
+        nav { class: "md:hidden fixed bottom-0 left-0 right-0 bg-brand-green-900 border-t border-brand-green-800 z-50",
             div { class: "flex justify-around items-center h-16",
                 if !connected {
                     Link { to: "/federation", class: "flex flex-col items-center text-brand-green-200 hover:text-white transition-colors",

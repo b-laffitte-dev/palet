@@ -76,7 +76,7 @@ pub fn Connexion() -> Element {
                     }
             p { class: "page-sub mt-4",
                 "Pas encore de compte ? "
-                Link { to: "/inscription", class: "text-brand-orange-300 underline", "Inscrivez-vous" }
+                Link { to: "/inscription", class: "text-brand-orange-700 underline", "Inscrivez-vous" }
             }
         }
     }

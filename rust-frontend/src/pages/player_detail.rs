@@ -149,7 +149,7 @@ pub fn PlayerDetail(id: String) -> Element {
                                                     {divisions_label(&c.divisions)}
                                                 }
                                             }
-                                            Link { to: "/clubs/{c.id}", class: "text-brand-orange-300 underline", "Voir la fiche club" }
+                                            Link { to: "/clubs/{c.id}", class: "text-brand-orange-700 underline", "Voir la fiche club" }
                                         },
                                         Some(Err(e)) => rsx! { p { class: "muted", "{e}" } },
                                         None => rsx! { p { class: "muted", "Chargement…" } },

@@ -18,7 +18,7 @@ use dioxus::prelude::*;
 pub fn Layout(children: Element) -> Element {
     let allowed = use_auth_guard();
     rsx! {
-        div { class: "min-h-screen bg-brand-green-900 text-brand-green-100 flex flex-col",
+        div { class: "min-h-screen bg-white text-brand-green-950 flex flex-col",
             TopBar {}
             SiteHeader {}
             StickyHeader {}
