@@ -13,7 +13,10 @@
 // En dev (dx serve, localhost:8081) comme en prod (nginx derrière TLS),
 // servi à la racine => scope "/".
 
-const VERSION = 'v1';
+// Incrémenter à chaque évolution des assets de la coquille (CSS, icônes) :
+// le nom de cache change, l'ancien cache est purgé à l activate et chaque
+// client récupère la nouvelle version dès sa visite suivante.
+const VERSION = 'v2';
 const STATIC_CACHE = `palet-static-${VERSION}`;
 const RUNTIME_CACHE = `palet-runtime-${VERSION}`;
 
